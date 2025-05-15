@@ -68,8 +68,13 @@ customElements.define("html-promise", HTMLPromise);
  */
 function $$$(strings, ...values) {
 	// the template can be used as a wrapper to attach properties
-	if (values.length === 0 && isValidElement(strings[0])) {
-		return AttachProperies(strings[0]);
+	if (
+		values.length === 1 &&
+		isValidElement(values[0]) &&
+		strings[0] === strings[1] &&
+		strings[0] === ""
+	) {
+		return AttachProperies(values[0]);
 	}
 
 	// html elements are replaced by placehoder and kept here
@@ -108,8 +113,8 @@ function $$$(strings, ...values) {
 	queue.forEach(([id, value]) => {
 		prop_root.querySelector(`#${id}`).replaceWith(value);
 	});
-	const children = prop_root.p.children().q;
-	return children.length <= 1 ? AttachProperies(children[0]) : children;
+	const children = prop_root.querySelectorAll(":scope > *");
+	return AttachProperies(children.length <= 1 ? children[0] : children);
 }
 
 // Query string only when templating
@@ -207,7 +212,7 @@ $.p = {
 		return this;
 	},
 	replaceWith: function (elem) {
-		$$$`${elem}`.f.spread((n) => this.replaceWith(n));
+		$$$`${elem}`.f.spread((...n) => this.replaceWith(...n));
 		return this;
 	},
 	children: function () {
@@ -217,11 +222,11 @@ $.p = {
 		return this.parentElement;
 	},
 	append: function (elem) {
-		$$$`${elem}`.f.spread((n) => this.append(n));
+		$$$`${elem}`.f.spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		$$$`${elem}`.f.spread((n) => this.prepend(n));
+		$$$`${elem}`.f.spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
