@@ -388,14 +388,8 @@ function is_iterator(obj) {
 
 // EXPORT
 
+// main
 export { $, $$, $$$ };
 
-if (typeof globalThis !== "undefined") {
-	globalThis.$ = $;
-	globalThis.$$ = $$;
-	globalThis.$$$ = $$$;
-}
-
-// non global exports
-
+// utils
 export { assert, is_promise, is_iterator, get_random_id };
