@@ -206,9 +206,25 @@ $.p = {
 		Object.seal(link);
 		return this;
 	},
+	andThen: function (fun) {
+		fun(this);
+		return this;
+	},
+	addClass: function (cls) {
+		this.classList.add(cls);
+		return this;
+	},
+	removeClass: function (cls) {
+		this.classList.remove(cls);
+		return this;
+	},
 	// DOM MANIPULATION
 	remove: function () {
 		this.f.applyAll((n) => n.remove());
+		return this;
+	},
+	empty: function () {
+		this.p.children().remove();
 		return this;
 	},
 	replaceWith: function (elem) {
@@ -230,7 +246,28 @@ $.p = {
 		return this;
 	},
 	appendTo: function (elem) {
-		$$$`${elem}`.append();
+		$$$`${elem}`.p.append(this);
+		return this;
+	},
+	prependTo: function (elem) {
+		$$$`${elem}`.p.prepend(this);
+		return this;
+	},
+	after: function (elem) {
+		$$$`${elem}`.f.spread((...n) => this.after(...n));
+		return this;
+	},
+	before: function (elem) {
+		$$$`${elem}`.f.spread((...n) => this.before(...n));
+		return this;
+	},
+	insertAfter: function (elem) {
+		$$$`${elem}`.p.after(this);
+		return this;
+	},
+	insertBefore: function (elem) {
+		$$$`${elem}`.p.before(this);
+		return this;
 	},
 };
 
@@ -281,6 +318,13 @@ $.f = {
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
+	},
+	attr: function (name, value) {
+		if (value != null) {
+			this.setAttribute(name, value);
+		} else {
+			return this.getAttribute(name);
+		}
 	},
 };
 
