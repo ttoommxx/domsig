@@ -1,11 +1,7 @@
 // STANDARD SELECTORS
 
 function $(query, query_of = document) {
-	if (query instanceof HTMLElement) {
-		return AttachProperies(query);
-	} else {
-		return AttachProperies(query_of.querySelector(query));
-	}
+	return AttachProperies(query_of.querySelector(query));
 }
 
 function $$(query, query_of = document) {
@@ -14,32 +10,21 @@ function $$(query, query_of = document) {
 
 // internal utilities
 
-const proxyHandler = {
-	get: function (target, prop, receiver) {
-		if (prop === "nf") {
-			return target;
-		} else if (prop in $.fn.pipes) {
-			return function (...values) {
-				return $.fn.pipes[prop].call(target, ...values)?.fn;
-			};
-		} else if (prop in $.fn.functions) {
-			return $.fn.functions[prop].bind(target);
-		} else {
-			throw new Error(
-				`${prop} not recognized, add to $.fn.pipes or $.fn.functions`
-			);
-		}
-	},
-};
-
 function isValidElement(elem) {
-	return elem instanceof HTMLElement || elem instanceof NodeList;
+	return (
+		elem == null || elem instanceof HTMLElement || elem instanceof NodeList
+	);
 }
 
 function AttachProperies(elem) {
-	if (elem && !elem.fn) {
-		Object.defineProperty(elem, "fn", {
-			value: new Proxy(elem, proxyHandler),
+	if (elem && !elem.p) {
+		Object.defineProperty(elem, "p", {
+			value: new Proxy(elem, pipes_handler),
+			writeable: false,
+			configurable: false,
+		});
+		Object.defineProperty(elem, "f", {
+			value: new Proxy(elem, functions_handler),
 			writeable: false,
 			configurable: false,
 		});
@@ -59,13 +44,13 @@ class HTMLPromise extends HTMLElement {
 		super();
 	}
 	connectedCallback() {
-		const $this = $(this);
+		const $this = AttachProperies(this);
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			$this.fn.replaceWith(res);
-			$this.fn.remove();
-			res.fn.trigger("after_promise");
+			$this.p.replaceWith(res);
+			$this.p.remove();
+			res.p.trigger("after_promise");
 		});
 	}
 }
@@ -83,9 +68,8 @@ customElements.define("html-promise", HTMLPromise);
  */
 function $$$(strings, ...values) {
 	// the template can be used as a wrapper to attach properties
-	if (isValidElement(strings)) {
-		assert(values.length === 0, "Use template properly");
-		return AttachProperies(strings);
+	if (values.length === 0 && isValidElement(strings[0])) {
+		return AttachProperies(strings[0]);
 	}
 
 	// html elements are replaced by placehoder and kept here
@@ -122,46 +106,61 @@ function $$$(strings, ...values) {
 	const prop_root = AttachProperies(document.createElement("div"));
 	prop_root.innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
-		prop_root.fn.$(`#${id}`).replaceWith(value);
+		prop_root.querySelector(`#${id}`).replaceWith(value);
 	});
-	const children = prop_root.fn.children().nf;
-	return children.length === 1 ? AttachProperies(children[0]) : children;
+	const children = prop_root.p.children().q;
+	return children.length <= 1 ? AttachProperies(children[0]) : children;
 }
 
 // Query string only when templating
 
+const pipes_handler = {
+	get: function (target, prop, receiver) {
+		return prop === "q"
+			? target
+			: function (...values) {
+					const res = $.p[prop].call(target, ...values);
+					assert(
+						isValidElement(res),
+						"p chains need to return a valid element"
+					);
+					return AttachProperies(res)?.p;
+			  };
+	},
+};
+
 // CHAINABLE (can return null)
-const pipes = {
+$.p = {
+	// PROXY OF THEH MAIN TWO OBJECTS
 	$: function (query) {
 		return $(query, this);
 	},
 	$$: function (query) {
 		return $$(query, this);
 	},
+	// EVENTS
 	on: function (event_name, handler, options) {
-		this.fn.applyAll((n) => n.addEventListener(event_name, handler, options));
+		this.f.applyAll((n) => n.addEventListener(event_name, handler, options));
 		return this;
 	},
 	off: function (event_name, handler, options) {
-		this.fn.applyAll((n) =>
-			n.removeEventListener(event_name, handler, options)
-		);
+		this.f.applyAll((n) => n.removeEventListener(event_name, handler, options));
 		return this;
 	},
 	trigger: function (event_name, options) {
-		this.fn.applyAll((n) => n.dispatchEvent(new Event(event_name, options)));
+		this.f.applyAll((n) => n.dispatchEvent(new Event(event_name, options)));
 		return this;
 	},
+	// ANIMATIONS
 	css: function (obj_css, transition) {
-		this.fn.applyAll((n) => {
+		this.f.applyAll((n) => {
 			if (transition != null) {
-				const pre_transition = n.style.transition;
-				n.style.transition = transition ?? pre_transition; // if transition is undefined, don't change it
+				n.style.transition = transition;
 				Object.assign(n.style, obj_css);
-				n.fn.on(
+				n.p.on(
 					"transitionend",
 					function () {
-						n.style.transition = pre_transition;
+						n.style.transition = "";
 					},
 					{ once: true }
 				);
@@ -169,30 +168,6 @@ const pipes = {
 				Object.assign(n.style, obj_css);
 			}
 		});
-		return this;
-	},
-	addRef: function (link) {
-		assert(Object.keys(link).length === 0, "Provide an empty object");
-		link.get = this;
-		Object.seal(link);
-		return this;
-	},
-	remove: function () {
-		this.fn.applyAll((n) => n.remove());
-		return this;
-	},
-	children: function () {
-		return $$(":scope > *", this);
-	},
-	parent: function () {
-		return $$$(this.parentElement);
-	},
-	replaceWith: function (elem) {
-		$$$(elem).fn.spread((x) => this.replaceWith(x));
-		return this;
-	},
-	append: function (elem) {
-		$$$(elem).fn.spread((x) => this.append(x));
 		return this;
 	},
 	transitionEndAll: function (fun) {
@@ -203,7 +178,7 @@ const pipes = {
 			if (iterObj.done) {
 				fun();
 			} else {
-				$$$(iterObj.value).fn.on("transitionend", iterNext, {
+				$$$`${iterObj.value}`.p.on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -211,15 +186,63 @@ const pipes = {
 		iterNext();
 		return this;
 	},
+	stop: function () {
+		this.f.applyAll((n) => {
+			const cur_style = n.f.getComputedStyle();
+			Object.assign(n.style, cur_style);
+			n.style.transition = "";
+		});
+		return this;
+	},
+	// CONVENIENCE METHODS
+	addRef: function (link) {
+		assert(Object.keys(link).length === 0, "Provide an empty object");
+		link.get = this;
+		Object.seal(link);
+		return this;
+	},
+	// DOM MANIPULATION
+	remove: function () {
+		this.f.applyAll((n) => n.remove());
+		return this;
+	},
+	replaceWith: function (elem) {
+		$$$`${elem}`.f.spread((n) => this.replaceWith(n));
+		return this;
+	},
+	children: function () {
+		return $$(":scope > *", this);
+	},
+	parent: function () {
+		return this.parentElement;
+	},
+	append: function (elem) {
+		$$$`${elem}`.f.spread((n) => this.append(n));
+		return this;
+	},
+	prepend: function (elem) {
+		$$$`${elem}`.f.spread((n) => this.prepend(n));
+		return this;
+	},
+	appendTo: function (elem) {
+		$$$`${elem}`.append();
+	},
 };
 
 // FUNCTIONS
-const functions = {
+
+const functions_handler = {
+	get: function (target, prop, receiver) {
+		return $.f[prop].bind(target);
+	},
+};
+
+$.f = {
 	applyAll: function (fun) {
 		if (this instanceof HTMLElement) {
 			fun(this);
 		} else if (this?.forEach) {
-			this.forEach((e) => fun($$$(e)));
+			this.forEach((e) => fun($$$`${e}`));
 		} else {
 			throw new Error("Not HTML element and does not have forEach");
 		}
@@ -236,11 +259,24 @@ const functions = {
 	andThen: function (fun) {
 		return fun(this);
 	},
-};
-
-$.fn = {
-	pipes: pipes,
-	functions: functions,
+	getStyle: function () {
+		const style = this.style;
+		const css_obj = {};
+		for (let name of style) {
+			const value = style.getPropertyValue(name);
+			if (value !== "") {
+				css_obj[name] = value;
+			}
+		}
+		return css_obj;
+	},
+	getComputedStyle: function () {
+		const computed_style = window.getComputedStyle(this);
+		const abs_style = this.f.getStyle();
+		return Object.fromEntries(
+			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
+		);
+	},
 };
 
 // router
@@ -298,7 +334,7 @@ function is_promise(obj) {
 }
 
 function is_iterator(obj) {
-	return obj && typeof obj[Symbol.iterator] === "function";
+	return typeof obj?.[Symbol.iterator] === "function";
 }
 
 // EXPORT
