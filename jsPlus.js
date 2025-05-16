@@ -27,13 +27,18 @@ function _$(elem) {
 // internal utilities
 
 function isValidElement(elem) {
-	return elem == null || elem instanceof Node || elem instanceof NodeList;
+	return (
+		elem == null ||
+		elem instanceof Node ||
+		elem instanceof NodeList ||
+		elem instanceof HTMLCollection
+	);
 }
 
 function assertIsValid(elem) {
 	assert(
 		isValidElement(elem),
-		"Element is neiter nullish, not a Node, nor a NodeList"
+		"Element is neiter nullish, not a Node, nor a NodeList, nor an HTMLCollection"
 	);
 }
 
@@ -279,7 +284,9 @@ $.f = {
 		if (this instanceof Node || this == null) {
 			fun(this);
 		} else if (this) {
-			this.forEach((elem) => fun(_$(elem)));
+			for (const elem of this) {
+				fun(_$(elem));
+			}
 		}
 	},
 	spread: function (fun) {
