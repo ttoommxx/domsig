@@ -1,23 +1,15 @@
 // STANDARD SELECTORS
 
 function $(query, query_of = document) {
-	return AttachProperies(query_of.querySelector(query));
+	return _$(query_of.querySelector(query));
 }
 
 function $$(query, query_of = document) {
-	return AttachProperies(query_of.querySelectorAll(query));
+	return _$(query_of.querySelectorAll(query));
 }
 
-// internal utilities
-
-function isValidElement(elem) {
-	return (
-		elem == null || elem instanceof HTMLElement || elem instanceof NodeList
-	);
-}
-
-function AttachProperies(elem) {
-	if (elem && !elem.p) {
+function _$(elem) {
+	if (isValidElement(elem) && elem && !elem.p) {
 		Object.defineProperty(elem, "p", {
 			value: new Proxy(elem, pipes_handler),
 			writeable: false,
@@ -32,6 +24,24 @@ function AttachProperies(elem) {
 	return elem;
 }
 
+// internal utilities
+
+function isValidElement(elem) {
+	return (
+		elem == null ||
+		elem instanceof Node ||
+		elem instanceof NodeList ||
+		elem instanceof HTMLCollection
+	);
+}
+
+function assertIsValid(elem) {
+	assert(
+		isValidElement(elem),
+		"Element is neiter nullish, not a Node, nor a NodeList, nor an HTMLCollection"
+	);
+}
+
 // TEMPLATE CLASS
 
 /**
@@ -39,12 +49,12 @@ function AttachProperies(elem) {
  * Doing so removes the edge where a promise is being fulfilled and
  * replaces a 0-level html element (held in JS and not attached to the DOM)
  */
-class HTMLPromise extends HTMLElement {
+class HTMLPromise extends Node {
 	constructor() {
 		super();
 	}
 	connectedCallback() {
-		const $this = AttachProperies(this);
+		const $this = _$(this);
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
@@ -64,19 +74,9 @@ customElements.define("html-promise", HTMLPromise);
  *
  * @param {array[string]} strings
  * @param  {...any} values
- * @returns {HTMLElement}
+ * @returns {Node}
  */
 function $$$(strings, ...values) {
-	// the template can be used as a wrapper to attach properties
-	if (
-		values.length === 1 &&
-		isValidElement(values[0]) &&
-		strings[0] === strings[1] &&
-		strings[0] === ""
-	) {
-		return AttachProperies(values[0]);
-	}
-
 	// html elements are replaced by placehoder and kept here
 	const queue = [];
 	const new_id = () => `_${queue.length}-${get_random_id()}`;
@@ -97,7 +97,7 @@ function $$$(strings, ...values) {
 					value.style.display = "none";
 					value.promise = promise;
 				}
-				if (value instanceof HTMLElement) {
+				if (isValidElement(value)) {
 					const id = new_id();
 					queue.push([id, value]);
 					value = `<div id="${id}" style="display: none"></div>`;
@@ -106,15 +106,14 @@ function $$$(strings, ...values) {
 			});
 	}
 	string_elements.push(strings[strings.length - 1]);
-
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = AttachProperies(document.createElement("div"));
+	const prop_root = _$(document.createElement("div"));
 	prop_root.innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
-		prop_root.querySelector(`#${id}`).replaceWith(value);
+		prop_root.p.$(`#${id}`).replaceWith(value);
 	});
-	const children = prop_root.querySelectorAll(":scope > *");
-	return AttachProperies(children.length <= 1 ? children[0] : children);
+	const children = prop_root.childNodes; // turn them into NodeList
+	return _$(children.length <= 1 ? children[0] : children);
 }
 
 // Query string only when templating
@@ -125,11 +124,8 @@ const pipes_handler = {
 			? target
 			: function (...values) {
 					const res = $.p[prop].call(target, ...values);
-					assert(
-						isValidElement(res),
-						"p chains need to return a valid element"
-					);
-					return AttachProperies(res)?.p;
+					assertIsValid(res);
+					return _$(res)?.p;
 			  };
 	},
 };
@@ -183,7 +179,7 @@ $.p = {
 			if (iterObj.done) {
 				fun();
 			} else {
-				$$$`${iterObj.value}`.p.on("transitionend", iterNext, {
+				_$(iterObj.value).p.on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -218,55 +214,59 @@ $.p = {
 		this.classList.remove(cls);
 		return this;
 	},
+	// FAMILY
+	children: function () {
+		return this.childNodes;
+	},
+	parent: function () {
+		return this.parentElement;
+	},
+	nth: function (i) {
+		return this[i];
+	},
 	// DOM MANIPULATION
 	remove: function () {
 		this.f.applyAll((n) => n.remove());
 		return this;
 	},
 	empty: function () {
-		this.p.children().remove();
+		this.innerHTML = "";
 		return this;
 	},
 	replaceWith: function (elem) {
-		$$$`${elem}`.f.spread((...n) => this.replaceWith(...n));
+		_$(elem).f.spread((...n) => this.replaceWith(...n));
 		return this;
 	},
-	children: function () {
-		return $$(":scope > *", this);
-	},
-	parent: function () {
-		return this.parentElement;
-	},
 	append: function (elem) {
-		$$$`${elem}`.f.spread((...n) => this.append(...n));
+		_$(elem).f.spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		$$$`${elem}`.f.spread((...n) => this.prepend(...n));
+		_$(elem).f.spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
-		$$$`${elem}`.p.append(this);
+		_$(elem).p.append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		$$$`${elem}`.p.prepend(this);
+		_$(elem).p.prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		$$$`${elem}`.f.spread((...n) => this.after(...n));
+		_$(elem).f.spread((...n) => this.after(...n));
 		return this;
 	},
 	before: function (elem) {
-		$$$`${elem}`.f.spread((...n) => this.before(...n));
+		_$(elem).f.spread((...n) => this.before(...n));
 		return this;
 	},
 	insertAfter: function (elem) {
-		$$$`${elem}`.p.after(this);
+		_$(elem).p.after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		$$$`${elem}`.p.before(this);
+		_$(elem).p.before(this);
 		return this;
 	},
 };
@@ -281,21 +281,19 @@ const functions_handler = {
 
 $.f = {
 	applyAll: function (fun) {
-		if (this instanceof HTMLElement) {
+		if (this instanceof Node || this == null) {
 			fun(this);
-		} else if (this?.forEach) {
-			this.forEach((e) => fun($$$`${e}`));
-		} else {
-			throw new Error("Not HTML element and does not have forEach");
+		} else if (this) {
+			for (const elem of this) {
+				fun(_$(elem));
+			}
 		}
 	},
 	spread: function (fun) {
-		if (this instanceof HTMLElement) {
-			fun(this);
-		} else if (is_iterator(this)) {
-			fun(...this);
+		if (this instanceof Node || this == null) {
+			return fun(this);
 		} else {
-			throw new Error("Not HTML and cannot be spread");
+			return fun(...this);
 		}
 	},
 	andThen: function (fun) {
@@ -304,7 +302,7 @@ $.f = {
 	getStyle: function () {
 		const style = this.style;
 		const css_obj = {};
-		for (let name of style) {
+		for (const name of style) {
 			const value = style.getPropertyValue(name);
 			if (value !== "") {
 				css_obj[name] = value;
@@ -339,13 +337,13 @@ $.f = {
  * @template T, W
  * @param {function(W): T} serve_page function that opens the pages
  * @param {function(): W} get_page get the current page - read the url pathname if left undefined
- * @param {function(W): any} put_page put a new page in the browser - argument of serve_page if left undefined
+ * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string): T}
  */
 $.router = function (
 	serve_page,
 	get_page = () => window.location.pathname.slice(1),
-	put_page = (page) => page
+	put_page = (page) => [{}, "", page]
 ) {
 	console.debug("Using jsPlus browser");
 
@@ -358,9 +356,9 @@ $.router = function (
 			page = get_page() || page;
 		}
 		if (call_type == "replace") {
-			history.replaceState({}, "", put_page(page));
+			history.replaceState(...put_page(page));
 		} else {
-			history.pushState({}, "", put_page(page));
+			history.pushState(...put_page(page));
 		}
 		return serve_page(page);
 	};
@@ -389,7 +387,7 @@ function is_iterator(obj) {
 // EXPORT
 
 // main
-export { $, $$, $$$ };
+export { $, $$, $$$, _$ };
 
 // utils
 export { assert, is_promise, is_iterator, get_random_id };
