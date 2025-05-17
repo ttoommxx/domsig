@@ -24,15 +24,17 @@ function _$(elem) {
 	return elem;
 }
 
+function $_(elem) {
+	if (isValidElement(elem) && elem && elem.p) {
+		delete elem.p;
+		delete elem.f;
+	}
+}
+
 // internal utilities
 
 function isValidElement(elem) {
-	return (
-		elem == null ||
-		elem instanceof Node ||
-		elem instanceof NodeList ||
-		elem instanceof HTMLCollection
-	);
+	return elem === null || elem instanceof Node || elem instanceof NodeList;
 }
 
 function assertIsValid(elem) {
@@ -134,9 +136,15 @@ const pipes_handler = {
 $.p = {
 	// PROXY OF THEH MAIN TWO OBJECTS
 	$: function (query) {
+		if (query instanceof NodeList) {
+			return null;
+		}
 		return $(query, this);
 	},
 	$$: function (query) {
+		if (query instanceof NodeList) {
+			return null;
+		}
 		return $$(query, this);
 	},
 	// EVENTS
@@ -155,7 +163,7 @@ $.p = {
 	// ANIMATIONS
 	css: function (obj_css, transition) {
 		this.f.applyAll((n) => {
-			if (transition != null) {
+			if (transition) {
 				n.style.transition = transition;
 				Object.assign(n.style, obj_css);
 				n.p.on(
@@ -207,21 +215,40 @@ $.p = {
 		return this;
 	},
 	addClass: function (cls) {
-		this.classList.add(cls);
+		this.f.applyAll((n) => n.classList.add(cls));
 		return this;
 	},
 	removeClass: function (cls) {
-		this.classList.remove(cls);
+		this.f.applyAll((n) => n.classList.remove(cls));
 		return this;
 	},
 	// FAMILY
 	children: function () {
+		if (this instanceof NodeList) {
+			return null;
+		}
 		return this.childNodes;
 	},
+	siblings: function () {
+		if (this instanceof NodeList) {
+			return null;
+		}
+		const rndCls = "mark_me_for_siblings";
+		this.classList.add(rndCls);
+		const siblings = this.p.parent().$$(`:scope > :not(.${rndCls})`).q;
+		this.classList.remove(rndCls);
+		return siblings;
+	},
 	parent: function () {
+		if (this instanceof NodeList) {
+			return null;
+		}
 		return this.parentNode;
 	},
 	nth: function (i) {
+		if (this instanceof Node) {
+			return null;
+		}
 		return this[i];
 	},
 	// DOM MANIPULATION
@@ -281,16 +308,14 @@ const functions_handler = {
 
 $.f = {
 	applyAll: function (fun) {
-		if (this instanceof Node || this == null) {
+		if (this instanceof Node) {
 			fun(this);
 		} else if (this) {
-			for (const elem of this) {
-				fun(_$(elem));
-			}
+			this.forEach((e) => f(_$(elem)));
 		}
 	},
 	spread: function (fun) {
-		if (this instanceof Node || this == null) {
+		if (this instanceof Node) {
 			return fun(this);
 		} else {
 			return fun(...this);
@@ -300,6 +325,9 @@ $.f = {
 		return fun(this);
 	},
 	getStyle: function () {
+		if (this instanceof NodeList) {
+			return undefined;
+		}
 		const style = this.style;
 		const css_obj = {};
 		for (const name of style) {
@@ -311,6 +339,9 @@ $.f = {
 		return css_obj;
 	},
 	getComputedStyle: function () {
+		if (this instanceof NodeList) {
+			return undefined;
+		}
 		const computed_style = window.getComputedStyle(this);
 		const abs_style = this.f.getStyle();
 		return Object.fromEntries(
@@ -318,10 +349,15 @@ $.f = {
 		);
 	},
 	attr: function (name, value) {
-		if (value != null) {
+		if (this instanceof NodeList) {
+			return undefined;
+		}
+		if (value === undefined) {
+			return this.getAttribute(name);
+		} else if (value) {
 			this.setAttribute(name, value);
 		} else {
-			return this.getAttribute(name);
+			this.removeAttribute(name);
 		}
 	},
 };
@@ -386,8 +422,4 @@ function is_iterator(obj) {
 
 // EXPORT
 
-// main
-export { $, $$, $$$, _$ };
-
-// utils
-export { assert, is_promise, is_iterator, get_random_id };
+export { $, $$, $$$, _$, $_ };
