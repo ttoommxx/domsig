@@ -1,35 +1,61 @@
 // STANDARD SELECTORS
 
+/**
+ * Return the result of a query applied to document or query_of when the argument is passed.
+ * If query is an Element, the element is wrapped and returned
+ *
+ * @param {string | null | undefined | Element} query
+ * @param {undefined | Element} query_of
+ * @returns {null | undefined | Element}
+ */
 function $(query, query_of = document) {
 	if (typeof query === "string") {
 		query = query_of.querySelector(query);
 	}
-	if (query == null) {
-		return query;
-	}
-	assert(query instanceof Element, "Provide nullish, a string or an Element");
-	if (!query[$.DEF.p]) {
-		query[$.DEF.p] = new Proxy(query, pipes_handler);
-		query[$.DEF.f] = new Proxy(query, functions_handler);
-	}
-	return query;
+	assert(
+		query == null || query instanceof Element,
+		"Provide null, a string or an Element"
+	);
+	return $._(query);
 }
 
+/**
+ * Return the result of a query applied to document or query_of when the argument is passed.
+ * If query is an NodeList, the element is wrapped and returned.
+ *
+ * @param {string | null | undefined | NodeList} query
+ * @param {undefined | NodeList} query_of
+ * @returns {null | undefined | NodeList}
+ */
 function $$(query, query_of = document) {
 	if (typeof query === "string") {
 		query = query_of.querySelectorAll(query);
 	}
 	assert(query instanceof NodeList, "Provide a string or a NodeList");
-	if (!query[$.DEF.p]) {
-		assert(
-			query.values().every((e) => e instanceof Element),
-			"NodeLists need to contain only Elements"
-		);
-		query[$.DEF.p] = new Proxy(query, pipes_handler);
-		query[$.DEF.f] = new Proxy(query, functions_handler);
-	}
-	return query;
+	return $._(query);
 }
+
+/**
+ * Wraps the element and returns it. Crashes if the element is not nullish, or an Element or a NodeList containing Elements only.
+ *
+ * @template T
+ * @param {T} elem
+ * @returns {T}
+ */
+$._ = function (elem) {
+	assertIsValid(elem);
+	if (elem && !elem[$.DEF.p]) {
+		if (elem instanceof NodeList) {
+			assert(
+				elem.values().every((e) => e instanceof Element),
+				"NodeLists need to contain only Elements"
+			);
+		}
+		elem[$.DEF.p] = new Proxy(elem, pipes_handler);
+		elem[$.DEF.f] = new Proxy(elem, functions_handler);
+	}
+	return elem;
+};
 
 $.DEF = {
 	p: "p",
@@ -38,9 +64,9 @@ $.DEF = {
 };
 
 /**
- * Delete proxies from an element
+ * Delete proxies from an element. Crashes if the element is not acceptable.
  *
- * @param {Element} elem
+ * @param {null | undefined | Element | NodeList} elem
  */
 $.del = function (elem) {
 	assertIsValid(elem);
@@ -92,19 +118,11 @@ customElements.define("html-promise", HTMLPromise);
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM. A custom event "$rPromise" will be triggered after the element has been attached.
  *
- * By passing it a nullish, Element or NodeList (with elements) only object,
- *
  * @param {array[string]} strings
  * @param  {...any} values
- * @returns {Element | NodeList}
+ * @returns {null | undefined | Element | NodeList}
  */
 function $$$(strings, ...values) {
-	// if strings is not array, crash if it's not a valid type
-	if (!Array.isArray(strings)) {
-		assertIsValid(strings);
-		return strings instanceof NodeList ? $$(strings) : $(strings);
-	}
-
 	// html elements are replaced by placehoder and kept here
 	const queue = [];
 	const new_id = () => `_${queue.length}-${get_random_id()}`;
@@ -152,8 +170,7 @@ const pipes_handler = {
 			? target
 			: function (...values) {
 					const res = $.p[prop].call(target, ...values);
-					assertIsValid(res);
-					return $$$(res)?.[$.DEF.p];
+					return $._(res)?.[$.DEF.p];
 			  };
 	},
 };
@@ -293,39 +310,39 @@ $.p = {
 		return this;
 	},
 	replaceWith: function (elem) {
-		$$$(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
 		return this;
 	},
 	append: function (elem) {
-		$$$(elem)[$.DEF.f].spread((...n) => this.append(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		$$$(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
-		$$$(elem)[$.DEF.p].append(this);
+		$._(elem)[$.DEF.p].append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		$$$(elem)[$.DEF.p].prepend(this);
+		$._(elem)[$.DEF.p].prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		$$$(elem)[$.DEF.f].spread((...n) => this.after(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.after(...n));
 		return this;
 	},
 	before: function (elem) {
-		$$$(elem)[$.DEF.f].spread((...n) => this.before(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.before(...n));
 		return this;
 	},
 	insertAfter: function (elem) {
-		$$$(elem)[$.DEF.p].after(this);
+		$._(elem)[$.DEF.p].after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		$$$(elem)[$.DEF.p].before(this);
+		$._(elem)[$.DEF.p].before(this);
 		return this;
 	},
 };
