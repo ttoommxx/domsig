@@ -7,7 +7,7 @@ function $(query, query_of = document) {
 	if (query == null) {
 		return query;
 	}
-	assert(query instanceof Element, "Provide null, a string or an Element");
+	assert(query instanceof Element, "Provide nullish, a string or an Element");
 	if (!query[$.DEF.p]) {
 		query[$.DEF.p] = new Proxy(query, pipes_handler);
 		query[$.DEF.f] = new Proxy(query, functions_handler);
@@ -92,17 +92,17 @@ customElements.define("html-promise", HTMLPromise);
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM. A custom event "$rPromise" will be triggered after the element has been attached.
  *
+ * By passing it a nullish, Element or NodeList (with elements) only object,
+ *
  * @param {array[string]} strings
  * @param  {...any} values
  * @returns {Element | NodeList}
  */
 function $$$(strings, ...values) {
-	if (strings == null) {
-		return strings;
-	} else if (strings instanceof Element) {
-		return $(strings);
-	} else if (strings instanceof NodeList) {
-		return $$(strings);
+	// if strings is not array, crash if it's not a valid type
+	if (!Array.isArray(strings)) {
+		assertIsValid(strings);
+		return strings instanceof NodeList ? $$(strings) : $(strings);
 	}
 
 	// html elements are replaced by placehoder and kept here
