@@ -15,23 +15,17 @@ function $$(query, query_of = document) {
 }
 
 function _$(elem) {
-	if (isValidElement(elem) && elem && !elem[$DEF.p]) {
-		Object.defineProperty(elem, $DEF.p, {
-			value: new Proxy(elem, pipes_handler),
-			writeable: false,
-			configurable: false,
-		});
-		Object.defineProperty(elem, $DEF.f, {
-			value: new Proxy(elem, functions_handler),
-			writeable: false,
-			configurable: false,
-		});
+	assertIsValid(elem);
+	if (elem && !elem[$DEF.p]) {
+		elem[$DEF.p] = new Proxy(elem, pipes_handler);
+		elem[$DEF.f] = new Proxy(elem, functions_handler);
 	}
 	return elem;
 }
 
 function $_(elem) {
-	if (isValidElement(elem) && elem && elem[$DEF.p]) {
+	assertIsValid(elem);
+	if (elem && elem[$DEF.p]) {
 		delete elem[$DEF.p];
 		delete elem[$DEF.f];
 	}
@@ -40,13 +34,13 @@ function $_(elem) {
 // internal utilities
 
 function isValidElement(elem) {
-	return elem === null || elem instanceof Node || elem instanceof NodeList;
+	return elem === null || elem instanceof Element || elem instanceof NodeList;
 }
 
 function assertIsValid(elem) {
 	assert(
 		isValidElement(elem),
-		"Element is neiter nullish, not a Node, nor a NodeList, nor an HTMLCollection"
+		"Element is neiter nullish, not a Element, nor a NodeList, nor an HTMLCollection"
 	);
 }
 
@@ -238,13 +232,13 @@ $.p = {
 		if (this instanceof NodeList) {
 			return null;
 		}
-		return this.childNodes;
+		return this.p.$$(":scope > *").q;
 	},
 	siblings: function () {
 		if (this instanceof NodeList) {
 			return null;
 		}
-		const rndCls = "mark_me_for_siblings";
+		const rndCls = "__not_sibling_of_itself";
 		this.classList.add(rndCls);
 		const siblings = this[$DEF.p].parent().$$(`:scope > :not(.${rndCls})`)[
 			$DEF.q
