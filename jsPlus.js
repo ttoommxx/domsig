@@ -1,22 +1,28 @@
 // STANDARD SELECTORS
 
-const $DEF = {
+function $(query, query_of = document) {
+	return $._(query_of.querySelector(query));
+}
+
+function $$(query, query_of = document) {
+	return $._(query_of.querySelectorAll(query));
+}
+
+$.DEF = {
 	p: "p",
 	q: "q",
 	f: "f",
 };
 
-function $(query, query_of = document) {
-	return _$(query_of.querySelector(query));
-}
-
-function $$(query, query_of = document) {
-	return _$(query_of.querySelectorAll(query));
-}
-
-function _$(elem) {
+/**
+ * Add proxies for functions and pipes to an Element. Raise an exception if the element has not a valid type.
+ *
+ * @param {Element} elem
+ * @returns {Element} the same element
+ */
+$._ = function (elem) {
 	assertIsValid(elem);
-	if (elem && !elem[$DEF.p]) {
+	if (elem && !elem[$.DEF.p]) {
 		if (elem instanceof NodeList) {
 			assert(
 				elem.values().every((e) => e instanceof Element),
@@ -24,19 +30,24 @@ function _$(elem) {
 			);
 		}
 
-		elem[$DEF.p] = new Proxy(elem, pipes_handler);
-		elem[$DEF.f] = new Proxy(elem, functions_handler);
+		elem[$.DEF.p] = new Proxy(elem, pipes_handler);
+		elem[$.DEF.f] = new Proxy(elem, functions_handler);
 	}
 	return elem;
-}
+};
 
-function $_(elem) {
+/**
+ * Delete proxies from an element
+ *
+ * @param {Element} elem
+ */
+$.del = function (elem) {
 	assertIsValid(elem);
-	if (elem && elem[$DEF.p]) {
-		delete elem[$DEF.p];
-		delete elem[$DEF.f];
+	if (elem && elem[$.DEF.p]) {
+		delete elem[$.DEF.p];
+		delete elem[$.DEF.f];
 	}
-}
+};
 
 // internal utilities
 
@@ -58,17 +69,17 @@ function assertIsValid(elem) {
  * Doing so removes the edge where a promise is being fulfilled and
  * replaces a 0-level html element (held in JS and not attached to the DOM)
  */
-class HTMLPromise extends Node {
+class HTMLPromise extends HTMLElement {
 	constructor() {
 		super();
 	}
 	connectedCallback() {
-		const $this = _$(this);
+		const $this = $._(this);
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			$this[$DEF.p].replaceWith(res).remove();
-			res[$DEF.p].trigger("after_promise");
+			$this[$.DEF.p].replaceWith(res).remove();
+			res[$.DEF.p].trigger("after_promise");
 		});
 	}
 }
@@ -82,7 +93,7 @@ customElements.define("html-promise", HTMLPromise);
  *
  * @param {array[string]} strings
  * @param  {...any} values
- * @returns {Node}
+ * @returns {Element | NodeList}
  */
 function $$$(strings, ...values) {
 	// html elements are replaced by placehoder and kept here
@@ -115,25 +126,25 @@ function $$$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = _$(document.createElement("div"));
+	const prop_root = $._(document.createElement("div"));
 	prop_root.innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
-		prop_root[$DEF.p].$(`#${id}`).replaceWith(value);
+		prop_root[$.DEF.p].$(`#${id}`).replaceWith(value);
 	});
 	const children = prop_root.childNodes; // turn them into NodeList
-	return _$(children.length <= 1 ? children[0] : children);
+	return $._(children.length <= 1 ? children[0] : children);
 }
 
 // Query string only when templating
 
 const pipes_handler = {
 	get: function (target, prop, receiver) {
-		return prop === $DEF.q
+		return prop === $.DEF.q
 			? target
 			: function (...values) {
 					const res = $.p[prop].call(target, ...values);
 					assertIsValid(res);
-					return _$(res)?.[$DEF.p];
+					return $._(res)?.[$.DEF.p];
 			  };
 	},
 };
@@ -155,30 +166,30 @@ $.p = {
 	},
 	// EVENTS
 	on: function (event_name, handler, options) {
-		this[$DEF.f].forEach((n) =>
+		this[$.DEF.f].forEach((n) =>
 			n.addEventListener(event_name, handler, options)
 		);
 		return this;
 	},
 	off: function (event_name, handler, options) {
-		this[$DEF.f].forEach((n) =>
+		this[$.DEF.f].forEach((n) =>
 			n.removeEventListener(event_name, handler, options)
 		);
 		return this;
 	},
 	trigger: function (event_name, options) {
-		this[$DEF.f].forEach((n) =>
+		this[$.DEF.f].forEach((n) =>
 			n.dispatchEvent(new Event(event_name, options))
 		);
 		return this;
 	},
 	// ANIMATIONS
 	css: function (obj_css, transition) {
-		this[$DEF.f].forEach((n) => {
+		this[$.DEF.f].forEach((n) => {
 			if (transition) {
 				n.style.transition = transition;
 				Object.assign(n.style, obj_css);
-				n[$DEF.p].on(
+				n[$.DEF.p].on(
 					"transitionend",
 					function () {
 						n.style.transition = "";
@@ -199,7 +210,7 @@ $.p = {
 			if (iterObj.done) {
 				fun();
 			} else {
-				_$(iterObj.value)[$DEF.p].on("transitionend", iterNext, {
+				$._(iterObj.value)[$.DEF.p].on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -208,8 +219,8 @@ $.p = {
 		return this;
 	},
 	stop: function () {
-		this[$DEF.f].forEach((n) => {
-			const cur_style = n[$DEF.f].getComputedStyle();
+		this[$.DEF.f].forEach((n) => {
+			const cur_style = n[$.DEF.f].getComputedStyle();
 			Object.assign(n.style, cur_style);
 			n.style.transition = "";
 		});
@@ -227,11 +238,11 @@ $.p = {
 		return this;
 	},
 	addClass: function (cls) {
-		this[$DEF.f].forEach((n) => n.classList.add(cls));
+		this[$.DEF.f].forEach((n) => n.classList.add(cls));
 		return this;
 	},
 	removeClass: function (cls) {
-		this[$DEF.f].forEach((n) => n.classList.remove(cls));
+		this[$.DEF.f].forEach((n) => n.classList.remove(cls));
 		return this;
 	},
 	// FAMILY
@@ -247,8 +258,8 @@ $.p = {
 		}
 		const rndCls = "__not_sibling_of_itself";
 		this.classList.add(rndCls);
-		const siblings = this[$DEF.p].parent().$$(`:scope > :not(.${rndCls})`)[
-			$DEF.q
+		const siblings = this[$.DEF.p].parent().$$(`:scope > :not(.${rndCls})`)[
+			$.DEF.q
 		];
 		this.classList.remove(rndCls);
 		return siblings;
@@ -260,54 +271,54 @@ $.p = {
 		return this.parentNode;
 	},
 	nth: function (i) {
-		if (this instanceof Node) {
+		if (this instanceof Element) {
 			return undefined;
 		}
 		return this[i];
 	},
 	// DOM MANIPULATION
 	remove: function () {
-		this[$DEF.f].forEach((n) => n.remove());
+		this[$.DEF.f].forEach((n) => n.remove());
 		return this;
 	},
 	empty: function () {
-		this[$DEF.f].forEach((n) => n[$DEF.p].children().remove());
+		this[$.DEF.f].forEach((n) => n[$.DEF.p].children().remove());
 		return this;
 	},
 	replaceWith: function (elem) {
-		_$(elem)[$DEF.f].spread((...n) => this.replaceWith(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
 		return this;
 	},
 	append: function (elem) {
-		_$(elem)[$DEF.f].spread((...n) => this.append(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		_$(elem)[$DEF.f].spread((...n) => this.prepend(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
-		_$(elem)[$DEF.p].append(this);
+		$._(elem)[$.DEF.p].append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		_$(elem)[$DEF.p].prepend(this);
+		$._(elem)[$.DEF.p].prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		_$(elem)[$DEF.f].spread((...n) => this.after(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.after(...n));
 		return this;
 	},
 	before: function (elem) {
-		_$(elem)[$DEF.f].spread((...n) => this.before(...n));
+		$._(elem)[$.DEF.f].spread((...n) => this.before(...n));
 		return this;
 	},
 	insertAfter: function (elem) {
-		_$(elem)[$DEF.p].after(this);
+		$._(elem)[$.DEF.p].after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		_$(elem)[$DEF.p].before(this);
+		$._(elem)[$.DEF.p].before(this);
 		return this;
 	},
 };
@@ -322,14 +333,14 @@ const functions_handler = {
 
 $.f = {
 	forEach: function (fun) {
-		if (this instanceof Node) {
+		if (this instanceof Element) {
 			fun(this);
 		} else if (this) {
-			this.forEach((e) => fun(_$(e)));
+			this.forEach((e) => fun($._(e)));
 		}
 	},
 	spread: function (fun) {
-		if (this instanceof Node) {
+		if (this instanceof Element) {
 			return fun(this);
 		} else {
 			return fun(...this);
@@ -357,7 +368,7 @@ $.f = {
 			return undefined;
 		}
 		const computed_style = window.getComputedStyle(this);
-		const abs_style = this[$DEF.f].getStyle();
+		const abs_style = this[$.DEF.f].getStyle();
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
@@ -436,4 +447,4 @@ function is_iterator(obj) {
 
 // EXPORT
 
-export { $, $$, $$$, _$, $_, $DEF };
+export { $, $$, $$$ };
