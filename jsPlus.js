@@ -34,7 +34,12 @@ function $_(elem) {
 // internal utilities
 
 function isValidElement(elem) {
-	return elem === null || elem instanceof Element || elem instanceof NodeList;
+	return (
+		elem === null ||
+		elem instanceof Element ||
+		(elem instanceof NodeList &&
+			elem.values().every((e) => e instanceof Element))
+	);
 }
 
 function assertIsValid(elem) {
