@@ -155,26 +155,26 @@ $.p = {
 	},
 	// EVENTS
 	on: function (event_name, handler, options) {
-		this[$DEF.f].applyAll((n) =>
+		this[$DEF.f].forEach((n) =>
 			n.addEventListener(event_name, handler, options)
 		);
 		return this;
 	},
 	off: function (event_name, handler, options) {
-		this[$DEF.f].applyAll((n) =>
+		this[$DEF.f].forEach((n) =>
 			n.removeEventListener(event_name, handler, options)
 		);
 		return this;
 	},
 	trigger: function (event_name, options) {
-		this[$DEF.f].applyAll((n) =>
+		this[$DEF.f].forEach((n) =>
 			n.dispatchEvent(new Event(event_name, options))
 		);
 		return this;
 	},
 	// ANIMATIONS
 	css: function (obj_css, transition) {
-		this[$DEF.f].applyAll((n) => {
+		this[$DEF.f].forEach((n) => {
 			if (transition) {
 				n.style.transition = transition;
 				Object.assign(n.style, obj_css);
@@ -208,7 +208,7 @@ $.p = {
 		return this;
 	},
 	stop: function () {
-		this[$DEF.f].applyAll((n) => {
+		this[$DEF.f].forEach((n) => {
 			const cur_style = n[$DEF.f].getComputedStyle();
 			Object.assign(n.style, cur_style);
 			n.style.transition = "";
@@ -227,11 +227,11 @@ $.p = {
 		return this;
 	},
 	addClass: function (cls) {
-		this[$DEF.f].applyAll((n) => n.classList.add(cls));
+		this[$DEF.f].forEach((n) => n.classList.add(cls));
 		return this;
 	},
 	removeClass: function (cls) {
-		this[$DEF.f].applyAll((n) => n.classList.remove(cls));
+		this[$DEF.f].forEach((n) => n.classList.remove(cls));
 		return this;
 	},
 	// FAMILY
@@ -267,7 +267,7 @@ $.p = {
 	},
 	// DOM MANIPULATION
 	remove: function () {
-		this[$DEF.f].applyAll((n) => n.remove());
+		this[$DEF.f].forEach((n) => n.remove());
 		return this;
 	},
 	empty: function () {
@@ -321,11 +321,11 @@ const functions_handler = {
 };
 
 $.f = {
-	applyAll: function (fun) {
+	forEach: function (fun) {
 		if (this instanceof Node) {
 			fun(this);
 		} else if (this) {
-			this.forEach((e) => f(_$(e)));
+			this.forEach((e) => fun(_$(e)));
 		}
 	},
 	spread: function (fun) {
