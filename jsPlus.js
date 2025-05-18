@@ -4,9 +4,10 @@
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | null | undefined | Element} query
+ * @template {null | undefined | Element} T
+ * @param {string | T} query
  * @param {undefined | Element} query_of
- * @returns {null | undefined | Element}
+ * @returns {T}
  */
 function $(query, query_of = document) {
 	if (typeof query === "string") {
@@ -23,9 +24,10 @@ function $(query, query_of = document) {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @param {string | null | undefined | NodeList} query
+ * @template {null | undefined | NodeList} T
+ * @param {string | T} query
  * @param {undefined | NodeList} query_of
- * @returns {null | undefined | NodeList}
+ * @returns {T}
  */
 function $$(query, query_of = document) {
 	if (typeof query === "string") {
@@ -38,7 +40,7 @@ function $$(query, query_of = document) {
 /**
  * Wraps the element and returns it. Crashes if the element is not nullish, or an Element or a NodeList containing Elements only.
  *
- * @template T
+ * @template {null | undefined | Element | NodeList} T
  * @param {T} elem
  * @returns {T}
  */
@@ -118,8 +120,8 @@ customElements.define("html-promise", HTMLPromise);
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM. A custom event "$rPromise" will be triggered after the element has been attached.
  *
- * @param {array[string]} strings
- * @param  {...any} values
+ * @param {[string]} strings
+ * @param  {any} values
  * @returns {null | undefined | Element | NodeList}
  */
 function $$$(strings, ...values) {
