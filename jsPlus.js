@@ -1,39 +1,40 @@
 // STANDARD SELECTORS
 
 function $(query, query_of = document) {
-	return $._(query_of.querySelector(query));
+	if (typeof query === "string") {
+		query = query_of.querySelector(query);
+	}
+	if (query == null) {
+		return query;
+	}
+	assert(query instanceof Element, "Provide null, a string or an Element");
+	if (!query[$.DEF.p]) {
+		query[$.DEF.p] = new Proxy(query, pipes_handler);
+		query[$.DEF.f] = new Proxy(query, functions_handler);
+	}
+	return query;
 }
 
 function $$(query, query_of = document) {
-	return $._(query_of.querySelectorAll(query));
+	if (typeof query === "string") {
+		query = query_of.querySelectorAll(query);
+	}
+	assert(query instanceof NodeList, "Provide a string or a NodeList");
+	if (!query[$.DEF.p]) {
+		assert(
+			query.values().every((e) => e instanceof Element),
+			"NodeLists need to contain only Elements"
+		);
+		query[$.DEF.p] = new Proxy(query, pipes_handler);
+		query[$.DEF.f] = new Proxy(query, functions_handler);
+	}
+	return query;
 }
 
 $.DEF = {
 	p: "p",
 	q: "q",
 	f: "f",
-};
-
-/**
- * Add proxies for functions and pipes to an Element. Raise an exception if the element has not a valid type.
- *
- * @param {Element} elem
- * @returns {Element} the same element
- */
-$._ = function (elem) {
-	assertIsValid(elem);
-	if (elem && !elem[$.DEF.p]) {
-		if (elem instanceof NodeList) {
-			assert(
-				elem.values().every((e) => e instanceof Element),
-				"NodeLists need to contain only Element"
-			);
-		}
-
-		elem[$.DEF.p] = new Proxy(elem, pipes_handler);
-		elem[$.DEF.f] = new Proxy(elem, functions_handler);
-	}
-	return elem;
 };
 
 /**
@@ -52,7 +53,7 @@ $.del = function (elem) {
 // internal utilities
 
 function isValidElement(elem) {
-	return elem === null || elem instanceof Element || elem instanceof NodeList;
+	return elem == null || elem instanceof Element || elem instanceof NodeList;
 }
 
 function assertIsValid(elem) {
@@ -74,7 +75,7 @@ class HTMLPromise extends HTMLElement {
 		super();
 	}
 	connectedCallback() {
-		const $this = $._(this);
+		const $this = $(this);
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
@@ -96,6 +97,14 @@ customElements.define("html-promise", HTMLPromise);
  * @returns {Element | NodeList}
  */
 function $$$(strings, ...values) {
+	if (strings == null) {
+		return strings;
+	} else if (strings instanceof Element) {
+		return $(strings);
+	} else if (strings instanceof NodeList) {
+		return $$(strings);
+	}
+
 	// html elements are replaced by placehoder and kept here
 	const queue = [];
 	const new_id = () => `_${queue.length}-${get_random_id()}`;
@@ -126,13 +135,13 @@ function $$$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = $._(document.createElement("div"));
+	const prop_root = $(document.createElement("div"));
 	prop_root.innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
 		prop_root[$.DEF.p].$(`#${id}`).replaceWith(value);
 	});
-	const children = prop_root.childNodes; // turn them into NodeList
-	return $._(children.length <= 1 ? children[0] : children);
+	const children = prop_root[$.DEF.p].children()[$.DEF.q]; // turn them into NodeList
+	return children.length <= 1 ? $(children[0]) : children;
 }
 
 // Query string only when templating
@@ -144,7 +153,7 @@ const pipes_handler = {
 			: function (...values) {
 					const res = $.p[prop].call(target, ...values);
 					assertIsValid(res);
-					return $._(res)?.[$.DEF.p];
+					return $$$(res)?.[$.DEF.p];
 			  };
 	},
 };
@@ -210,7 +219,7 @@ $.p = {
 			if (iterObj.done) {
 				fun();
 			} else {
-				$._(iterObj.value)[$.DEF.p].on("transitionend", iterNext, {
+				$(iterObj.value)[$.DEF.p].on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -250,7 +259,7 @@ $.p = {
 		if (this instanceof NodeList) {
 			return undefined;
 		}
-		return this.p.$$(":scope > *").q;
+		return $$(":scope > *", this);
 	},
 	siblings: function () {
 		if (this instanceof NodeList) {
@@ -258,9 +267,7 @@ $.p = {
 		}
 		const rndCls = "__not_sibling_of_itself";
 		this.classList.add(rndCls);
-		const siblings = this[$.DEF.p].parent().$$(`:scope > :not(.${rndCls})`)[
-			$.DEF.q
-		];
+		const siblings = $$(`:scope > :not(.${rndCls})`, this.parentNode);
 		this.classList.remove(rndCls);
 		return siblings;
 	},
@@ -286,39 +293,39 @@ $.p = {
 		return this;
 	},
 	replaceWith: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
+		$$$(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
 		return this;
 	},
 	append: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.append(...n));
+		$$$(elem)[$.DEF.f].spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
+		$$$(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
-		$._(elem)[$.DEF.p].append(this);
+		$$$(elem)[$.DEF.p].append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		$._(elem)[$.DEF.p].prepend(this);
+		$$$(elem)[$.DEF.p].prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.after(...n));
+		$$$(elem)[$.DEF.f].spread((...n) => this.after(...n));
 		return this;
 	},
 	before: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.before(...n));
+		$$$(elem)[$.DEF.f].spread((...n) => this.before(...n));
 		return this;
 	},
 	insertAfter: function (elem) {
-		$._(elem)[$.DEF.p].after(this);
+		$$$(elem)[$.DEF.p].after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		$._(elem)[$.DEF.p].before(this);
+		$$$(elem)[$.DEF.p].before(this);
 		return this;
 	},
 };
@@ -336,7 +343,7 @@ $.f = {
 		if (this instanceof Element) {
 			fun(this);
 		} else if (this) {
-			this.forEach((e) => fun($._(e)));
+			this.forEach((e) => fun($(e)));
 		}
 	},
 	spread: function (fun) {
