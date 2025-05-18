@@ -17,6 +17,13 @@ function $$(query, query_of = document) {
 function _$(elem) {
 	assertIsValid(elem);
 	if (elem && !elem[$DEF.p]) {
+		if (elem instanceof NodeList) {
+			assert(
+				elem.values().every((e) => e instanceof Element),
+				"NodeLists need to contain only Element"
+			);
+		}
+
 		elem[$DEF.p] = new Proxy(elem, pipes_handler);
 		elem[$DEF.f] = new Proxy(elem, functions_handler);
 	}
@@ -34,12 +41,7 @@ function $_(elem) {
 // internal utilities
 
 function isValidElement(elem) {
-	return (
-		elem === null ||
-		elem instanceof Element ||
-		(elem instanceof NodeList &&
-			elem.values().every((e) => e instanceof Element))
-	);
+	return elem === null || elem instanceof Element || elem instanceof NodeList;
 }
 
 function assertIsValid(elem) {
