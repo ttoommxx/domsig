@@ -1,5 +1,11 @@
 // STANDARD SELECTORS
 
+const $DEF = {
+	p: "p",
+	q: "q",
+	f: "f",
+};
+
 function $(query, query_of = document) {
 	return _$(query_of.querySelector(query));
 }
@@ -9,13 +15,13 @@ function $$(query, query_of = document) {
 }
 
 function _$(elem) {
-	if (isValidElement(elem) && elem && !elem.p) {
-		Object.defineProperty(elem, "p", {
+	if (isValidElement(elem) && elem && !elem[$DEF.p]) {
+		Object.defineProperty(elem, $DEF.p, {
 			value: new Proxy(elem, pipes_handler),
 			writeable: false,
 			configurable: false,
 		});
-		Object.defineProperty(elem, "f", {
+		Object.defineProperty(elem, $DEF.f, {
 			value: new Proxy(elem, functions_handler),
 			writeable: false,
 			configurable: false,
@@ -25,9 +31,9 @@ function _$(elem) {
 }
 
 function $_(elem) {
-	if (isValidElement(elem) && elem && elem.p) {
-		delete elem.p;
-		delete elem.f;
+	if (isValidElement(elem) && elem && elem[$DEF.p]) {
+		delete elem[$DEF.p];
+		delete elem[$DEF.f];
 	}
 }
 
@@ -60,9 +66,8 @@ class HTMLPromise extends Node {
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			$this.p.replaceWith(res);
-			$this.p.remove();
-			res.p.trigger("after_promise");
+			$this[$DEF.p].replaceWith(res).remove();
+			res[$DEF.p].trigger("after_promise");
 		});
 	}
 }
@@ -112,7 +117,7 @@ function $$$(strings, ...values) {
 	const prop_root = _$(document.createElement("div"));
 	prop_root.innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
-		prop_root.p.$(`#${id}`).replaceWith(value);
+		prop_root[$DEF.p].$(`#${id}`).replaceWith(value);
 	});
 	const children = prop_root.childNodes; // turn them into NodeList
 	return _$(children.length <= 1 ? children[0] : children);
@@ -122,12 +127,12 @@ function $$$(strings, ...values) {
 
 const pipes_handler = {
 	get: function (target, prop, receiver) {
-		return prop === "q"
+		return prop === $DEF.q
 			? target
 			: function (...values) {
 					const res = $.p[prop].call(target, ...values);
 					assertIsValid(res);
-					return _$(res)?.p;
+					return _$(res)?.[$DEF.p];
 			  };
 	},
 };
@@ -149,24 +154,30 @@ $.p = {
 	},
 	// EVENTS
 	on: function (event_name, handler, options) {
-		this.f.applyAll((n) => n.addEventListener(event_name, handler, options));
+		this[$DEF.f].applyAll((n) =>
+			n.addEventListener(event_name, handler, options)
+		);
 		return this;
 	},
 	off: function (event_name, handler, options) {
-		this.f.applyAll((n) => n.removeEventListener(event_name, handler, options));
+		this[$DEF.f].applyAll((n) =>
+			n.removeEventListener(event_name, handler, options)
+		);
 		return this;
 	},
 	trigger: function (event_name, options) {
-		this.f.applyAll((n) => n.dispatchEvent(new Event(event_name, options)));
+		this[$DEF.f].applyAll((n) =>
+			n.dispatchEvent(new Event(event_name, options))
+		);
 		return this;
 	},
 	// ANIMATIONS
 	css: function (obj_css, transition) {
-		this.f.applyAll((n) => {
+		this[$DEF.f].applyAll((n) => {
 			if (transition) {
 				n.style.transition = transition;
 				Object.assign(n.style, obj_css);
-				n.p.on(
+				n[$DEF.p].on(
 					"transitionend",
 					function () {
 						n.style.transition = "";
@@ -187,7 +198,7 @@ $.p = {
 			if (iterObj.done) {
 				fun();
 			} else {
-				_$(iterObj.value).p.on("transitionend", iterNext, {
+				_$(iterObj.value)[$DEF.p].on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -196,8 +207,8 @@ $.p = {
 		return this;
 	},
 	stop: function () {
-		this.f.applyAll((n) => {
-			const cur_style = n.f.getComputedStyle();
+		this[$DEF.f].applyAll((n) => {
+			const cur_style = n[$DEF.f].getComputedStyle();
 			Object.assign(n.style, cur_style);
 			n.style.transition = "";
 		});
@@ -215,11 +226,11 @@ $.p = {
 		return this;
 	},
 	addClass: function (cls) {
-		this.f.applyAll((n) => n.classList.add(cls));
+		this[$DEF.f].applyAll((n) => n.classList.add(cls));
 		return this;
 	},
 	removeClass: function (cls) {
-		this.f.applyAll((n) => n.classList.remove(cls));
+		this[$DEF.f].applyAll((n) => n.classList.remove(cls));
 		return this;
 	},
 	// FAMILY
@@ -235,7 +246,9 @@ $.p = {
 		}
 		const rndCls = "mark_me_for_siblings";
 		this.classList.add(rndCls);
-		const siblings = this.p.parent().$$(`:scope > :not(.${rndCls})`).q;
+		const siblings = this[$DEF.p].parent().$$(`:scope > :not(.${rndCls})`)[
+			$DEF.q
+		];
 		this.classList.remove(rndCls);
 		return siblings;
 	},
@@ -253,7 +266,7 @@ $.p = {
 	},
 	// DOM MANIPULATION
 	remove: function () {
-		this.f.applyAll((n) => n.remove());
+		this[$DEF.f].applyAll((n) => n.remove());
 		return this;
 	},
 	empty: function () {
@@ -261,39 +274,39 @@ $.p = {
 		return this;
 	},
 	replaceWith: function (elem) {
-		_$(elem).f.spread((...n) => this.replaceWith(...n));
+		_$(elem)[$DEF.f].spread((...n) => this.replaceWith(...n));
 		return this;
 	},
 	append: function (elem) {
-		_$(elem).f.spread((...n) => this.append(...n));
+		_$(elem)[$DEF.f].spread((...n) => this.append(...n));
 		return this;
 	},
 	prepend: function (elem) {
-		_$(elem).f.spread((...n) => this.prepend(...n));
+		_$(elem)[$DEF.f].spread((...n) => this.prepend(...n));
 		return this;
 	},
 	appendTo: function (elem) {
-		_$(elem).p.append(this);
+		_$(elem)[$DEF.p].append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		_$(elem).p.prepend(this);
+		_$(elem)[$DEF.p].prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		_$(elem).f.spread((...n) => this.after(...n));
+		_$(elem)[$DEF.f].spread((...n) => this.after(...n));
 		return this;
 	},
 	before: function (elem) {
-		_$(elem).f.spread((...n) => this.before(...n));
+		_$(elem)[$DEF.f].spread((...n) => this.before(...n));
 		return this;
 	},
 	insertAfter: function (elem) {
-		_$(elem).p.after(this);
+		_$(elem)[$DEF.p].after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		_$(elem).p.before(this);
+		_$(elem)[$DEF.p].before(this);
 		return this;
 	},
 };
@@ -311,7 +324,7 @@ $.f = {
 		if (this instanceof Node) {
 			fun(this);
 		} else if (this) {
-			this.forEach((e) => f(_$(elem)));
+			this.forEach((e) => f(_$(e)));
 		}
 	},
 	spread: function (fun) {
@@ -343,7 +356,7 @@ $.f = {
 			return undefined;
 		}
 		const computed_style = window.getComputedStyle(this);
-		const abs_style = this.f.getStyle();
+		const abs_style = this[$DEF.f].getStyle();
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
@@ -422,4 +435,4 @@ function is_iterator(obj) {
 
 // EXPORT
 
-export { $, $$, $$$, _$, $_ };
+export { $, $$, $$$, _$, $_, $DEF };
