@@ -143,13 +143,13 @@ $.p = {
 	// PROXY OF THEH MAIN TWO OBJECTS
 	$: function (query) {
 		if (query instanceof NodeList) {
-			return null;
+			return undefined;
 		}
 		return $(query, this);
 	},
 	$$: function (query) {
 		if (query instanceof NodeList) {
-			return null;
+			return undefined;
 		}
 		return $$(query, this);
 	},
@@ -237,13 +237,13 @@ $.p = {
 	// FAMILY
 	children: function () {
 		if (this instanceof NodeList) {
-			return null;
+			return undefined;
 		}
 		return this.p.$$(":scope > *").q;
 	},
 	siblings: function () {
 		if (this instanceof NodeList) {
-			return null;
+			return undefined;
 		}
 		const rndCls = "__not_sibling_of_itself";
 		this.classList.add(rndCls);
@@ -255,13 +255,13 @@ $.p = {
 	},
 	parent: function () {
 		if (this instanceof NodeList) {
-			return null;
+			return undefined;
 		}
 		return this.parentNode;
 	},
 	nth: function (i) {
 		if (this instanceof Node) {
-			return null;
+			return undefined;
 		}
 		return this[i];
 	},
@@ -271,7 +271,7 @@ $.p = {
 		return this;
 	},
 	empty: function () {
-		this.innerHTML = "";
+		this[$DEF.f].forEach((n) => n[$DEF.p].children().remove());
 		return this;
 	},
 	replaceWith: function (elem) {
