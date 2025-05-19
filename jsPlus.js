@@ -1,94 +1,59 @@
 // STANDARD SELECTORS
 
+class jsPlus {
+	constructor(elem) {
+		if (!is_iterator(elem)) {
+			elem = [elem];
+		}
+		let i = 0;
+		for (const e of elem) {
+			if (e instanceof Element) {
+				this[i] = e;
+				i++;
+			}
+		}
+		this.length = i;
+	}
+
+	[Symbol.iterator]() {
+		let i = -1;
+		const length = this.length;
+		const $this = this;
+		return {
+			next() {
+				i++;
+				return { value: $this[i], done: i == length };
+			},
+		};
+	}
+}
+
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @template {null | undefined | Element} T
- * @param {string | T} query
- * @param {undefined | Element} query_of
- * @returns {T}
+ * @param {string | Element | NodeList} query
+ * @returns {jsPlus}
  */
-function $(query, query_of = document) {
+function $(query) {
 	if (typeof query === "string") {
-		query = query_of.querySelector(query);
+		query = document.querySelector(query);
 	}
-	assert(
-		query == null || query instanceof Element,
-		"Provide null, a string or an Element"
-	);
-	return $._(query);
+	return new jsPlus(query);
 }
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @template {null | undefined | NodeList} T
- * @param {string | T} query
- * @param {undefined | NodeList} query_of
- * @returns {T}
+ * @param {string | Element | NodeList} query
+ * @returns {jsPlus}
  */
-function $$(query, query_of = document) {
+function $$(query) {
 	if (typeof query === "string") {
-		query = query_of.querySelectorAll(query);
+		query = document.querySelectorAll(query);
 	}
-	assert(query instanceof NodeList, "Provide a string or a NodeList");
-	return $._(query);
-}
-
-/**
- * Wraps the element and returns it. Crashes if the element is not nullish, or an Element or a NodeList containing Elements only.
- *
- * @template {null | undefined | Element | NodeList} T
- * @param {T} elem
- * @returns {T}
- */
-$._ = function (elem) {
-	assertIsValid(elem);
-	if (elem && !elem[$.DEF.p]) {
-		if (elem instanceof NodeList) {
-			assert(
-				elem.values().every((e) => e instanceof Element),
-				"NodeLists need to contain only Elements"
-			);
-		}
-		elem[$.DEF.p] = new Proxy(elem, pipes_handler);
-		elem[$.DEF.f] = new Proxy(elem, functions_handler);
-	}
-	return elem;
-};
-
-$.DEF = {
-	p: "p",
-	q: "q",
-	f: "f",
-};
-
-/**
- * Delete proxies from an element. Crashes if the element is not acceptable.
- *
- * @param {null | undefined | Element | NodeList} elem
- */
-$.del = function (elem) {
-	assertIsValid(elem);
-	if (elem && elem[$.DEF.p]) {
-		delete elem[$.DEF.p];
-		delete elem[$.DEF.f];
-	}
-};
-
-// internal utilities
-
-function isValidElement(elem) {
-	return elem == null || elem instanceof Element || elem instanceof NodeList;
-}
-
-function assertIsValid(elem) {
-	assert(
-		isValidElement(elem),
-		"Element is neiter nullish, not a Element, nor a NodeList, nor an HTMLCollection"
-	);
+	return new jsPlus(query);
 }
 
 // TEMPLATE CLASS
@@ -107,8 +72,8 @@ class HTMLPromise extends HTMLElement {
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			$this[$.DEF.p].replaceWith(res).remove();
-			res[$.DEF.p].trigger("after_promise");
+			$this.replaceWith(res).remove();
+			res.trigger("after_promise");
 		});
 	}
 }
@@ -122,7 +87,7 @@ customElements.define("html-promise", HTMLPromise);
  *
  * @param {[string]} strings
  * @param  {any} values
- * @returns {null | undefined | Element | NodeList}
+ * @returns {jsPlus}
  */
 function $$$(strings, ...values) {
 	// html elements are replaced by placehoder and kept here
@@ -156,89 +121,55 @@ function $$$(strings, ...values) {
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
 	const prop_root = $(document.createElement("div"));
-	prop_root.innerHTML = string_elements.join(""); // append to prop root
+	prop_root[0].innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
-		prop_root[$.DEF.p].$(`#${id}`).replaceWith(value);
+		prop_root.$(`#${id}`).replaceWith(value);
 	});
-	const children = prop_root[$.DEF.p].children()[$.DEF.q]; // turn them into NodeList
-	return children.length <= 1 ? $(children[0]) : children;
+	return prop_root.children();
 }
 
-// Query string only when templating
+$.fn = jsPlus.prototype;
 
-const pipes_handler = {
-	get: function (target, prop, receiver) {
-		return prop === $.DEF.q
-			? target
-			: function (...values) {
-					const res = $.p[prop].call(target, ...values);
-					return $._(res)?.[$.DEF.p];
-			  };
-	},
-};
-
-// CHAINABLE (can return null)
-$.p = {
+Object.assign($.fn, {
 	// PROXY OF THEH MAIN TWO OBJECTS
 	$: function (query) {
-		if (query instanceof NodeList) {
-			return undefined;
-		}
-		return $(query, this);
+		const descs = [];
+		this.forEach((n) => descs.push(n.querySelector(query)));
+		return new jsPlus(descs);
 	},
 	$$: function (query) {
-		if (query instanceof NodeList) {
-			return undefined;
-		}
-		return $$(query, this);
+		const descs = [];
+		this.forEach((n) => descs.push(...n.querySelectorAll(query)));
+		return new jsPlus(descs);
 	},
 	// EVENTS
 	on: function (event_name, handler, options) {
-		this[$.DEF.f].forEach((n) =>
-			n.addEventListener(event_name, handler, options)
-		);
+		this.forEach((n) => n.addEventListener(event_name, handler, options));
 		return this;
 	},
 	off: function (event_name, handler, options) {
-		this[$.DEF.f].forEach((n) =>
-			n.removeEventListener(event_name, handler, options)
-		);
+		this.forEach((n) => n.removeEventListener(event_name, handler, options));
 		return this;
 	},
 	trigger: function (event_name, options) {
-		this[$.DEF.f].forEach((n) =>
-			n.dispatchEvent(new Event(event_name, options))
-		);
+		this.forEach((n) => n.dispatchEvent(new Event(event_name, options)));
 		return this;
 	},
 	// ANIMATIONS
-	css: function (obj_css, transition) {
-		this[$.DEF.f].forEach((n) => {
-			if (transition) {
-				n.style.transition = transition;
-				Object.assign(n.style, obj_css);
-				n[$.DEF.p].on(
-					"transitionend",
-					function () {
-						n.style.transition = "";
-					},
-					{ once: true }
-				);
-			} else {
-				Object.assign(n.style, obj_css);
-			}
+	css: function (obj_css) {
+		this.forEach((n) => {
+			Object.assign(n.style, obj_css);
 		});
 		return this;
 	},
 	transitionEndAll: function (fun) {
-		const thisIter = is_iterator(this) ? this : [this];
-		const iterElements = thisIter[Symbol.iterator]();
+		const iterElements = this[Symbol.iterator]();
 		function iterNext() {
 			const iterObj = iterElements.next();
 			if (iterObj.done) {
 				fun();
 			} else {
-				$(iterObj.value)[$.DEF.p].on("transitionend", iterNext, {
+				$(iterObj.value).on("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -247,18 +178,16 @@ $.p = {
 		return this;
 	},
 	stop: function () {
-		this[$.DEF.f].forEach((n) => {
-			const cur_style = n[$.DEF.f].getComputedStyle();
+		this.forEach((n) => {
+			const cur_style = n.getComputedStyle();
 			Object.assign(n.style, cur_style);
 			n.style.transition = "";
 		});
 		return this;
 	},
 	// CONVENIENCE METHODS
-	addRef: function (link) {
-		assert(Object.keys(link).length === 0, "Provide an empty object");
-		link.get = this;
-		Object.seal(link);
+	addRef: function (link, name = "get") {
+		link[name] = this;
 		return this;
 	},
 	andThen: function (fun) {
@@ -266,120 +195,110 @@ $.p = {
 		return this;
 	},
 	addClass: function (cls) {
-		this[$.DEF.f].forEach((n) => n.classList.add(cls));
+		this.forEach((n) => n.classList.add(cls));
 		return this;
 	},
 	removeClass: function (cls) {
-		this[$.DEF.f].forEach((n) => n.classList.remove(cls));
+		this.forEach((n) => n.classList.remove(cls));
 		return this;
 	},
 	// FAMILY
+	parents: function () {
+		const pares = [];
+		this.forEach((n) => pares.push(n.parentNode));
+		return new jsPlus(pares);
+	},
 	children: function () {
-		if (this instanceof NodeList) {
-			return undefined;
-		}
-		return $$(":scope > *", this);
+		const chils = [];
+		this.forEach((n) => chils.push(...n.childNodes));
+		return new jsPlus(chils);
 	},
 	siblings: function () {
-		if (this instanceof NodeList) {
-			return undefined;
-		}
-		const rndCls = "__not_sibling_of_itself";
-		this.classList.add(rndCls);
-		const siblings = $$(`:scope > :not(.${rndCls})`, this.parentNode);
-		this.classList.remove(rndCls);
-		return siblings;
+		const cur_elements = new Set(this);
+		const sibls = [];
+		this.parents()
+			.children()
+			.forEach((m) => {
+				if (!cur_elements.has(m)) {
+					sibls.push(m);
+				}
+			});
+		return new jsPlus(sibls);
 	},
-	parent: function () {
-		if (this instanceof NodeList) {
-			return undefined;
-		}
-		return this.parentNode;
-	},
-	nth: function (i) {
-		if (this instanceof Element) {
-			return undefined;
-		}
-		return this[i];
+	add: function (elem) {
+		const $this = $(this);
+		$(elem).forEach((n) => ($this[$this.length++] = n));
+		return this;
 	},
 	// DOM MANIPULATION
 	remove: function () {
-		this[$.DEF.f].forEach((n) => n.remove());
+		this.forEach((n) => n.remove());
 		return this;
 	},
 	empty: function () {
-		this[$.DEF.f].forEach((n) => n[$.DEF.p].children().remove());
+		this.forEach((n) => $(n).children().remove());
 		return this;
 	},
 	replaceWith: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.replaceWith(...n));
+		if (this.length === 1) {
+			this[0].replaceWith(...$(elem));
+		}
 		return this;
 	},
 	append: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.append(...n));
+		if (this.length === 1) {
+			this[0].append(...$(elem));
+		}
 		return this;
 	},
 	prepend: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.prepend(...n));
+		if (this.length === 1) {
+			this[0].prepend(...$(elem));
+		}
 		return this;
 	},
 	appendTo: function (elem) {
-		$._(elem)[$.DEF.p].append(this);
+		$(elem).append(this);
 		return this;
 	},
 	prependTo: function (elem) {
-		$._(elem)[$.DEF.p].prepend(this);
+		$(elem).prepend(this);
 		return this;
 	},
 	after: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.after(...n));
+		if (this.length === 1) {
+			this[0].after(...$(elem));
+		}
 		return this;
 	},
 	before: function (elem) {
-		$._(elem)[$.DEF.f].spread((...n) => this.before(...n));
+		if (this.length === 1) {
+			this[0].before(...$(elem));
+		}
 		return this;
 	},
 	insertAfter: function (elem) {
-		$._(elem)[$.DEF.p].after(this);
+		$(elem).after(this);
 		return this;
 	},
 	insertBefore: function (elem) {
-		$._(elem)[$.DEF.p].before(this);
+		$(elem).before(this);
 		return this;
 	},
-};
-
-// FUNCTIONS
-
-const functions_handler = {
-	get: function (target, prop, receiver) {
-		return $.f[prop].bind(target);
-	},
-};
-
-$.f = {
+	// RETURN NON JSPLUS ELEMENTS
 	forEach: function (fun) {
-		if (this instanceof Element) {
-			fun(this);
-		} else if (this) {
-			this.forEach((e) => fun($(e)));
-		}
-	},
-	spread: function (fun) {
-		if (this instanceof Element) {
-			return fun(this);
-		} else {
-			return fun(...this);
+		for (let i = 0; i < this.length; i++) {
+			fun(this[i]);
 		}
 	},
 	andThen: function (fun) {
 		return fun(this);
 	},
 	getStyle: function () {
-		if (this instanceof NodeList) {
+		if (this.lenght !== 1) {
 			return undefined;
 		}
-		const style = this.style;
+		const style = this[0].style;
 		const css_obj = {};
 		for (const name of style) {
 			const value = style.getPropertyValue(name);
@@ -390,28 +309,28 @@ $.f = {
 		return css_obj;
 	},
 	getComputedStyle: function () {
-		if (this instanceof NodeList) {
+		if (this.length !== 1) {
 			return undefined;
 		}
-		const computed_style = window.getComputedStyle(this);
-		const abs_style = this[$.DEF.f].getStyle();
+		const computed_style = window.getComputedStyle(this[0]);
+		const abs_style = this[0].getStyle();
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
 	},
 	attr: function (name, value) {
-		if (this instanceof NodeList) {
+		if (this.length !== 1) {
 			return undefined;
 		}
 		if (value === undefined) {
-			return this.getAttribute(name);
+			return this[0].getAttribute(name);
 		} else if (value) {
-			this.setAttribute(name, value);
+			this[0].setAttribute(name, value);
 		} else {
-			this.removeAttribute(name);
+			this[0].removeAttribute(name);
 		}
 	},
-};
+});
 
 // router
 
