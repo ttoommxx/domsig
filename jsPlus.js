@@ -368,12 +368,6 @@ function get_random_id() {
 	return `${new Date().getTime()}${Math.random().toString(36).substring(2, 9)}`;
 }
 
-function assert(condition, message) {
-	if (!condition) {
-		throw new Error(message);
-	}
-}
-
 function is_promise(obj) {
 	return typeof obj?.then === "function";
 }
