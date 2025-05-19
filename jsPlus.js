@@ -148,9 +148,7 @@ Object.assign($.fn, {
 	},
 	// ANIMATIONS
 	css: function (obj_css) {
-		this.forEach((n) => {
-			Object.assign(n.style, obj_css);
-		});
+		this.forEach((n) => Object.assign(n.style, obj_css));
 		return this;
 	},
 	transitionEndAll: function (fun) {
@@ -169,11 +167,7 @@ Object.assign($.fn, {
 		return this;
 	},
 	stop: function () {
-		this.forEach((n) => {
-			const cur_style = n.getComputedStyle();
-			Object.assign(n.style, cur_style);
-			n.style.transition = "";
-		});
+		this.forEach((n) => Object.assign(n.style, $(n).getComputedStyle()));
 		return this;
 	},
 	// CONVENIENCE METHODS
@@ -311,7 +305,7 @@ Object.assign($.fn, {
 			return undefined;
 		}
 		const computed_style = window.getComputedStyle(this[0]);
-		const abs_style = this[0].getStyle();
+		const abs_style = this.getStyle();
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
