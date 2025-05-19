@@ -2,6 +2,9 @@
 
 class jsPlus {
 	constructor(elem) {
+		if (elem instanceof jsPlus) {
+			return elem;
+		}
 		if (!is_iterator(elem)) {
 			elem = [elem];
 		}
@@ -13,18 +16,6 @@ class jsPlus {
 			}
 		}
 		this.length = i;
-	}
-
-	[Symbol.iterator]() {
-		let i = -1;
-		const length = this.length;
-		const $this = this;
-		return {
-			next() {
-				i++;
-				return { value: $this[i], done: i == length };
-			},
-		};
 	}
 }
 
@@ -68,7 +59,7 @@ class HTMLPromise extends HTMLElement {
 		super();
 	}
 	connectedCallback() {
-		const $this = $(this);
+		const $this = new jsPlus(this);
 		$this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
@@ -120,7 +111,7 @@ function $$$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = $(document.createElement("div"));
+	const prop_root = new jsPlus(document.createElement("div"));
 	prop_root[0].innerHTML = string_elements.join(""); // append to prop root
 	queue.forEach(([id, value]) => {
 		prop_root.$(`#${id}`).replaceWith(value);
@@ -169,7 +160,7 @@ Object.assign($.fn, {
 			if (iterObj.done) {
 				fun();
 			} else {
-				$(iterObj.value).on("transitionend", iterNext, {
+				iterObj.value.addEventListener("transitionend", iterNext, {
 					once: true,
 				});
 			}
@@ -188,10 +179,6 @@ Object.assign($.fn, {
 	// CONVENIENCE METHODS
 	addRef: function (link, name = "get") {
 		link[name] = this;
-		return this;
-	},
-	andThen: function (fun) {
-		fun(this);
 		return this;
 	},
 	addClass: function (cls) {
@@ -226,8 +213,8 @@ Object.assign($.fn, {
 		return new jsPlus(sibls);
 	},
 	add: function (elem) {
-		const $this = $(this);
-		$(elem).forEach((n) => ($this[$this.length++] = n));
+		const $this = this;
+		$$(elem).forEach((n) => ($this[$this.length++] = n));
 		return this;
 	},
 	// DOM MANIPULATION
@@ -241,19 +228,19 @@ Object.assign($.fn, {
 	},
 	replaceWith: function (elem) {
 		if (this.length === 1) {
-			this[0].replaceWith(...$(elem));
+			this[0].replaceWith(...$$(elem));
 		}
 		return this;
 	},
 	append: function (elem) {
 		if (this.length === 1) {
-			this[0].append(...$(elem));
+			this[0].append(...$$(elem));
 		}
 		return this;
 	},
 	prepend: function (elem) {
 		if (this.length === 1) {
-			this[0].prepend(...$(elem));
+			this[0].prepend(...$$(elem));
 		}
 		return this;
 	},
@@ -267,13 +254,13 @@ Object.assign($.fn, {
 	},
 	after: function (elem) {
 		if (this.length === 1) {
-			this[0].after(...$(elem));
+			this[0].after(...$$(elem));
 		}
 		return this;
 	},
 	before: function (elem) {
 		if (this.length === 1) {
-			this[0].before(...$(elem));
+			this[0].before(...$$(elem));
 		}
 		return this;
 	},
@@ -285,17 +272,28 @@ Object.assign($.fn, {
 		$(elem).before(this);
 		return this;
 	},
-	// RETURN NON JSPLUS ELEMENTS
+	// Special methods
 	forEach: function (fun) {
 		for (let i = 0; i < this.length; i++) {
 			fun(this[i]);
 		}
 	},
+	[Symbol.iterator]() {
+		let i = -1;
+		const length = this.length;
+		const $this = this;
+		return {
+			next() {
+				i++;
+				return { value: $this[i], done: i == length };
+			},
+		};
+	},
 	andThen: function (fun) {
 		return fun(this);
 	},
 	getStyle: function () {
-		if (this.lenght !== 1) {
+		if (this.length !== 1) {
 			return undefined;
 		}
 		const style = this[0].style;
