@@ -213,6 +213,18 @@ Object.assign($.fn, {
 		return this;
 	},
 	// DOM MANIPULATION
+	add: function (elem) {
+		return new jsPlus([...this, ...$$(elem)]);
+	},
+	filter: function (fun) {
+		const filts = [];
+		this.forEach((n) => {
+			if (fun(n)) {
+				filts.push(n);
+			}
+		});
+		return new jsPlus(filts);
+	},
 	remove: function () {
 		this.forEach((n) => n.remove());
 		return this;
