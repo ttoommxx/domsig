@@ -211,11 +211,6 @@ Object.assign($.fn, {
 			});
 		return new jsPlus(sibls);
 	},
-	add: function (elem) {
-		const $this = this;
-		$$(elem).forEach((n) => ($this[$this.length++] = n));
-		return this;
-	},
 	// DOM MANIPULATION
 	add: function (elem) {
 		return new jsPlus([...this, ...$$(elem)]);
