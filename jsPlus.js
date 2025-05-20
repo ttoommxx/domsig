@@ -168,7 +168,7 @@ Object.assign($.fn, {
 		return this;
 	},
 	stop: function () {
-		this.forEach((n) => Object.assign(n.style, $(n).computedStyle()));
+		this.forEach((n) => Object.assign(n.style, $(n).currStyle()));
 		return this;
 	},
 	// CONVENIENCE METHODS
@@ -307,7 +307,7 @@ Object.assign($.fn, {
 		}
 		return css_obj;
 	},
-	computedStyle: function () {
+	currStyle: function () {
 		if (this.length !== 1) {
 			return undefined;
 		}
