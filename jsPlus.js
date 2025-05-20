@@ -5,17 +5,21 @@ class jsPlus {
 		if (elem instanceof jsPlus) {
 			return elem;
 		}
-		if (!is_iterator(elem)) {
-			elem = [elem];
-		}
 		let i = 0;
-		for (const e of elem) {
-			if (e instanceof Element) {
-				this[i] = e;
-				i++;
+		if (elem instanceof Element) {
+			this[i] = elem;
+			i++;
+		} else if (is_iterator(elem)) {
+			for (const e of elem) {
+				if (e instanceof Element) {
+					this[i] = e;
+					i++;
+				}
 			}
 		}
 		this.length = i;
+
+		Object.freeze(this);
 	}
 }
 
