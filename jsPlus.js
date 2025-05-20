@@ -111,8 +111,9 @@ function $$$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = new jsPlus(document.createElement("div"));
-	prop_root[0].innerHTML = string_elements.join(""); // append to prop root
+	const prop_root = new jsPlus(document.createElement("div")).html(
+		string_elements.join("")
+	);
 	queue.forEach(([id, value]) => {
 		prop_root.$(`#${id}`).replaceWith(value);
 	});
@@ -167,7 +168,7 @@ Object.assign($.fn, {
 		return this;
 	},
 	stop: function () {
-		this.forEach((n) => Object.assign(n.style, $(n).getComputedStyle()));
+		this.forEach((n) => Object.assign(n.style, $(n).computedStyle()));
 		return this;
 	},
 	// CONVENIENCE METHODS
@@ -223,6 +224,12 @@ Object.assign($.fn, {
 	replaceWith: function (elem) {
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
+		}
+		return this;
+	},
+	html: function (html) {
+		if (this.length === 1) {
+			this[0].innerHTML = html;
 		}
 		return this;
 	},
@@ -286,7 +293,7 @@ Object.assign($.fn, {
 	andThen: function (fun) {
 		return fun(this);
 	},
-	getStyle: function () {
+	style: function () {
 		if (this.length !== 1) {
 			return undefined;
 		}
@@ -300,12 +307,12 @@ Object.assign($.fn, {
 		}
 		return css_obj;
 	},
-	getComputedStyle: function () {
+	computedStyle: function () {
 		if (this.length !== 1) {
 			return undefined;
 		}
 		const computed_style = window.getComputedStyle(this[0]);
-		const abs_style = this.getStyle();
+		const abs_style = this.style();
 		return Object.fromEntries(
 			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
 		);
