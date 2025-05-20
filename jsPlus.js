@@ -172,7 +172,7 @@ Object.assign($.fn, {
 		return this;
 	},
 	stop: function () {
-		this.forEach((n) => Object.assign(n.style, $(n).currStyle()));
+		this.forEach((n) => Object.assign(n.style, $(n).rawStyle()));
 		return this;
 	},
 	// CONVENIENCE METHODS
@@ -323,14 +323,16 @@ Object.assign($.fn, {
 		}
 		return css_obj;
 	},
-	currStyle: function () {
+	rawStyle: function (attr) {
 		if (this.length !== 1) {
 			return undefined;
 		}
 		const computed_style = window.getComputedStyle(this[0]);
-		const abs_style = this.style();
+		if (attr) {
+			return computed_style[attr];
+		}
 		return Object.fromEntries(
-			Object.keys(abs_style).map((prop) => [prop, computed_style[prop]])
+			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
 		);
 	},
 	attr: function (name, value) {
