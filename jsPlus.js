@@ -1,3 +1,5 @@
+"use strict";
+
 // STANDARD SELECTORS
 
 class jsPlus {
@@ -10,7 +12,8 @@ class jsPlus {
 			this[i] = elem;
 			i++;
 		} else if (is_iterator(elem)) {
-			for (const e of elem) {
+			// remove duplicate elements
+			for (const e of new Set(elem)) {
 				if (e instanceof Element) {
 					this[i] = e;
 					i++;
@@ -20,6 +23,232 @@ class jsPlus {
 		this.length = i;
 
 		Object.freeze(this);
+	}
+
+	// PROXY OF THEH MAIN TWO OBJECTS
+	$(query) {
+		const descs = [];
+		this.forEach((n) => descs.push(n.querySelector(query)));
+		return new jsPlus(descs);
+	}
+	$$(query) {
+		const descs = [];
+		this.forEach((n) => descs.push(...n.querySelectorAll(query)));
+		return new jsPlus(descs);
+	}
+	// EVENTS
+	on(event_name, handler, options) {
+		this.forEach((n) => n.addEventListener(event_name, handler, options));
+		return this;
+	}
+	off(event_name, handler, options) {
+		this.forEach((n) => n.removeEventListener(event_name, handler, options));
+		return this;
+	}
+	trigger(event_name, options) {
+		this.forEach((n) => n.dispatchEvent(new Event(event_name, options)));
+		return this;
+	}
+	// ANIMATIONS
+	css(obj_css) {
+		this.forEach((n) => Object.assign(n.style, obj_css));
+		return this;
+	}
+	transitionEndAll(fun) {
+		const iterElements = this[Symbol.iterator]();
+		function iterNext() {
+			const iterObj = iterElements.next();
+			if (iterObj.done) {
+				fun();
+			} else {
+				iterObj.value.addEventListener("transitionend", iterNext, {
+					once: true,
+				});
+			}
+		}
+		iterNext();
+		return this;
+	}
+	stop() {
+		this.forEach((n) => Object.assign(n.style, $(n).rawStyle()));
+		return this;
+	}
+	// CONVENIENCE METHODS
+	addRef(link, name = "get") {
+		link[name] = this;
+		return this;
+	}
+	addClass(cls) {
+		this.forEach((n) => n.classList.add(cls));
+		return this;
+	}
+	removeClass(cls) {
+		this.forEach((n) => n.classList.remove(cls));
+		return this;
+	}
+	// FAMILY
+	parents() {
+		const pares = [];
+		this.forEach((n) => pares.push(n.parentNode));
+		return new jsPlus(pares);
+	}
+	children() {
+		const chils = [];
+		this.forEach((n) => chils.push(...n.childNodes));
+		return new jsPlus(chils);
+	}
+	level() {
+		const sibls = [];
+		this.parents()
+			.children()
+			.forEach((m) => sibls.push(m));
+		return new jsPlus(sibls);
+	}
+	siblings() {
+		const cur_elements = new Set(this);
+		const sibls = [];
+		this.parents()
+			.children()
+			.forEach((m) => {
+				if (!cur_elements.has(m)) {
+					sibls.push(m);
+				}
+			});
+		return new jsPlus(sibls);
+	}
+	// DOM MANIPULATION
+	add(elem) {
+		return new jsPlus([...this, ...$$(elem)]);
+	}
+	has(elem) {
+		const this_set = new Set(this);
+		for (const e in $$(elem)) {
+			if (!this_set.has(e)) {
+				return false;
+			}
+		}
+		return true;
+	}
+	filter(fun) {
+		const filts = [];
+		this.forEach((n) => {
+			if (fun(n)) {
+				filts.push(n);
+			}
+		});
+		return new jsPlus(filts);
+	}
+	remove() {
+		this.forEach((n) => n.remove());
+		return this;
+	}
+	empty() {
+		this.forEach((n) => $(n).children().remove());
+		return this;
+	}
+	replaceWith(elem) {
+		if (this.length === 1) {
+			this[0].replaceWith(...$$(elem));
+		}
+		return this;
+	}
+	html(html) {
+		if (this.length === 1) {
+			this[0].innerHTML = html;
+		}
+		return this;
+	}
+	append(elem) {
+		if (this.length === 1) {
+			this[0].append(...$$(elem));
+		}
+		return this;
+	}
+	prepend(elem) {
+		if (this.length === 1) {
+			this[0].prepend(...$$(elem));
+		}
+		return this;
+	}
+	appendTo(elem) {
+		$(elem).append(this);
+		return this;
+	}
+	prependTo(elem) {
+		$(elem).prepend(this);
+		return this;
+	}
+	after(elem) {
+		if (this.length === 1) {
+			this[0].after(...$$(elem));
+		}
+		return this;
+	}
+	before(elem) {
+		if (this.length === 1) {
+			this[0].before(...$$(elem));
+		}
+		return this;
+	}
+	insertAfter(elem) {
+		$(elem).after(this);
+		return this;
+	}
+	insertBefore(elem) {
+		$(elem).before(this);
+		return this;
+	}
+	// Special methods
+	forEach(fun) {
+		for (let i = 0; i < this.length; i++) {
+			fun(this[i]);
+		}
+	}
+	*[Symbol.iterator]() {
+		for (let i = 0; i < this.length; i++) {
+			yield this[i];
+		}
+	}
+	andThen(fun) {
+		return fun(this);
+	}
+	style() {
+		if (this.length !== 1) {
+			return undefined;
+		}
+		const style = this[0].style;
+		const css_obj = {};
+		for (const name of style) {
+			const value = style.getPropertyValue(name);
+			if (value !== "") {
+				css_obj[name] = value;
+			}
+		}
+		return css_obj;
+	}
+	rawStyle(attr) {
+		if (this.length !== 1) {
+			return undefined;
+		}
+		const computed_style = window.getComputedStyle(this[0]);
+		if (attr) {
+			return computed_style[attr];
+		}
+		return Object.fromEntries(
+			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
+		);
+	}
+	attr(name, value) {
+		if (this.length !== 1) {
+			return undefined;
+		}
+		if (value === undefined) {
+			return this[0].getAttribute(name);
+		} else if (value) {
+			this[0].setAttribute(name, value);
+		} else {
+			this[0].removeAttribute(name);
+		}
 	}
 }
 
@@ -124,226 +353,6 @@ function $$$(strings, ...values) {
 	return prop_root.children();
 }
 
-$.fn = jsPlus.prototype;
-
-Object.assign($.fn, {
-	// PROXY OF THEH MAIN TWO OBJECTS
-	$: function (query) {
-		const descs = [];
-		this.forEach((n) => descs.push(n.querySelector(query)));
-		return new jsPlus(descs);
-	},
-	$$: function (query) {
-		const descs = [];
-		this.forEach((n) => descs.push(...n.querySelectorAll(query)));
-		return new jsPlus(descs);
-	},
-	// EVENTS
-	on: function (event_name, handler, options) {
-		this.forEach((n) => n.addEventListener(event_name, handler, options));
-		return this;
-	},
-	off: function (event_name, handler, options) {
-		this.forEach((n) => n.removeEventListener(event_name, handler, options));
-		return this;
-	},
-	trigger: function (event_name, options) {
-		this.forEach((n) => n.dispatchEvent(new Event(event_name, options)));
-		return this;
-	},
-	// ANIMATIONS
-	css: function (obj_css) {
-		this.forEach((n) => Object.assign(n.style, obj_css));
-		return this;
-	},
-	transitionEndAll: function (fun) {
-		const iterElements = this[Symbol.iterator]();
-		function iterNext() {
-			const iterObj = iterElements.next();
-			if (iterObj.done) {
-				fun();
-			} else {
-				iterObj.value.addEventListener("transitionend", iterNext, {
-					once: true,
-				});
-			}
-		}
-		iterNext();
-		return this;
-	},
-	stop: function () {
-		this.forEach((n) => Object.assign(n.style, $(n).rawStyle()));
-		return this;
-	},
-	// CONVENIENCE METHODS
-	addRef: function (link, name = "get") {
-		link[name] = this;
-		return this;
-	},
-	addClass: function (cls) {
-		this.forEach((n) => n.classList.add(cls));
-		return this;
-	},
-	removeClass: function (cls) {
-		this.forEach((n) => n.classList.remove(cls));
-		return this;
-	},
-	// FAMILY
-	parents: function () {
-		const pares = [];
-		this.forEach((n) => pares.push(n.parentNode));
-		return new jsPlus(pares);
-	},
-	children: function () {
-		const chils = [];
-		this.forEach((n) => chils.push(...n.childNodes));
-		return new jsPlus(chils);
-	},
-	siblings: function () {
-		const cur_elements = new Set(this);
-		const sibls = [];
-		this.parents()
-			.children()
-			.forEach((m) => {
-				if (!cur_elements.has(m)) {
-					sibls.push(m);
-				}
-			});
-		return new jsPlus(sibls);
-	},
-	// DOM MANIPULATION
-	add: function (elem) {
-		return new jsPlus([...this, ...$$(elem)]);
-	},
-	filter: function (fun) {
-		const filts = [];
-		this.forEach((n) => {
-			if (fun(n)) {
-				filts.push(n);
-			}
-		});
-		return new jsPlus(filts);
-	},
-	remove: function () {
-		this.forEach((n) => n.remove());
-		return this;
-	},
-	empty: function () {
-		this.forEach((n) => $(n).children().remove());
-		return this;
-	},
-	replaceWith: function (elem) {
-		if (this.length === 1) {
-			this[0].replaceWith(...$$(elem));
-		}
-		return this;
-	},
-	html: function (html) {
-		if (this.length === 1) {
-			this[0].innerHTML = html;
-		}
-		return this;
-	},
-	append: function (elem) {
-		if (this.length === 1) {
-			this[0].append(...$$(elem));
-		}
-		return this;
-	},
-	prepend: function (elem) {
-		if (this.length === 1) {
-			this[0].prepend(...$$(elem));
-		}
-		return this;
-	},
-	appendTo: function (elem) {
-		$(elem).append(this);
-		return this;
-	},
-	prependTo: function (elem) {
-		$(elem).prepend(this);
-		return this;
-	},
-	after: function (elem) {
-		if (this.length === 1) {
-			this[0].after(...$$(elem));
-		}
-		return this;
-	},
-	before: function (elem) {
-		if (this.length === 1) {
-			this[0].before(...$$(elem));
-		}
-		return this;
-	},
-	insertAfter: function (elem) {
-		$(elem).after(this);
-		return this;
-	},
-	insertBefore: function (elem) {
-		$(elem).before(this);
-		return this;
-	},
-	// Special methods
-	forEach: function (fun) {
-		for (let i = 0; i < this.length; i++) {
-			fun(this[i]);
-		}
-	},
-	[Symbol.iterator]() {
-		let i = -1;
-		const length = this.length;
-		const $this = this;
-		return {
-			next() {
-				i++;
-				return { value: $this[i], done: i == length };
-			},
-		};
-	},
-	andThen: function (fun) {
-		return fun(this);
-	},
-	style: function () {
-		if (this.length !== 1) {
-			return undefined;
-		}
-		const style = this[0].style;
-		const css_obj = {};
-		for (const name of style) {
-			const value = style.getPropertyValue(name);
-			if (value !== "") {
-				css_obj[name] = value;
-			}
-		}
-		return css_obj;
-	},
-	rawStyle: function (attr) {
-		if (this.length !== 1) {
-			return undefined;
-		}
-		const computed_style = window.getComputedStyle(this[0]);
-		if (attr) {
-			return computed_style[attr];
-		}
-		return Object.fromEntries(
-			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
-		);
-	},
-	attr: function (name, value) {
-		if (this.length !== 1) {
-			return undefined;
-		}
-		if (value === undefined) {
-			return this[0].getAttribute(name);
-		} else if (value) {
-			this[0].setAttribute(name, value);
-		} else {
-			this[0].removeAttribute(name);
-		}
-	},
-});
-
 // router
 
 /**
@@ -397,5 +406,7 @@ function is_iterator(obj) {
 }
 
 // EXPORT
+
+$.fn = jsPlus.prototype;
 
 export { $, $$, $$$ };
