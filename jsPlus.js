@@ -13,9 +13,9 @@ class jsPlus {
 			i++;
 		} else if (is_iterator(elem)) {
 			// remove duplicate elements
-			for (const e of new Set(elem)) {
-				if (e instanceof Element) {
-					this[i] = e;
+			for (const n of new Set(elem)) {
+				if (n instanceof Element) {
+					this[i] = n;
 					i++;
 				}
 			}
@@ -122,8 +122,8 @@ class jsPlus {
 	}
 	has(elem) {
 		const this_set = new Set(this);
-		for (const e in $$(elem)) {
-			if (!this_set.has(e)) {
+		for (const n in $$(elem)) {
+			if (!this_set.has(n)) {
 				return false;
 			}
 		}
