@@ -27,14 +27,10 @@ class jsPlus {
 
 	// PROXY OF THEH MAIN TWO OBJECTS
 	$(query) {
-		const descs = [];
-		this.forEach((n) => descs.push(n.querySelector(query)));
-		return new jsPlus(descs);
+		return this.map((n) => n.querySelector(query));
 	}
 	$$(query) {
-		const descs = [];
-		this.forEach((n) => descs.push(...n.querySelectorAll(query)));
-		return new jsPlus(descs);
+		return this.flatMap((n) => n.querySelectorAll(query));
 	}
 	// EVENTS
 	on(event_name, handler, options) {
@@ -88,39 +84,32 @@ class jsPlus {
 	}
 	// FAMILY
 	parents() {
-		const pares = [];
-		this.forEach((n) => pares.push(n.parentNode));
-		return new jsPlus(pares);
+		return this.map((n) => n.parentNode);
 	}
 	children() {
-		const chils = [];
-		this.forEach((n) => chils.push(...n.childNodes));
-		return new jsPlus(chils);
+		return this.flatMap((n) => n.childNodes);
 	}
 	level() {
-		const sibls = [];
-		this.parents()
-			.children()
-			.forEach((m) => sibls.push(m));
-		return new jsPlus(sibls);
+		return this.parents().children();
 	}
 	siblings() {
 		const cur_elements = new Set(this);
-		const sibls = [];
-		this.parents()
-			.children()
-			.forEach((m) => {
-				if (!cur_elements.has(m)) {
-					sibls.push(m);
-				}
-			});
-		return new jsPlus(sibls);
+		return this.level().filter((n) => !cur_elements.has(n));
+	}
+	first() {
+		return $(this[0]);
+	}
+	last() {
+		return $(this[this.length - 1]);
+	}
+	nth(i) {
+		return $(this[i]);
 	}
 	// DOM MANIPULATION
 	add(elem) {
 		return new jsPlus([...this, ...$$(elem)]);
 	}
-	has(elem) {
+	contains(elem) {
 		const this_set = new Set(this);
 		for (const n in $$(elem)) {
 			if (!this_set.has(n)) {
@@ -128,15 +117,6 @@ class jsPlus {
 			}
 		}
 		return true;
-	}
-	filter(fun) {
-		const filts = [];
-		this.forEach((n) => {
-			if (fun(n)) {
-				filts.push(n);
-			}
-		});
-		return new jsPlus(filts);
 	}
 	remove() {
 		this.forEach((n) => n.remove());
@@ -149,6 +129,14 @@ class jsPlus {
 	replaceWith(elem) {
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
+		}
+		return this;
+	}
+	replaceSiblingsWith(elem) {
+		// if they have the same parents, add before and then remove them
+		if (this.parents().length === 1) {
+			this.first().before($$(elem));
+			this.remove();
 		}
 		return this;
 	}
@@ -204,6 +192,29 @@ class jsPlus {
 			fun(this[i]);
 		}
 	}
+	map(fun) {
+		const mapped = Array(this.length);
+		for (let i = 0; i < this.length; i++) {
+			mapped[i] = fun(this[i]);
+		}
+		return new jsPlus(mapped);
+	}
+	flatMap(fun) {
+		const mapped = Array(this.length);
+		for (let i = 0; i < this.length; i++) {
+			mapped[i] = fun(this[i]);
+		}
+		return new jsPlus(mapped.flat(Infinity));
+	}
+	filter(fun) {
+		const filts = [];
+		this.forEach((n) => {
+			if (fun(n)) {
+				filts.push(n);
+			}
+		});
+		return new jsPlus(filts);
+	}
 	*[Symbol.iterator]() {
 		for (let i = 0; i < this.length; i++) {
 			yield this[i];
@@ -238,6 +249,7 @@ class jsPlus {
 			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
 		);
 	}
+	// set the value to falsy non undefined to remove it
 	attr(name, value) {
 		if (this.length !== 1) {
 			return undefined;
