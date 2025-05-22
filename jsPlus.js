@@ -399,7 +399,7 @@ class HTMLPromise extends HTMLElement {
 	}
 	connectedCallback() {
 		const $this = new jsPlus(this);
-		$this.promise.then((res) => {
+		this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
 			$this.replaceWith(res).remove();
@@ -429,7 +429,7 @@ function $$$(strings, ...values) {
 	for (let i = 0; i < values.length; i++) {
 		string_elements.push(strings[i]);
 		// flatten the array if nested and filter out falsy values
-		flatIter(values[i])
+		flatIter([values[i]])
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
@@ -439,11 +439,9 @@ function $$$(strings, ...values) {
 					value.style.display = "none";
 					value.promise = promise;
 				}
-				if (isValidElement(value)) {
-					const id = new_id();
-					queue.push([id, value]);
-					value = `<div id="${id}" style="display: none"></div>`;
-				}
+				const id = new_id();
+				queue.push([id, value]);
+				value = `<div id="${id}" style="display: none"></div>`;
 				string_elements.push(value);
 			});
 	}
