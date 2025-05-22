@@ -4,54 +4,109 @@
 
 class jsPlus {
 	constructor(elem) {
-		if (elem instanceof jsPlus) {
-			return elem;
+		if (!is_iterator(elem)) {
+			elem = [elem];
 		}
-		let i = 0;
-		if (elem instanceof Element) {
-			this[i] = elem;
-			i++;
-		} else if (is_iterator(elem)) {
-			// remove duplicate elements
-			for (const n of new Set(elem)) {
-				if (n instanceof Element) {
-					this[i] = n;
-					i++;
-				}
-			}
-		}
-		this.length = i;
-
-		Object.freeze(this);
+		this.iterator = elem;
 	}
 
-	// PROXY OF THEH MAIN TWO OBJECTS
+	// ITERATOR METHODS
+
+	iter() {
+		return this[Symbol.iterator]();
+	}
+
+	*[Symbol.iterator]() {
+		if (this.iterator) {
+			yield* this.iterator;
+		} else {
+			for (let i = 0; i < this.length; i++) {
+				yield this[i];
+			}
+		}
+	}
+
+	map(fun) {
+		if (this.iterator) {
+			this.iterator = this.iterator.map(fun);
+			return this;
+		} else {
+			return new jsPlus(this.iter().map(fun));
+		}
+	}
+
+	flatMap(fun) {
+		if (this.iterator) {
+			this.iterator = flatIter(this.iterator.map(fun));
+			return this;
+		} else {
+			return new jsPlus(flatIter(this.iter().map(fun)));
+		}
+	}
+
+	filter(fun) {
+		if (this.iterator) {
+			this.iterator = this.iterator.filter(fun);
+			return this;
+		} else {
+			return new jsPlus(this.iter().filter(fun));
+		}
+	}
+
+	coll() {
+		if (this.iterator) {
+			let i = 0;
+			const iterElement = this.iterator.filter((n) => n instanceof Element);
+			for (const n of new Set(iterElement)) {
+				this[i++] = n;
+			}
+			this.length = i;
+			delete this.iterator;
+			Object.freeze(this);
+		}
+		return this;
+	}
+
+	// QUERIES
+
 	$(query) {
 		return this.map((n) => n.querySelector(query));
 	}
+
 	$$(query) {
 		return this.flatMap((n) => n.querySelectorAll(query));
 	}
+
 	// EVENTS
+
 	on(event_name, handler, options) {
-		this.forEach((n) => n.addEventListener(event_name, handler, options));
+		this.iter().forEach((n) =>
+			n.addEventListener(event_name, handler, options)
+		);
 		return this;
 	}
+
 	off(event_name, handler, options) {
-		this.forEach((n) => n.removeEventListener(event_name, handler, options));
+		this.iter().forEach((n) =>
+			n.removeEventListener(event_name, handler, options)
+		);
 		return this;
 	}
+
 	trigger(event_name, options) {
-		this.forEach((n) => n.dispatchEvent(new Event(event_name, options)));
+		this.iter().forEach((n) => n.dispatchEvent(new Event(event_name, options)));
 		return this;
 	}
+
 	// ANIMATIONS
+
 	css(obj_css) {
-		this.forEach((n) => Object.assign(n.style, obj_css));
+		this.iter().forEach((n) => Object.assign(n.style, obj_css));
 		return this;
 	}
+
 	transitionEndAll(fun) {
-		const iterElements = this[Symbol.iterator]();
+		const iterElements = this.iter();
 		function iterNext() {
 			const iterObj = iterElements.next();
 			if (iterObj.done) {
@@ -65,165 +120,192 @@ class jsPlus {
 		iterNext();
 		return this;
 	}
+
 	stop() {
-		this.forEach((n) => Object.assign(n.style, $(n).rawStyle()));
+		this.iter().forEach((n) =>
+			Object.assign(n.style, new jsPlus(n).rawStyle())
+		);
 		return this;
 	}
+
 	// CONVENIENCE METHODS
+
 	addRef(link, name = "get") {
 		link[name] = this;
 		return this;
 	}
+
 	addClass(cls) {
-		this.forEach((n) => n.classList.add(cls));
+		this.iter().forEach((n) => n.classList.add(cls));
 		return this;
 	}
+
 	removeClass(cls) {
-		this.forEach((n) => n.classList.remove(cls));
+		this.iter().forEach((n) => n.classList.remove(cls));
 		return this;
 	}
+
 	// FAMILY
+
 	parents() {
 		return this.map((n) => n.parentNode);
 	}
+
 	children() {
 		return this.flatMap((n) => n.childNodes);
 	}
+
 	level() {
 		return this.parents().children();
 	}
+
 	siblings() {
+		this.coll(); // need to collect here otherwise we cannot take level
 		const cur_elements = new Set(this);
 		return this.level().filter((n) => !cur_elements.has(n));
 	}
+
 	first() {
-		return $(this[0]);
+		if (this.iterator) {
+			this.iterator = this.iterator.take(1);
+			return this;
+		} else {
+			return new jsPlus(this[0]);
+		}
 	}
+
 	last() {
-		return $(this[this.length - 1]);
+		if (this.iterator) {
+			const last = undefined;
+			this.iterator.forEach((n) => (last = n));
+			return new jsPlus(last);
+		} else {
+			return new jsPlus(this[this.length - 1]);
+		}
 	}
+
 	nth(i) {
-		return $(this[i]);
+		if (this.iterator) {
+			this.iterator = this.iterator.drop(i).take(1);
+			return this;
+		} else {
+			return new jsPlus(this[i]);
+		}
 	}
+
 	// DOM MANIPULATION
+
 	add(elem) {
-		return new jsPlus([...this, ...$$(elem)]);
+		if (this.iterator) {
+			this.iterator = chain(this.iterator, $$(elem));
+			return this;
+		} else {
+			return new jsPlus(chain(this, $$(elem)));
+		}
 	}
+
 	contains(elem) {
 		const this_set = new Set(this);
-		for (const n in $$(elem)) {
-			if (!this_set.has(n)) {
-				return false;
-			}
-		}
-		return true;
+		return $$(elem)
+			.iter()
+			.every((n) => this_set.has(n));
 	}
+
 	remove() {
-		this.forEach((n) => n.remove());
+		this.iter().forEach((n) => n.remove());
 		return this;
 	}
+
 	empty() {
-		this.forEach((n) => $(n).children().remove());
+		this.children().remove();
 		return this;
 	}
+
 	replaceWith(elem) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
 		}
 		return this;
 	}
+
 	replaceSiblingsWith(elem) {
+		this.coll();
 		// if they have the same parents, add before and then remove them
-		if (this.parents().length === 1) {
+		if (this.parents().coll().length === 1) {
 			this.first().before($$(elem));
 			this.remove();
 		}
 		return this;
 	}
+
 	html(html) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].innerHTML = html;
 		}
 		return this;
 	}
+
 	append(elem) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].append(...$$(elem));
 		}
 		return this;
 	}
+
 	prepend(elem) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].prepend(...$$(elem));
 		}
 		return this;
 	}
+
 	appendTo(elem) {
 		$(elem).append(this);
 		return this;
 	}
+
 	prependTo(elem) {
 		$(elem).prepend(this);
 		return this;
 	}
+
 	after(elem) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].after(...$$(elem));
 		}
 		return this;
 	}
+
 	before(elem) {
+		this.coll();
 		if (this.length === 1) {
 			this[0].before(...$$(elem));
 		}
 		return this;
 	}
+
 	insertAfter(elem) {
 		$(elem).after(this);
 		return this;
 	}
+
 	insertBefore(elem) {
 		$(elem).before(this);
 		return this;
 	}
+
 	// Special methods
-	forEach(fun) {
-		for (let i = 0; i < this.length; i++) {
-			fun(this[i]);
-		}
-	}
-	map(fun) {
-		const mapped = Array(this.length);
-		for (let i = 0; i < this.length; i++) {
-			mapped[i] = fun(this[i]);
-		}
-		return new jsPlus(mapped);
-	}
-	flatMap(fun) {
-		const mapped = Array(this.length);
-		for (let i = 0; i < this.length; i++) {
-			mapped[i] = fun(this[i]);
-		}
-		return new jsPlus(mapped.flat(Infinity));
-	}
-	filter(fun) {
-		const filts = [];
-		this.forEach((n) => {
-			if (fun(n)) {
-				filts.push(n);
-			}
-		});
-		return new jsPlus(filts);
-	}
-	*[Symbol.iterator]() {
-		for (let i = 0; i < this.length; i++) {
-			yield this[i];
-		}
-	}
 	andThen(fun) {
 		return fun(this);
 	}
+
 	style() {
+		this.coll();
 		if (this.length !== 1) {
 			return undefined;
 		}
@@ -237,7 +319,9 @@ class jsPlus {
 		}
 		return css_obj;
 	}
+
 	rawStyle(attr) {
+		this.coll();
 		if (this.length !== 1) {
 			return undefined;
 		}
@@ -249,8 +333,10 @@ class jsPlus {
 			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
 		);
 	}
+
 	// set the value to falsy non undefined to remove it
 	attr(name, value) {
+		this.coll();
 		if (this.length !== 1) {
 			return undefined;
 		}
@@ -268,21 +354,21 @@ class jsPlus {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | Element | NodeList} query
+ * @param {string | Iterable} query
  * @returns {jsPlus}
  */
 function $(query) {
 	if (typeof query === "string") {
 		query = document.querySelector(query);
 	}
-	return new jsPlus(query);
+	return new jsPlus(query).first();
 }
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @param {string | Element | NodeList} query
+ * @param {string | Iterable} query
  * @returns {jsPlus}
  */
 function $$(query) {
@@ -335,8 +421,7 @@ function $$$(strings, ...values) {
 	for (let i = 0; i < values.length; i++) {
 		string_elements.push(strings[i]);
 		// flatten the array if nested and filter out falsy values
-		[values[i]]
-			.flat(Infinity)
+		flatIter(values[i])
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
@@ -415,6 +500,22 @@ function is_promise(obj) {
 
 function is_iterator(obj) {
 	return typeof obj?.[Symbol.iterator] === "function";
+}
+
+function* flatIter(iter) {
+	for (const n of iter) {
+		if (is_iterator(n)) {
+			yield* flatIter(n);
+		} else {
+			yield n;
+		}
+	}
+}
+
+function* chain(...iters) {
+	for (const iter of iters) {
+		yield* iter;
+	}
 }
 
 // EXPORT
