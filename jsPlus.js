@@ -7,7 +7,7 @@ class jsPlus {
 		if (!is_iterator(elem)) {
 			elem = [elem];
 		}
-		this.iterator = elem;
+		this.iterator = elem[Symbol.iterator]();
 	}
 
 	// ITERATOR METHODS
@@ -152,7 +152,7 @@ class jsPlus {
 	}
 
 	children() {
-		return this.flatMap((n) => n.childNodes);
+		return this.flatMap((n) => n.children);
 	}
 
 	level() {
