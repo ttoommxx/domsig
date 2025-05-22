@@ -241,10 +241,18 @@ class jsPlus {
 
 	html(html) {
 		this.coll();
-		if (this.length === 1) {
-			this[0].innerHTML = html;
+		if (html) {
+			if (this.length === 1) {
+				this[0].innerHTML = html;
+			}
+			return this;
+		} else {
+			if (this.length === 1) {
+				return this[0].innerHTML;
+			} else {
+				return undefined;
+			}
 		}
-		return this;
 	}
 
 	append(elem) {
