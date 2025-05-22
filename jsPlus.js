@@ -200,7 +200,7 @@ class jsPlus {
 			this.iterator = chain(this.iterator, $$(elem));
 			return this;
 		} else {
-			return new jsPlus(chain(this, $$(elem)));
+			return new jsPlus(chain(this.iter(), $$(elem)));
 		}
 	}
 
@@ -272,12 +272,12 @@ class jsPlus {
 	}
 
 	appendTo(elem) {
-		$(elem).append(this);
+		$$(elem).append(this);
 		return this;
 	}
 
 	prependTo(elem) {
-		$(elem).prepend(this);
+		$$(elem).prepend(this);
 		return this;
 	}
 
@@ -298,12 +298,12 @@ class jsPlus {
 	}
 
 	insertAfter(elem) {
-		$(elem).after(this);
+		$$(elem).after(this);
 		return this;
 	}
 
 	insertBefore(elem) {
-		$(elem).before(this);
+		$$(elem).before(this);
 		return this;
 	}
 
