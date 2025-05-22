@@ -398,11 +398,10 @@ class HTMLPromise extends HTMLElement {
 		super();
 	}
 	connectedCallback() {
-		const $this = new jsPlus(this);
 		this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			$this.replaceWith(res).remove();
+			new jsPlus(this).replaceWith(res).remove();
 			res.trigger("after_promise");
 		});
 	}
