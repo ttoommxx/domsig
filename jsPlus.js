@@ -7,7 +7,7 @@ class jsPlus {
 		if (!is_iterator(elem)) {
 			elem = [elem];
 		}
-		this.iterator = elem[Symbol.iterator]();
+		this.iterator = elem[Symbol.iterator]().filter((n) => n instanceof Element);
 	}
 
 	// ITERATOR METHODS
@@ -27,37 +27,21 @@ class jsPlus {
 	}
 
 	map(fun) {
-		if (this.iterator) {
-			this.iterator = this.iterator.map(fun);
-			return this;
-		} else {
-			return new jsPlus(this.iter().map(fun));
-		}
+		return new jsPlus(this.iter().map(fun));
 	}
 
 	flatMap(fun) {
-		if (this.iterator) {
-			this.iterator = flatIter(this.iterator.map(fun));
-			return this;
-		} else {
-			return new jsPlus(flatIter(this.iter().map(fun)));
-		}
+		new jsPlus(flatIter(this.iter().map(fun)));
 	}
 
 	filter(fun) {
-		if (this.iterator) {
-			this.iterator = this.iterator.filter(fun);
-			return this;
-		} else {
-			return new jsPlus(this.iter().filter(fun));
-		}
+		new jsPlus(this.iter().filter(fun));
 	}
 
 	coll() {
 		if (this.iterator) {
 			let i = 0;
-			const iterElement = this.iterator.filter((n) => n instanceof Element);
-			for (const n of new Set(iterElement)) {
+			for (const n of new Set(this.iterator)) {
 				this[i++] = n;
 			}
 			this.length = i;
@@ -166,12 +150,7 @@ class jsPlus {
 	}
 
 	first() {
-		if (this.iterator) {
-			this.iterator = this.iterator.take(1);
-			return this;
-		} else {
-			return new jsPlus(this[0]);
-		}
+		return new jsPlus(this.iter().take(1));
 	}
 
 	last() {
@@ -186,8 +165,7 @@ class jsPlus {
 
 	nth(i) {
 		if (this.iterator) {
-			this.iterator = this.iterator.drop(i).take(1);
-			return this;
+			return new jsPlus(this.iterator.drop(i).take(1));
 		} else {
 			return new jsPlus(this[i]);
 		}
@@ -196,12 +174,7 @@ class jsPlus {
 	// DOM MANIPULATION
 
 	add(elem) {
-		if (this.iterator) {
-			this.iterator = chain(this.iterator, $$(elem));
-			return this;
-		} else {
-			return new jsPlus(chain(this.iter(), $$(elem)));
-		}
+		return new jsPlus(chain(this.iter(), $$(elem)));
 	}
 
 	contains(elem) {
