@@ -4,8 +4,10 @@
 
 class jsPlus {
 	/**
+	 * Main class, save an iterable of Element values into an object and use methods on them.
+	 * To iterate over the value treat this as an iterator.
 	 *
-	 * @param {Iterable} iterable
+	 * @param {Iterable<Element>} iterable
 	 */
 	constructor(iterable) {
 		let i = 0;
