@@ -183,6 +183,13 @@ class jsPlus {
 		return this;
 	}
 
+	replaceChildren(elem) {
+		if (this.length === 1) {
+			this[0].replaceChildren(...$$(elem));
+		}
+		return this;
+	}
+
 	replaceSiblingsWith(elem) {
 		// if they have the same parents, add before and then remove them
 		if (this.parents().length === 1) {
