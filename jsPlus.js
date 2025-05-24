@@ -12,7 +12,9 @@ class jsPlus {
 	constructor(iterable) {
 		let i = 0;
 		for (const n of iterable) {
-			this[i++] = n;
+			if (n instanceof Element) {
+				this[i++] = n;
+			}
 		}
 		this.length = i;
 		Object.freeze(this);
@@ -314,7 +316,7 @@ class jsPlus {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | Element | jsPlus} query
+ * @param {string | object | jsPlus} query
  * @returns {jsPlus}
  */
 function $(query) {
@@ -322,20 +324,16 @@ function $(query) {
 		return query;
 	}
 	if (typeof query === "string") {
-		query = [document.querySelector(query)];
-	} else if (query instanceof Element) {
-		query = [query];
-	} else {
-		throw new Error("Not an Element, a string selector or a jsPlus");
+		query = document.querySelector(query);
 	}
-	return new jsPlus(query);
+	return new jsPlus([query]);
 }
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @param {string | Iterable} query
+ * @param {string | Iterable | jsPlus} query
  * @returns {jsPlus}
  */
 function $$(query) {
@@ -344,10 +342,8 @@ function $$(query) {
 	}
 	if (typeof query === "string") {
 		query = document.querySelectorAll(query);
-	} else if (is_iterable(query)) {
-		query = query[Symbol.iterator]().filter((n) => n instanceof Element);
-	} else {
-		throw new Error("Not an iterable or a string selector");
+	} else if (!is_iterable(query)) {
+		query = [];
 	}
 	return new jsPlus(query);
 }
