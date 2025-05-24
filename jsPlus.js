@@ -5,19 +5,14 @@
 class jsPlus {
 	/**
 	 *
-	 * @param {Iterator} iterable
-	 * @param {Boolean} lazy
+	 * @param {Iterable} iterable
 	 */
-	constructor(iterable, lazy = true) {
-		if (lazy) {
-			this.iterator = iterable;
-		} else {
-			let i = 0;
-			for (const n of iterable) {
-				this[i++] = n;
-			}
-			this.length = i;
+	constructor(iterable) {
+		let i = 0;
+		for (const n of iterable) {
+			this[i++] = n;
 		}
+		this.length = i;
 		Object.freeze(this);
 	}
 
@@ -28,12 +23,8 @@ class jsPlus {
 	}
 
 	*[Symbol.iterator]() {
-		if (this.iterator) {
-			yield* this.iterator;
-		} else {
-			for (let i = 0; i < this.length; i++) {
-				yield this[i];
-			}
+		for (let i = 0; i < this.length; i++) {
+			yield this[i];
 		}
 	}
 
@@ -47,13 +38,6 @@ class jsPlus {
 
 	filter(fun) {
 		return $$(this.iter().filter(fun));
-	}
-
-	coll() {
-		if (this.iterator) {
-			return new jsPlus(this.iter(), false);
-		}
-		return this;
 	}
 
 	unique() {
@@ -151,31 +135,20 @@ class jsPlus {
 	}
 
 	siblings() {
-		const $this = this.coll(); // need to collect here otherwise we cannot take level
-		const cur_elements = new Set($this);
-		return $this.level().filter((n) => !cur_elements.has(n));
+		const cur_elements = new Set(this);
+		return this.level().filter((n) => !cur_elements.has(n));
 	}
 
 	first() {
-		return $$(this.iter().take(1));
+		return $(this[0]);
 	}
 
 	last() {
-		if (this.iterator) {
-			let last = undefined;
-			this.iterator.forEach((n) => (last = n));
-			return $(last);
-		} else {
-			return $(this[this.length - 1]);
-		}
+		return $(this[this.length - 1]);
 	}
 
 	nth(i) {
-		if (this.iterator) {
-			return $$(this.iterator.drop(i).take(1));
-		} else {
-			return $(this[i]);
-		}
+		return $(this[i]);
 	}
 
 	// DOM MANIPULATION
@@ -202,33 +175,30 @@ class jsPlus {
 	}
 
 	replaceWith(elem) {
-		const $this = this.coll();
-		if ($this.length === 1) {
-			$this[0].replaceWith(...$$(elem));
+		if (this.length === 1) {
+			this[0].replaceWith(...$$(elem));
 		}
-		return $this;
+		return this;
 	}
 
 	replaceSiblingsWith(elem) {
-		const $this = this.coll();
 		// if they have the same parents, add before and then remove them
-		if ($this.parents().coll().length === 1) {
-			$this.first().before($$(elem));
-			$this.remove();
+		if (this.parents().length === 1) {
+			this.first().before($$(elem));
+			this.remove();
 		}
-		return $this;
+		return this;
 	}
 
 	html(html) {
-		const $this = this.coll();
 		if (html) {
-			if ($this.length === 1) {
-				$this[0].innerHTML = html;
+			if (this.length === 1) {
+				this[0].innerHTML = html;
 			}
-			return $this;
+			return this;
 		} else {
-			if ($this.length === 1) {
-				return $this[0].innerHTML;
+			if (this.length === 1) {
+				return this[0].innerHTML;
 			} else {
 				return undefined;
 			}
@@ -236,19 +206,17 @@ class jsPlus {
 	}
 
 	append(elem) {
-		const $this = this.coll();
-		if ($this.length === 1) {
-			$this[0].append(...$$(elem));
+		if (this.length === 1) {
+			this[0].append(...$$(elem));
 		}
-		return $this;
+		return this;
 	}
 
 	prepend(elem) {
-		const $this = this.coll();
-		if ($this.length === 1) {
-			$this[0].prepend(...$$(elem));
+		if (this.length === 1) {
+			this[0].prepend(...$$(elem));
 		}
-		return $this;
+		return this;
 	}
 
 	appendTo(elem) {
@@ -262,19 +230,17 @@ class jsPlus {
 	}
 
 	after(elem) {
-		const $this = this.coll();
-		if ($this.length === 1) {
-			$this[0].after(...$$(elem));
+		if (this.length === 1) {
+			this[0].after(...$$(elem));
 		}
-		return $this;
+		return this;
 	}
 
 	before(elem) {
-		const $this = this.coll();
-		if ($this.length === 1) {
-			$this[0].before(...$$(elem));
+		if (this.length === 1) {
+			this[0].before(...$$(elem));
 		}
-		return $this;
+		return this;
 	}
 
 	insertAfter(elem) {
@@ -293,11 +259,10 @@ class jsPlus {
 	}
 
 	style() {
-		const $this = this.coll();
-		if ($this.length !== 1) {
+		if (this.length !== 1) {
 			return undefined;
 		}
-		const style = $this[0].style;
+		const style = this[0].style;
 		const css_obj = {};
 		for (const name of style) {
 			const value = style.getPropertyValue(name);
@@ -309,31 +274,29 @@ class jsPlus {
 	}
 
 	rawStyle(attr) {
-		const $this = this.coll();
-		if ($this.length !== 1) {
+		if (this.length !== 1) {
 			return undefined;
 		}
-		const computed_style = window.getComputedStyle($this[0]);
+		const computed_style = window.getComputedStyle(this[0]);
 		if (attr) {
 			return computed_style[attr];
 		}
 		return Object.fromEntries(
-			Object.keys($this.style()).map((prop) => [prop, computed_style[prop]])
+			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
 		);
 	}
 
 	// set the value to falsy non undefined to remove it
 	attr(name, value) {
-		const $this = this.coll();
-		if ($this.length !== 1) {
+		if (this.length !== 1) {
 			return undefined;
 		}
 		if (value === undefined) {
-			return $this[0].getAttribute(name);
+			return this[0].getAttribute(name);
 		} else if (value) {
-			$this[0].setAttribute(name, value);
+			this[0].setAttribute(name, value);
 		} else {
-			$this[0].removeAttribute(name);
+			this[0].removeAttribute(name);
 		}
 	}
 }
@@ -356,7 +319,7 @@ function $(query) {
 	} else {
 		throw new Error("Not an Element, a string selector or a jsPlus");
 	}
-	return new jsPlus(query[Symbol.iterator]());
+	return new jsPlus(query);
 }
 
 /**
@@ -371,7 +334,7 @@ function $$(query) {
 		return query;
 	}
 	if (typeof query === "string") {
-		query = document.querySelectorAll(query)[Symbol.iterator]();
+		query = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
 		query = query[Symbol.iterator]().filter((n) => n instanceof Element);
 	} else {
