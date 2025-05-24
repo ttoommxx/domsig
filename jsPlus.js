@@ -3,11 +3,22 @@
 // STANDARD SELECTORS
 
 class jsPlus {
-	constructor(elem) {
-		if (!is_iterator(elem)) {
-			elem = [elem];
+	/**
+	 *
+	 * @param {Iterator} iterable
+	 * @param {Boolean} lazy
+	 */
+	constructor(iterable, lazy = true) {
+		if (lazy) {
+			this.iterator = iterable;
+		} else {
+			let i = 0;
+			for (const n of iterable) {
+				this[i++] = n;
+			}
+			this.length = i;
 		}
-		this.iterator = elem[Symbol.iterator]().filter((n) => n instanceof Element);
+		Object.freeze(this);
 	}
 
 	// ITERATOR METHODS
@@ -27,28 +38,26 @@ class jsPlus {
 	}
 
 	map(fun) {
-		return new jsPlus(this.iter().map(fun));
+		return $$(this.iter().map(fun));
 	}
 
 	flatMap(fun) {
-		new jsPlus(flatIter(this.iter().map(fun)));
+		return $$(flatIter(this.iter().map(fun)));
 	}
 
 	filter(fun) {
-		new jsPlus(this.iter().filter(fun));
+		return $$(this.iter().filter(fun));
 	}
 
 	coll() {
 		if (this.iterator) {
-			let i = 0;
-			for (const n of new Set(this.iterator)) {
-				this[i++] = n;
-			}
-			this.length = i;
-			delete this.iterator;
-			Object.freeze(this);
+			return new jsPlus(this.iter(), false);
 		}
 		return this;
+	}
+
+	unique() {
+		return $$(new Set(this));
 	}
 
 	// QUERIES
@@ -106,9 +115,7 @@ class jsPlus {
 	}
 
 	stop() {
-		this.iter().forEach((n) =>
-			Object.assign(n.style, new jsPlus(n).rawStyle())
-		);
+		this.iter().forEach((n) => Object.assign(n.style, $(n).rawStyle()));
 		return this;
 	}
 
@@ -144,37 +151,37 @@ class jsPlus {
 	}
 
 	siblings() {
-		this.coll(); // need to collect here otherwise we cannot take level
-		const cur_elements = new Set(this);
-		return this.level().filter((n) => !cur_elements.has(n));
+		const $this = this.coll(); // need to collect here otherwise we cannot take level
+		const cur_elements = new Set($this);
+		return $this.level().filter((n) => !cur_elements.has(n));
 	}
 
 	first() {
-		return new jsPlus(this.iter().take(1));
+		return $$(this.iter().take(1));
 	}
 
 	last() {
 		if (this.iterator) {
-			const last = undefined;
+			let last = undefined;
 			this.iterator.forEach((n) => (last = n));
-			return new jsPlus(last);
+			return $(last);
 		} else {
-			return new jsPlus(this[this.length - 1]);
+			return $(this[this.length - 1]);
 		}
 	}
 
 	nth(i) {
 		if (this.iterator) {
-			return new jsPlus(this.iterator.drop(i).take(1));
+			return $$(this.iterator.drop(i).take(1));
 		} else {
-			return new jsPlus(this[i]);
+			return $(this[i]);
 		}
 	}
 
 	// DOM MANIPULATION
 
 	add(elem) {
-		return new jsPlus(chain(this.iter(), $$(elem)));
+		return $$(flatIter([this.iter(), $$(elem)]));
 	}
 
 	contains(elem) {
@@ -195,33 +202,33 @@ class jsPlus {
 	}
 
 	replaceWith(elem) {
-		this.coll();
-		if (this.length === 1) {
-			this[0].replaceWith(...$$(elem));
+		const $this = this.coll();
+		if ($this.length === 1) {
+			$this[0].replaceWith(...$$(elem));
 		}
-		return this;
+		return $this;
 	}
 
 	replaceSiblingsWith(elem) {
-		this.coll();
+		const $this = this.coll();
 		// if they have the same parents, add before and then remove them
-		if (this.parents().coll().length === 1) {
-			this.first().before($$(elem));
-			this.remove();
+		if ($this.parents().coll().length === 1) {
+			$this.first().before($$(elem));
+			$this.remove();
 		}
-		return this;
+		return $this;
 	}
 
 	html(html) {
-		this.coll();
+		const $this = this.coll();
 		if (html) {
-			if (this.length === 1) {
-				this[0].innerHTML = html;
+			if ($this.length === 1) {
+				$this[0].innerHTML = html;
 			}
-			return this;
+			return $this;
 		} else {
-			if (this.length === 1) {
-				return this[0].innerHTML;
+			if ($this.length === 1) {
+				return $this[0].innerHTML;
 			} else {
 				return undefined;
 			}
@@ -229,19 +236,19 @@ class jsPlus {
 	}
 
 	append(elem) {
-		this.coll();
-		if (this.length === 1) {
-			this[0].append(...$$(elem));
+		const $this = this.coll();
+		if ($this.length === 1) {
+			$this[0].append(...$$(elem));
 		}
-		return this;
+		return $this;
 	}
 
 	prepend(elem) {
-		this.coll();
-		if (this.length === 1) {
-			this[0].prepend(...$$(elem));
+		const $this = this.coll();
+		if ($this.length === 1) {
+			$this[0].prepend(...$$(elem));
 		}
-		return this;
+		return $this;
 	}
 
 	appendTo(elem) {
@@ -255,19 +262,19 @@ class jsPlus {
 	}
 
 	after(elem) {
-		this.coll();
-		if (this.length === 1) {
-			this[0].after(...$$(elem));
+		const $this = this.coll();
+		if ($this.length === 1) {
+			$this[0].after(...$$(elem));
 		}
-		return this;
+		return $this;
 	}
 
 	before(elem) {
-		this.coll();
-		if (this.length === 1) {
-			this[0].before(...$$(elem));
+		const $this = this.coll();
+		if ($this.length === 1) {
+			$this[0].before(...$$(elem));
 		}
-		return this;
+		return $this;
 	}
 
 	insertAfter(elem) {
@@ -286,11 +293,11 @@ class jsPlus {
 	}
 
 	style() {
-		this.coll();
-		if (this.length !== 1) {
+		const $this = this.coll();
+		if ($this.length !== 1) {
 			return undefined;
 		}
-		const style = this[0].style;
+		const style = $this[0].style;
 		const css_obj = {};
 		for (const name of style) {
 			const value = style.getPropertyValue(name);
@@ -302,31 +309,31 @@ class jsPlus {
 	}
 
 	rawStyle(attr) {
-		this.coll();
-		if (this.length !== 1) {
+		const $this = this.coll();
+		if ($this.length !== 1) {
 			return undefined;
 		}
-		const computed_style = window.getComputedStyle(this[0]);
+		const computed_style = window.getComputedStyle($this[0]);
 		if (attr) {
 			return computed_style[attr];
 		}
 		return Object.fromEntries(
-			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
+			Object.keys($this.style()).map((prop) => [prop, computed_style[prop]])
 		);
 	}
 
 	// set the value to falsy non undefined to remove it
 	attr(name, value) {
-		this.coll();
-		if (this.length !== 1) {
+		const $this = this.coll();
+		if ($this.length !== 1) {
 			return undefined;
 		}
 		if (value === undefined) {
-			return this[0].getAttribute(name);
+			return $this[0].getAttribute(name);
 		} else if (value) {
-			this[0].setAttribute(name, value);
+			$this[0].setAttribute(name, value);
 		} else {
-			this[0].removeAttribute(name);
+			$this[0].removeAttribute(name);
 		}
 	}
 }
@@ -335,14 +342,21 @@ class jsPlus {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | Iterable} query
+ * @param {string | Element | jsPlus} query
  * @returns {jsPlus}
  */
 function $(query) {
-	if (typeof query === "string") {
-		query = document.querySelector(query);
+	if (query instanceof jsPlus) {
+		return query;
 	}
-	return new jsPlus(query).first();
+	if (typeof query === "string") {
+		query = [document.querySelector(query)];
+	} else if (query instanceof Element) {
+		query = [query];
+	} else {
+		throw new Error("Not an Element, a string selector or a jsPlus");
+	}
+	return new jsPlus(query[Symbol.iterator]());
 }
 
 /**
@@ -353,8 +367,15 @@ function $(query) {
  * @returns {jsPlus}
  */
 function $$(query) {
+	if (query instanceof jsPlus) {
+		return query;
+	}
 	if (typeof query === "string") {
-		query = document.querySelectorAll(query);
+		query = document.querySelectorAll(query)[Symbol.iterator]();
+	} else if (is_iterable(query)) {
+		query = query[Symbol.iterator]().filter((n) => n instanceof Element);
+	} else {
+		throw new Error("Not an iterable or a string selector");
 	}
 	return new jsPlus(query);
 }
@@ -374,7 +395,7 @@ class HTMLPromise extends HTMLElement {
 		this.promise.then((res) => {
 			// render iteratively
 			res = $$$`${res}`;
-			new jsPlus(this).replaceWith(res).remove();
+			$(this).replaceWith(res).remove();
 			res.trigger("after_promise");
 		});
 	}
@@ -401,7 +422,7 @@ function $$$(strings, ...values) {
 	for (let i = 0; i < values.length; i++) {
 		string_elements.push(strings[i]);
 		// flatten the array if nested and filter out falsy values
-		flatIter([values[i]])
+		flatIter(values[i], Infinity)
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
@@ -419,7 +440,7 @@ function $$$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
-	const prop_root = new jsPlus(document.createElement("div")).html(
+	const prop_root = $(document.createElement("div")).html(
 		string_elements.join("")
 	);
 	queue.forEach(([id, value]) => {
@@ -476,23 +497,17 @@ function is_promise(obj) {
 	return typeof obj?.then === "function";
 }
 
-function is_iterator(obj) {
+function is_iterable(obj) {
 	return typeof obj?.[Symbol.iterator] === "function";
 }
 
-function* flatIter(iter) {
+function* flatIter(iter, depth = 1) {
 	for (const n of iter) {
-		if (is_iterator(n)) {
-			yield* flatIter(n);
+		if (depth > 0 && is_iterable(n)) {
+			yield* flatIter(n, depth - 1);
 		} else {
 			yield n;
 		}
-	}
-}
-
-function* chain(...iters) {
-	for (const iter of iters) {
-		yield* iter;
 	}
 }
 
