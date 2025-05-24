@@ -35,7 +35,7 @@ class jsPlus {
 	}
 
 	flatMap(fun) {
-		return $$(flatIter(this.iter().map(fun)));
+		return $$(this.iter().flatMap(fun));
 	}
 
 	filter(fun) {
@@ -156,7 +156,7 @@ class jsPlus {
 	// DOM MANIPULATION
 
 	add(elem) {
-		return $$(flatIter([this.iter(), $$(elem)]));
+		return $$(chain(this.iter(), $$(elem)));
 	}
 
 	contains(elem) {
@@ -394,7 +394,8 @@ function $$$(strings, ...values) {
 	for (let i = 0; i < values.length; i++) {
 		string_elements.push(strings[i]);
 		// flatten the array if nested and filter out falsy values
-		flatIter(values[i], Infinity)
+		[values[i]]
+			.flat(Infinity)
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
@@ -473,13 +474,9 @@ function is_iterable(obj) {
 	return typeof obj?.[Symbol.iterator] === "function";
 }
 
-function* flatIter(iter, depth = 1) {
-	for (const n of iter) {
-		if (depth > 0 && is_iterable(n)) {
-			yield* flatIter(n, depth - 1);
-		} else {
-			yield n;
-		}
+function* chain(...values) {
+	for (const iter of values) {
+		yield* iter;
 	}
 }
 
