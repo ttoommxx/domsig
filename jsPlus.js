@@ -11,10 +11,8 @@ class jsPlus {
 	 */
 	constructor(iterable) {
 		let i = 0;
-		for (const n of iterable) {
-			if (n instanceof Element) {
-				this[i++] = n;
-			}
+		for (const elem of iterable) {
+			this[i++] = elem;
 		}
 		this.length = i;
 		Object.freeze(this);
@@ -102,7 +100,7 @@ class jsPlus {
 		return this;
 	}
 
-	stop() {
+	cssFreeze() {
 		this.iter().forEach((n) => Object.assign(n.style, $(n).rawStyle()));
 		return this;
 	}
@@ -143,16 +141,25 @@ class jsPlus {
 		return this.level().filter((n) => !cur_elements.has(n));
 	}
 
-	first() {
-		return $(this[0]);
-	}
-
-	last() {
-		return $(this[this.length - 1]);
-	}
-
-	nth(i) {
+	at(i) {
+		if (i < 0) {
+			i += this.length;
+		}
 		return $(this[i]);
+	}
+
+	slice(i, j) {
+		if (i < 0) {
+			i += this.length;
+		}
+		if (j < 0) {
+			j += this.length;
+		}
+		const new_elems = [];
+		for (; i < j; i++) {
+			new_elems.push(this[i]);
+		}
+		return $$(new_elems);
 	}
 
 	// DOM MANIPULATION
@@ -265,6 +272,7 @@ class jsPlus {
 	}
 
 	// Special methods
+
 	andThen(fun) {
 		return fun(this);
 	}
@@ -316,33 +324,45 @@ class jsPlus {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | object | jsPlus} query
+ * @param {string | Element | jsPlus} query
  * @returns {jsPlus}
  */
 function $(query) {
-	if (query instanceof jsPlus) {
+	if (query instanceof jsPlus && query.length <= 1) {
 		return query;
 	}
-	if (typeof query === "string") {
+
+	if (query instanceof jsPlus) {
+		query = query[0];
+	} else if (typeof query === "string") {
 		query = document.querySelector(query);
+	} else if (query instanceof Element) {
+		query = query;
+	} else {
+		query = undefined;
 	}
-	return new jsPlus([query]);
+	return new jsPlus(query ? [query] : []);
 }
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @param {string | Iterable | jsPlus} query
+ * @param {string | Element | Iterable | jsPlus} query
  * @returns {jsPlus}
  */
 function $$(query) {
 	if (query instanceof jsPlus) {
 		return query;
 	}
+
 	if (typeof query === "string") {
 		query = document.querySelectorAll(query);
-	} else if (!is_iterable(query)) {
+	} else if (is_iterable(query)) {
+		query = query[Symbol.iterator]().filter((n) => n instanceof Element);
+	} else if (query instanceof Element) {
+		query = [query];
+	} else {
 		query = [];
 	}
 	return new jsPlus(query);
