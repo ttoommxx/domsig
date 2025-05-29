@@ -205,6 +205,10 @@ class jsPlus {
 	replaceWith(elem) {
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
+		} else if (this.parents().length === 1) {
+			// if they are siblings, put before and then remove
+			this.first().before($$(elem));
+			this.remove();
 		}
 		return this;
 	}
@@ -212,15 +216,6 @@ class jsPlus {
 	replaceChildren(elem) {
 		if (this.length === 1) {
 			this[0].replaceChildren(...$$(elem));
-		}
-		return this;
-	}
-
-	replaceSiblingsWith(elem) {
-		// if they have the same parents, add before and then remove them
-		if (this.parents().length === 1) {
-			this.first().before($$(elem));
-			this.remove();
 		}
 		return this;
 	}
