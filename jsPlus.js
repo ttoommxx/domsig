@@ -1,5 +1,3 @@
-"use strict";
-
 // STANDARD SELECTORS
 
 class jsPlus {
@@ -80,7 +78,20 @@ class jsPlus {
 	// ANIMATIONS
 
 	css(obj_css) {
-		this.iter().forEach((n) => Object.assign(n.style, obj_css));
+		const obj_keys = Object.keys(obj_css);
+		this.iter().forEach((n) => {
+			// first freeze the value that are going to be set
+			const $n = $(n);
+			const n_style = $n.inlineStyle();
+			const n_computed_style = $n.computedStyle(n);
+			for (const key of obj_keys) {
+				if (!(key in n_style)) {
+					n.style[key] = n_computed_style[key];
+				}
+			}
+			// then set the value, this allows css animations to kick in
+			Object.assign(n.style, obj_css);
+		});
 		return this;
 	}
 
@@ -101,7 +112,13 @@ class jsPlus {
 	}
 
 	cssFreeze() {
-		this.iter().forEach((n) => Object.assign(n.style, $(n).rawStyle()));
+		this.iter().forEach((n) => {
+			const $n = $(n);
+			const n_computed_style = $n.computedStyle();
+			for (const key of Object.keys($n.inlineStyle())) {
+				n.style[key] = n_computed_style[key];
+			}
+		});
 		return this;
 	}
 
@@ -277,7 +294,7 @@ class jsPlus {
 		return fun(this);
 	}
 
-	style() {
+	inlineStyle() {
 		if (this.length !== 1) {
 			return undefined;
 		}
@@ -292,17 +309,11 @@ class jsPlus {
 		return css_obj;
 	}
 
-	rawStyle(attr) {
+	computedStyle() {
 		if (this.length !== 1) {
 			return undefined;
 		}
-		const computed_style = window.getComputedStyle(this[0]);
-		if (attr) {
-			return computed_style[attr];
-		}
-		return Object.fromEntries(
-			Object.keys(this.style()).map((prop) => [prop, computed_style[prop]])
-		);
+		return window.getComputedStyle(this[0]);
 	}
 
 	// set the value to falsy non undefined to remove it
@@ -331,17 +342,17 @@ function $(query) {
 	if (query instanceof jsPlus && query.length <= 1) {
 		return query;
 	}
-
+	let res;
 	if (query instanceof jsPlus) {
-		query = query[0];
+		res = query[0];
 	} else if (typeof query === "string") {
-		query = document.querySelector(query);
+		res = document.querySelector(query);
 	} else if (query instanceof Element) {
-		query = query;
+		res = query;
 	} else {
-		query = undefined;
+		res = undefined;
 	}
-	return new jsPlus(query ? [query] : []);
+	return new jsPlus(res ? [res] : []);
 }
 
 /**
@@ -355,17 +366,17 @@ function $$(query) {
 	if (query instanceof jsPlus) {
 		return query;
 	}
-
+	let res;
 	if (typeof query === "string") {
-		query = document.querySelectorAll(query);
+		res = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
-		query = query[Symbol.iterator]().filter((n) => n instanceof Element);
+		res = query[Symbol.iterator]().filter((n) => n instanceof Element);
 	} else if (query instanceof Element) {
-		query = [query];
+		res = [query];
 	} else {
-		query = [];
+		res = [];
 	}
-	return new jsPlus(query);
+	return new jsPlus(res);
 }
 
 // TEMPLATE CLASS
