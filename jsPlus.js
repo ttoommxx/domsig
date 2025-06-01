@@ -19,7 +19,7 @@ class jsPlus {
 	// ITERATOR METHODS
 
 	iter() {
-		return this[Symbol.iterator]();
+		return Iterator.from(this);
 	}
 
 	*[Symbol.iterator]() {
@@ -365,7 +365,7 @@ function $$(query) {
 	if (typeof query === "string") {
 		res = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
-		res = query[Symbol.iterator]().filter((n) => n instanceof Element);
+		res = Iterator.from(query).filter((n) => n instanceof Element);
 	} else if (query instanceof Element) {
 		res = [query];
 	} else {
@@ -427,9 +427,11 @@ function $$$(strings, ...values) {
 					value.style.display = "none";
 					value.promise = promise;
 				}
-				const id = new_id();
-				queue.push([id, value]);
-				value = `<div id="${id}" style="display: none"></div>`;
+				if (value instanceof jsPlus) {
+					const id = new_id();
+					queue.push([id, value]);
+					value = `<div id="${id}" style="display: none"></div>`;
+				}
 				string_elements.push(value);
 			});
 	}
@@ -483,6 +485,10 @@ $.router = function (
 };
 
 // utilities
+
+$.isinstance = function (obj) {
+	return obj instanceof jsPlus;
+};
 
 function get_random_id() {
 	return `${new Date().getTime()}${Math.random().toString(36).substring(2, 9)}`;
