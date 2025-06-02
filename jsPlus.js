@@ -207,31 +207,20 @@ class jsPlus {
 			this[0].replaceWith(...$$(elem));
 		} else if (this.parents().length === 1) {
 			// if they are siblings, put before and then remove
-			this.first().before($$(elem));
+			this.first().before(elem);
 			this.remove();
 		}
 		return this;
 	}
 
-	replaceChildren(elem) {
-		if (this.length === 1) {
-			this[0].replaceChildren(...$$(elem));
-		}
-		return this;
-	}
-
 	html(html) {
-		if (html) {
+		if (typeof html === "string") {
 			if (this.length === 1) {
 				this[0].innerHTML = html;
 			}
 			return this;
-		} else {
-			if (this.length === 1) {
-				return this[0].innerHTML;
-			} else {
-				return undefined;
-			}
+		} else if (html === undefined && this.length === 1) {
+			return this[0].innerHTML;
 		}
 	}
 
@@ -290,38 +279,35 @@ class jsPlus {
 	}
 
 	inlineStyle() {
-		if (this.length !== 1) {
-			return undefined;
-		}
-		const style = this[0].style;
-		const css_obj = {};
-		for (const name of style) {
-			const value = style.getPropertyValue(name);
-			if (value !== "") {
-				css_obj[name] = value;
+		if (this.length === 1) {
+			const style = this[0].style;
+			const css_obj = {};
+			for (const name of style) {
+				const value = style.getPropertyValue(name);
+				if (value !== "") {
+					css_obj[name] = value;
+				}
 			}
+			return css_obj;
 		}
-		return css_obj;
 	}
 
 	computedStyle() {
-		if (this.length !== 1) {
-			return undefined;
+		if (this.length == 1) {
+			return window.getComputedStyle(this[0]);
 		}
-		return window.getComputedStyle(this[0]);
 	}
 
-	// set the value to falsy non undefined to remove it
+	// if name and value, set the attribute. If value is undefined return the attribute and if value is falsy remove the attribute
 	attr(name, value) {
 		if (this.length !== 1) {
-			return undefined;
-		}
-		if (value === undefined) {
-			return this[0].getAttribute(name);
-		} else if (value) {
-			this[0].setAttribute(name, value);
-		} else {
-			this[0].removeAttribute(name);
+			if (name && value) {
+				this[0].setAttribute(name, value);
+			} else if (name && value === undefined) {
+				return this[0].getAttribute(name);
+			} else if (name && !value) {
+				this[0].removeAttribute(name);
+			}
 		}
 	}
 }
