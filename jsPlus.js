@@ -209,6 +209,8 @@ class jsPlus {
 			// if they are siblings, put before and then remove
 			this.first().before(elem);
 			this.remove();
+		} else {
+			throw new Error("Neither one element, nor siblings");
 		}
 		return this;
 	}
@@ -217,16 +219,22 @@ class jsPlus {
 		if (typeof html === "string") {
 			if (this.length === 1) {
 				this[0].innerHTML = html;
+			} else {
+				throw new Error("Multiple elements");
 			}
 			return this;
 		} else if (html === undefined && this.length === 1) {
 			return this[0].innerHTML;
+		} else {
+			throw new Error("Multiple elements");
 		}
 	}
 
 	append(elem) {
 		if (this.length === 1) {
 			this[0].append(...$$(elem));
+		} else {
+			throw new Error("Multiple elements");
 		}
 		return this;
 	}
@@ -234,6 +242,8 @@ class jsPlus {
 	prepend(elem) {
 		if (this.length === 1) {
 			this[0].prepend(...$$(elem));
+		} else {
+			throw new Error("Multiple elements");
 		}
 		return this;
 	}
@@ -251,6 +261,8 @@ class jsPlus {
 	after(elem) {
 		if (this.length === 1) {
 			this[0].after(...$$(elem));
+		} else {
+			throw new Error("Multiple elements");
 		}
 		return this;
 	}
@@ -258,6 +270,8 @@ class jsPlus {
 	before(elem) {
 		if (this.length === 1) {
 			this[0].before(...$$(elem));
+		} else {
+			throw new Error("Multiple elements");
 		}
 		return this;
 	}
@@ -289,12 +303,16 @@ class jsPlus {
 				}
 			}
 			return css_obj;
+		} else {
+			throw new Error("Multiple elements");
 		}
 	}
 
 	computedStyle() {
 		if (this.length == 1) {
 			return window.getComputedStyle(this[0]);
+		} else {
+			throw new Error("Multiple elements");
 		}
 	}
 
@@ -308,6 +326,8 @@ class jsPlus {
 			} else if (name && !value) {
 				this[0].removeAttribute(name);
 			}
+		} else {
+			throw new Error("Multiple elements");
 		}
 	}
 }
