@@ -82,8 +82,8 @@ class jsPlus {
 		this.iter().forEach((n) => {
 			// first freeze the value that are going to be set
 			const $n = $(n);
-			const n_style = $n.inlineStyle();
-			const n_computed_style = $n.computedStyle(n);
+			const n_style = $n.inlineStyle;
+			const n_computed_style = $n.computedStyle;
 			for (const key of obj_keys) {
 				if (!(key in n_style)) {
 					n.style[key] = n_computed_style[key];
@@ -114,8 +114,8 @@ class jsPlus {
 	cssFreeze() {
 		this.iter().forEach((n) => {
 			const $n = $(n);
-			const n_computed_style = $n.computedStyle();
-			for (const key of Object.keys($n.inlineStyle())) {
+			const n_computed_style = $n.computedStyle;
+			for (const key of Object.keys($n.inlineStyle)) {
 				n.style[key] = n_computed_style[key];
 			}
 		});
@@ -292,7 +292,7 @@ class jsPlus {
 		return fun(this);
 	}
 
-	inlineStyle() {
+	get inlineStyle() {
 		if (this.length === 1) {
 			const style = this[0].style;
 			const css_obj = {};
@@ -308,7 +308,7 @@ class jsPlus {
 		}
 	}
 
-	computedStyle() {
+	get computedStyle() {
 		if (this.length == 1) {
 			return window.getComputedStyle(this[0]);
 		} else {
