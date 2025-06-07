@@ -169,7 +169,9 @@ class jsPlus {
 		if (i < 0) {
 			i += this.length;
 		}
-		if (j < 0) {
+		if (j === undefined) {
+			j = this.length;
+		} else if (j < 0) {
 			j += this.length;
 		}
 		const new_elems = [];
@@ -205,9 +207,9 @@ class jsPlus {
 	replaceWith(elem) {
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
-		} else if (this.parents().length === 1) {
+		} else if (this.parents().unique().length === 1) {
 			// if they are siblings, put before and then remove
-			this.first().before(elem);
+			this.at(0).before(elem);
 			this.remove();
 		} else {
 			throw new Error("Neither one element, nor siblings");
@@ -216,35 +218,24 @@ class jsPlus {
 	}
 
 	html(html) {
+		assert_one_elem(this);
 		if (typeof html === "string") {
-			if (this.length === 1) {
-				this[0].innerHTML = html;
-			} else {
-				throw new Error("Multiple elements");
-			}
+			this[0].innerHTML = html;
 			return this;
-		} else if (html === undefined && this.length === 1) {
+		} else if (html === undefined) {
 			return this[0].innerHTML;
-		} else {
-			throw new Error("Multiple elements");
 		}
 	}
 
 	append(elem) {
-		if (this.length === 1) {
-			this[0].append(...$$(elem));
-		} else {
-			throw new Error("Multiple elements");
-		}
+		assert_one_elem(this);
+		this[0].append(...$$(elem));
 		return this;
 	}
 
 	prepend(elem) {
-		if (this.length === 1) {
-			this[0].prepend(...$$(elem));
-		} else {
-			throw new Error("Multiple elements");
-		}
+		assert_one_elem(this);
+		this[0].prepend(...$$(elem));
 		return this;
 	}
 
@@ -259,20 +250,14 @@ class jsPlus {
 	}
 
 	after(elem) {
-		if (this.length === 1) {
-			this[0].after(...$$(elem));
-		} else {
-			throw new Error("Multiple elements");
-		}
+		assert_one_elem(this);
+		this[0].after(...$$(elem));
 		return this;
 	}
 
 	before(elem) {
-		if (this.length === 1) {
-			this[0].before(...$$(elem));
-		} else {
-			throw new Error("Multiple elements");
-		}
+		assert_one_elem(this);
+		this[0].before(...$$(elem));
 		return this;
 	}
 
@@ -289,45 +274,39 @@ class jsPlus {
 	// Special methods
 
 	andThen(fun) {
-		return fun(this);
+		return fun.call(this);
 	}
 
 	get inlineStyle() {
-		if (this.length === 1) {
-			const style = this[0].style;
-			const css_obj = {};
-			for (const name of style) {
-				const value = style.getPropertyValue(name);
-				if (value !== "") {
-					css_obj[name] = value;
-				}
+		assert_one_elem(this);
+		const style = this[0].style;
+		const css_obj = {};
+		for (const name of style) {
+			const value = style.getPropertyValue(name);
+			if (value !== "") {
+				css_obj[name] = value;
 			}
-			return css_obj;
-		} else {
-			throw new Error("Multiple elements");
 		}
+		return css_obj;
 	}
 
 	get computedStyle() {
-		if (this.length == 1) {
-			return window.getComputedStyle(this[0]);
-		} else {
-			throw new Error("Multiple elements");
-		}
+		assert_one_elem(this);
+		return window.getComputedStyle(this[0]);
 	}
 
 	// if name and value, set the attribute. If value is undefined return the attribute and if value is falsy remove the attribute
 	attr(name, value) {
-		if (this.length !== 1) {
-			if (name && value) {
-				this[0].setAttribute(name, value);
-			} else if (name && value === undefined) {
-				return this[0].getAttribute(name);
-			} else if (name && !value) {
-				this[0].removeAttribute(name);
-			}
+		assert_one_elem(this);
+		if (!name) {
+			return this[0].attributes;
+		} else if (value) {
+			this[0].setAttribute(name, value);
+		} else if (value === undefined) {
+			return this[0].getAttribute(name);
 		} else {
-			throw new Error("Multiple elements");
+			// value falsy but not undefined
+			this[0].removeAttribute(name);
 		}
 	}
 }
@@ -432,6 +411,7 @@ function $$$(strings, ...values) {
 					value = document.createElement("html-promise");
 					value.style.display = "none";
 					value.promise = promise;
+					value = $(value);
 				}
 				if (value instanceof jsPlus) {
 					const id = new_id();
@@ -495,6 +475,15 @@ $.router = function (
 $.isinstance = function (obj) {
 	return obj instanceof jsPlus;
 };
+
+function assert_one_elem(elem) {
+	if (elem.length === 0) {
+		throw new Error("No elements");
+	}
+	if (elem.length > 1) {
+		throw new Error("Multiple elements");
+	}
+}
 
 function get_random_id() {
 	return `${new Date().getTime()}${Math.random().toString(36).substring(2, 9)}`;
