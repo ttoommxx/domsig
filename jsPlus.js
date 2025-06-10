@@ -12,7 +12,10 @@ class jsPlus {
 		for (const elem of iterable) {
 			this[i++] = elem;
 		}
-		this.length = i;
+		Object.defineProperty(this, "length", {
+			value: i,
+			enumerable: false,
+		});
 		Object.freeze(this);
 	}
 
