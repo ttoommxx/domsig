@@ -1,5 +1,5 @@
 import { $, $$, $$$ } from "./jsPlus.js";
 
-window.$ = $;
-window.$$ = $$;
-window.$$$ = $$$;
+globalThis.$ = $;
+globalThis.$$ = $$;
+globalThis.$$$ = $$$;
