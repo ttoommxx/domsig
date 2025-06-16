@@ -74,7 +74,9 @@ class jsPlus {
 	}
 
 	trigger(event_name, options) {
-		this.iter().forEach((n) => n.dispatchEvent(new Event(event_name, options)));
+		this.iter().forEach((n) =>
+			n.dispatchEvent(new Event(event_name, options))
+		);
 		return this;
 	}
 
@@ -295,7 +297,7 @@ class jsPlus {
 
 	get computedStyle() {
 		assert_one_elem(this);
-		return window.getComputedStyle(this[0]);
+		return globalThis.getComputedStyle(this[0]);
 	}
 
 	// if name and value, set the attribute. If value is undefined return the attribute and if value is falsy remove the attribute
@@ -427,7 +429,7 @@ function $$$(strings, ...values) {
 	string_elements.push(strings[strings.length - 1]);
 	// add back the jquery elements via shadow root to make a tree
 	const prop_root = $(document.createElement("div")).html(
-		string_elements.join("")
+		string_elements.join(""),
 	);
 	queue.forEach(([id, value]) => {
 		prop_root.$(`#${id}`).replaceWith(value);
@@ -451,8 +453,8 @@ function $$$(strings, ...values) {
  */
 $.router = function (
 	serve_page,
-	get_page = () => window.location.pathname.slice(1),
-	put_page = (page) => [{}, "", page]
+	get_page = () => globalThis.location.pathname.slice(1),
+	put_page = (page) => [{}, "", page],
 ) {
 	console.debug("Using jsPlus browser");
 
@@ -489,7 +491,9 @@ function assert_one_elem(elem) {
 }
 
 function get_random_id() {
-	return `${new Date().getTime()}${Math.random().toString(36).substring(2, 9)}`;
+	return `${new Date().getTime()}${
+		Math.random().toString(36).substring(2, 9)
+	}`;
 }
 
 function is_promise(obj) {
