@@ -475,6 +475,60 @@ $.router = function (
 	};
 };
 
+// COMPONENT
+
+/**
+ * This function is a decorator that allows creating states in your vanilla js function.
+ * Use this to access states directly and the special property this.$render() to trigger a rerender.
+ * You can also pass a function to this.$render that accepts two variables, the current render and the new render.
+ *
+ * @example
+ * 	const Counter = $$$$(function() {
+ * 		this.count = this.count ?? 1;
+ * 		return $$$`
+ * 		${$$$`
+ * 		<p>click to increment</p>
+ * 		`.on("click", () => {
+ * 			this.count++;
+ * 			this.$render();
+ * 		})}
+ * 		<p>${this.count}</p>
+ * 		`;
+ * 	});
+ *
+ * @param {function(...any)} fun any function that returns a jsPlus instance
+ * @returns {function(...any)} the function decorated to enable states.
+ */
+function $$$$(fun) {
+	function wrapper(...args) {
+		const states = {};
+		function exec_fun() {
+			const res = fun.call(states, ...args);
+			if (!(res instanceof jsPlus)) {
+				throw new Error("Return value is not an instance of jsPlus");
+			}
+			return res;
+		}
+
+		let last_render = exec_fun();
+		Object.defineProperty(states, "$render", {
+			value: function (swapper) {
+				const new_render = exec_fun();
+				const res = swapper
+					? swapper(last_render, new_render)
+					: last_render.replaceWith(new_render);
+				last_render = new_render;
+				return res;
+			},
+			enumerable: false,
+			configurable: false,
+			writable: false,
+		});
+		return last_render;
+	}
+	return wrapper;
+}
+
 // utilities
 
 $.isinstance = function (obj) {
@@ -514,4 +568,4 @@ function* chain(...values) {
 
 $.fn = jsPlus.prototype;
 
-export { $, $$, $$$ };
+export { $, $$, $$$, $$$$ };
