@@ -443,6 +443,10 @@ function _$(strings, ...values) {
 	return prop_root.children();
 }
 
+_$.is_jsPlus = function (obj) {
+	return obj instanceof jsPlus;
+};
+
 // router
 
 /**
@@ -554,10 +558,6 @@ _$$.state = function () {
 };
 
 // utilities
-
-_$.is_jsPlus = function (obj) {
-	return obj instanceof jsPlus;
-};
 
 function assert_one_elem(elem) {
 	if (elem.length === 0) {
