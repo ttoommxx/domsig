@@ -1,6 +1,8 @@
+const creationSymbol = Symbol("creation");
+
 // STANDARD SELECTORS
 
-class jsPlus {
+class jsPlus extends _$ {
 	/**
 	 * Main class, save an iterable of Element values into an object and use methods on them.
 	 * To iterate over the value treat this as an iterator.
@@ -8,6 +10,8 @@ class jsPlus {
 	 * @param {Iterable<Element>} iterable
 	 */
 	constructor(iterable) {
+		super(creationSymbol);
+
 		let i = 0;
 		for (const elem of iterable) {
 			this[i++] = elem;
@@ -326,15 +330,15 @@ class jsPlus {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an Element, the element is wrapped and returned
  *
- * @param {string | Element | jsPlus} query
- * @returns {jsPlus}
+ * @param {string | Element | _$} query
+ * @returns {_$}
  */
 function $(query) {
-	if (query instanceof jsPlus && query.length <= 1) {
+	if (query instanceof _$ && query.length <= 1) {
 		return query;
 	}
 	let res;
-	if (query instanceof jsPlus) {
+	if (query instanceof _$) {
 		res = query[0];
 	} else if (typeof query === "string") {
 		res = document.querySelector(query);
@@ -350,11 +354,11 @@ function $(query) {
  * Return the result of a query applied to document or query_of when the argument is passed.
  * If query is an NodeList, the element is wrapped and returned.
  *
- * @param {string | Element | Iterable | jsPlus} query
- * @returns {jsPlus}
+ * @param {string | Element | Iterable | _$} query
+ * @returns {_$}
  */
 function $$(query) {
-	if (query instanceof jsPlus) {
+	if (query instanceof _$) {
 		return query;
 	}
 	let res;
@@ -400,9 +404,13 @@ customElements.define("html-promise", HTMLPromise);
  *
  * @param {[string]} strings
  * @param  {any} values
- * @returns {jsPlus}
+ * @returns {_$}
  */
 function _$(strings, ...values) {
+	if (strings === creationSymbol) {
+		return;
+	}
+
 	// html elements are replaced by placehoder and kept here
 	const queue = [];
 	const new_id = () => `_${queue.length}-${get_random_id()}`;
@@ -424,7 +432,7 @@ function _$(strings, ...values) {
 					value.promise = promise;
 					value = $(value);
 				}
-				if (value instanceof jsPlus) {
+				if (value instanceof _$) {
 					const id = new_id();
 					queue.push([id, value]);
 					value = `<div id="${id}" style="display: none"></div>`;
@@ -442,10 +450,6 @@ function _$(strings, ...values) {
 	});
 	return prop_root.children();
 }
-
-_$.is_jsPlus = function (obj) {
-	return obj instanceof jsPlus;
-};
 
 // router
 
@@ -517,6 +521,12 @@ _$.router = function (
  * @returns {function(object)} the function decorated to enable states.
  */
 function _$$(fun) {
+	if (fun === creationSymbol) {
+		return;
+	} else if (typeof fun !== "function") {
+		throw new Error("_$$ needs to decorate a function");
+	}
+
 	function wrapper(kwargs) {
 		const state = kwargs?.state ?? _$$.state();
 		assert(
@@ -526,7 +536,7 @@ function _$$(fun) {
 		function exec_fun() {
 			const res = fun.call(state, kwargs);
 			assert(
-				res instanceof jsPlus,
+				res instanceof _$,
 				"Return value is not an instance of jsPlus",
 			);
 			return res;
@@ -549,12 +559,18 @@ function _$$(fun) {
 	return wrapper;
 }
 
+class State extends _$$ {
+	constructor() {
+		super(creationSymbol);
+	}
+
+	$render() {
+		throw new Error("Instance not initialised");
+	}
+}
+
 _$$.state = function () {
-	return Object.setPrototypeOf({
-		$render() {
-			throw new Error("Instance not initialised");
-		},
-	}, _$$.prototype);
+	return new State();
 };
 
 // utilities
@@ -596,7 +612,7 @@ function assert(condition, message) {
 
 // EXPORT
 
-// _$.router, _$.is_jsPlus
+// _$.router, _$$.state
 
 _$.fn = jsPlus.prototype;
 
