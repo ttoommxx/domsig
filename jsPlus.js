@@ -501,7 +501,6 @@ _$.router = function (
  * 		${_$`
  * 			<p>Click to increment</p>
  * 		`.on("click", function() {
- * 				console.log("hello");
  * 				child_state.count += 1
  * 				child_state.$render();
  * 			})
@@ -515,8 +514,11 @@ _$.router = function (
  */
 function _$$(fun) {
 	function wrapper(kwargs) {
-		const state = kwargs?.state ?? new State();
-		assert(state instanceof State, "Pass a state");
+		const state = kwargs?.state ?? _$$.state();
+		assert(
+			state instanceof _$$,
+			"You can only pass a state to the state property",
+		);
 		function exec_fun() {
 			const res = fun.call(state, kwargs);
 			assert(
@@ -543,18 +545,12 @@ function _$$(fun) {
 	return wrapper;
 }
 
-class State {
-	$render() {
-		throw new Error("Instance not initialised");
-	}
-}
-
 _$$.state = function () {
-	return new State();
-};
-
-_$$.is_state = function (obj) {
-	return obj instanceof State;
+	return Object.setPrototypeOf({
+		$render() {
+			throw new Error("Instance not initialised");
+		},
+	}, _$$.prototype);
 };
 
 // utilities
@@ -600,7 +596,7 @@ function assert(condition, message) {
 
 // EXPORT
 
-// _$.router, _$.is_jsPlus, _$$.is_state
+// _$.router, _$.is_jsPlus
 
 _$.fn = jsPlus.prototype;
 
