@@ -163,6 +163,12 @@ class jsPlus {
 		return this.level().filter((n) => !cur_elements.has(n));
 	}
 
+	// array like
+
+	sort(fun) {
+		return $$(Array.from(this).sort(fun));
+	}
+
 	at(i) {
 		if (i < 0) {
 			i += this.length;
@@ -378,7 +384,7 @@ class HTMLPromise extends HTMLElement {
 	connectedCallback() {
 		this.promise.then((res) => {
 			// render iteratively
-			res = $$$`${res}`;
+			res = _$`${res}`;
 			$(this).replaceWith(res).remove();
 			res.trigger("after_promise");
 		});
@@ -396,7 +402,7 @@ customElements.define("html-promise", HTMLPromise);
  * @param  {any} values
  * @returns {jsPlus}
  */
-function $$$(strings, ...values) {
+function _$(strings, ...values) {
 	// html elements are replaced by placehoder and kept here
 	const queue = [];
 	const new_id = () => `_${queue.length}-${get_random_id()}`;
@@ -447,19 +453,19 @@ function $$$(strings, ...values) {
  *
  * @template T, W
  * @param {function(W): T} serve_page function that opens the pages
- * @param {function(): W} get_page get the current page - read the url pathname if left undefined
+ * @param {function(object): W} get_page pass popstate event and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string): T}
  */
-$.router = function (
+_$.router = function (
 	serve_page,
 	get_page = () => globalThis.location.pathname.slice(1),
 	put_page = (page) => [{}, "", page],
 ) {
 	console.debug("Using jsPlus browser");
 
-	document.addEventListener("popstate", function () {
-		serve_page(get_page());
+	document.addEventListener("popstate", function (event) {
+		serve_page(get_page(event));
 	});
 
 	return (page, call_type) => {
@@ -475,7 +481,7 @@ $.router = function (
 	};
 };
 
-// COMPONENT
+// component
 
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
@@ -483,40 +489,48 @@ $.router = function (
  * You can also pass a function to this.$render that accepts two variables, the current render and the new render.
  *
  * @example
- * 	const Counter = $$$$(function() {
+ * 	const DisplayCount = _$$(function() {
  * 		this.count = this.count ?? 1;
- * 		return $$$`
- * 		${$$$`
- * 		<p>click to increment</p>
- * 		`.on("click", () => {
- * 			this.count++;
- * 			this.$render();
- * 		})}
- * 		<p>${this.count}</p>
- * 		`;
- * 	});
+ * 		return _$`<p>${"" + this.count}</p>`;
+ * 	})
  *
- * @param {function(...any)} fun any function that returns a jsPlus instance
- * @returns {function(...any)} the function decorated to enable states.
+ * 	function Counter() {
+ * 		const child_state = _$$.state();
+ * 		child_state.count = 0;
+ * 		return _$`
+ * 		${_$`
+ * 			<p>Click to increment</p>
+ * 		`.on("click", function() {
+ * 				console.log("hello");
+ * 				child_state.count += 1
+ * 				child_state.$render();
+ * 			})
+ * 		}
+ * 		${DisplayCount({state: child_state})}
+ * 		`;
+ * 	}
+ *
+ * @param {function(object)} fun any function that returns a jsPlus instance. The keyword state is reserved to states.
+ * @returns {function(object)} the function decorated to enable states.
  */
-function $$$$(fun) {
-	function wrapper(...args) {
-		const states = {};
+function _$$(fun) {
+	function wrapper(kwargs) {
+		const state = kwargs?.state ?? new State();
+		assert(state instanceof State, "Pass a state");
 		function exec_fun() {
-			const res = fun.call(states, ...args);
-			if (!(res instanceof jsPlus)) {
-				throw new Error("Return value is not an instance of jsPlus");
-			}
+			const res = fun.call(state, kwargs);
+			assert(
+				res instanceof jsPlus,
+				"Return value is not an instance of jsPlus",
+			);
 			return res;
 		}
 
 		let last_render = exec_fun();
-		Object.defineProperty(states, "$render", {
-			value: function (swapper) {
+		Object.defineProperty(state, "$render", {
+			value: function (swapper = (lr, nr) => lr.replaceWith(nr)) {
 				const new_render = exec_fun();
-				const res = swapper
-					? swapper(last_render, new_render)
-					: last_render.replaceWith(new_render);
+				const res = swapper(last_render, new_render);
 				last_render = new_render;
 				return res;
 			},
@@ -529,9 +543,23 @@ function $$$$(fun) {
 	return wrapper;
 }
 
+class State {
+	$render() {
+		throw new Error("Instance not initialised");
+	}
+}
+
+_$$.state = function () {
+	return new State();
+};
+
+_$$.is_state = function (obj) {
+	return obj instanceof State;
+};
+
 // utilities
 
-$.isinstance = function (obj) {
+_$.is_jsPlus = function (obj) {
 	return obj instanceof jsPlus;
 };
 
@@ -564,8 +592,16 @@ function* chain(...values) {
 	}
 }
 
+function assert(condition, message) {
+	if (!condition) {
+		throw new Error(message);
+	}
+}
+
 // EXPORT
 
-$.fn = jsPlus.prototype;
+// _$.router, _$.is_jsPlus, _$$.is_state
 
-export { $, $$, $$$, $$$$ };
+_$.fn = jsPlus.prototype;
+
+export { $, $$, _$, _$$ };
