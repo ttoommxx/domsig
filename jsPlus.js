@@ -402,7 +402,7 @@ customElements.define("html-promise", HTMLPromise);
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM. A custom event "$rPromise" will be triggered after the element has been attached.
  *
- * @param {[string]} strings
+ * @param {Array<string>} strings
  * @param  {any} values
  * @returns {_$}
  */
@@ -461,7 +461,7 @@ function _$(strings, ...values) {
  *
  * @template T, W
  * @param {function(W): T} serve_page function that opens the pages
- * @param {function(object): W} get_page pass popstate event and get the current page - read the url pathname if left undefined
+ * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string): T}
  */
@@ -478,7 +478,7 @@ _$.router = function (
 
 	return (page, call_type) => {
 		if (call_type == "restore") {
-			page = get_page() || page;
+			page = get_page("restore") || page;
 		}
 		if (call_type == "replace") {
 			history.replaceState(...put_page(page));
