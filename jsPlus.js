@@ -4,10 +4,10 @@ const creationSymbol = Symbol("creation");
 
 class jsPlus extends _$ {
 	/**
-	 * Main class, save an iterable of Element values into an object and use methods on them.
+	 * Main class, save an iterable of Node values into an object and use methods on them.
 	 * To iterate over the value treat this as an iterator.
 	 *
-	 * @param {Iterable<Element>} iterable
+	 * @param {Iterable<Node>} iterable
 	 */
 	constructor(iterable) {
 		super(creationSymbol);
@@ -27,6 +27,10 @@ class jsPlus extends _$ {
 
 	iter() {
 		return Iterator.from(this);
+	}
+
+	iterElements() {
+		return Iterator.from(this).filter((n) => n instanceof Element);
 	}
 
 	*[Symbol.iterator]() {
@@ -54,11 +58,15 @@ class jsPlus extends _$ {
 	// QUERIES
 
 	$(query) {
-		return this.map((n) => n.querySelector(query));
+		return this.filter((n) => n instanceof Element).map((n) =>
+			n.querySelector(query)
+		);
 	}
 
 	$$(query) {
-		return this.flatMap((n) => n.querySelectorAll(query));
+		return this.filter((n) => n instanceof Element).flatMap((n) =>
+			n.querySelectorAll(query)
+		);
 	}
 
 	// EVENTS
@@ -66,6 +74,13 @@ class jsPlus extends _$ {
 	on(event_name, handler, options) {
 		this.iter().forEach((n) =>
 			n.addEventListener(event_name, handler, options)
+		);
+		return this;
+	}
+
+	once(event_name, handler) {
+		this.iter().forEach((n) =>
+			n.addEventListener(event_name, handler, { once: true })
 		);
 		return this;
 	}
@@ -88,7 +103,7 @@ class jsPlus extends _$ {
 
 	css(obj_css) {
 		const obj_keys = Object.keys(obj_css);
-		this.iter().forEach((n) => {
+		this.iterElements().forEach((n) => {
 			// first freeze the value that are going to be set
 			const $n = $(n);
 			const n_style = $n.inlineStyle;
@@ -105,15 +120,13 @@ class jsPlus extends _$ {
 	}
 
 	transitionEndAll(fun) {
-		const iterElements = this.iter();
+		const iter_elements = this.iter();
 		function iterNext() {
-			const iterObj = iterElements.next();
+			const iterObj = iter_elements.next();
 			if (iterObj.done) {
 				fun();
 			} else {
-				iterObj.value.addEventListener("transitionend", iterNext, {
-					once: true,
-				});
+				$(iterObj.value).once("transitionend", iterNext);
 			}
 		}
 		iterNext();
@@ -121,7 +134,7 @@ class jsPlus extends _$ {
 	}
 
 	cssFreeze() {
-		this.iter().forEach((n) => {
+		this.iterElements().forEach((n) => {
 			const $n = $(n);
 			const n_computed_style = $n.computedStyle;
 			for (const key of Object.keys($n.inlineStyle)) {
@@ -139,12 +152,12 @@ class jsPlus extends _$ {
 	}
 
 	addClass(cls) {
-		this.iter().forEach((n) => n.classList.add(cls));
+		this.iterElements().forEach((n) => n.classList.add(cls));
 		return this;
 	}
 
 	removeClass(cls) {
-		this.iter().forEach((n) => n.classList.remove(cls));
+		this.iterElements().forEach((n) => n.classList.remove(cls));
 		return this;
 	}
 
@@ -155,7 +168,7 @@ class jsPlus extends _$ {
 	}
 
 	children() {
-		return this.flatMap((n) => n.children);
+		return this.flatMap((n) => n.childNodes);
 	}
 
 	level() {
@@ -227,7 +240,7 @@ class jsPlus extends _$ {
 			this.at(0).before(elem);
 			this.remove();
 		} else {
-			throw new Error("Neither one element, nor siblings");
+			throw new Error("Cannot replace current elements");
 		}
 		return this;
 	}
@@ -288,10 +301,6 @@ class jsPlus extends _$ {
 
 	// Special methods
 
-	andThen(fun) {
-		return fun.call(this);
-	}
-
 	get inlineStyle() {
 		assert_one_elem(this);
 		const style = this[0].style;
@@ -328,9 +337,9 @@ class jsPlus extends _$ {
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an Element, the element is wrapped and returned
+ * If query is an Node, the node is wrapped and returned
  *
- * @param {string | Element | _$} query
+ * @param {string | Node | _$} query
  * @returns {_$}
  */
 function $(query) {
@@ -342,7 +351,7 @@ function $(query) {
 		res = query[0];
 	} else if (typeof query === "string") {
 		res = document.querySelector(query);
-	} else if (query instanceof Element) {
+	} else if (query instanceof Node) {
 		res = query;
 	} else {
 		res = undefined;
@@ -352,9 +361,9 @@ function $(query) {
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an NodeList, the element is wrapped and returned.
+ * If query is an iterable, the elements are filetered by Node.
  *
- * @param {string | Element | Iterable | _$} query
+ * @param {string | Node | Iterable | _$} query
  * @returns {_$}
  */
 function $$(query) {
@@ -365,8 +374,8 @@ function $$(query) {
 	if (typeof query === "string") {
 		res = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
-		res = Iterator.from(query).filter((n) => n instanceof Element);
-	} else if (query instanceof Element) {
+		res = Iterator.from(query).filter((n) => n instanceof Node);
+	} else if (query instanceof Node) {
 		res = [query];
 	} else {
 		res = [];
@@ -382,16 +391,27 @@ function $$(query) {
  * replaces a 0-level html element (held in JS and not attached to the DOM)
  */
 class HTMLPromise extends HTMLElement {
+	#promise;
+	#after_promise;
+
 	constructor() {
 		super();
 	}
+
 	connectedCallback() {
-		this.promise.then((res) => {
-			// render iteratively
-			res = _$`${res}`;
-			$(this).replaceWith(res).remove();
-			res.trigger("after_promise");
+		this.#promise.then((res) => {
+			res = res instanceof jsPlus ? res : _$`${res}`;
+			$(this).replaceWith(res);
+			this.#after_promise?.(res);
 		});
+	}
+
+	static from_promise(promise, after_promise) {
+		const elem = new this();
+		elem.style.display = "none";
+		elem.#promise = promise;
+		elem.#after_promise = after_promise;
+		return $(elem);
 	}
 }
 customElements.define("html-promise", HTMLPromise);
@@ -425,12 +445,7 @@ function _$(strings, ...values) {
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
-					// turn promises into html-promise elements
-					const promise = value;
-					value = document.createElement("html-promise");
-					value.style.display = "none";
-					value.promise = promise;
-					value = $(value);
+					value = HTMLPromise.from_promise(value);
 				}
 				if (value instanceof _$) {
 					const id = new_id();
@@ -472,7 +487,7 @@ _$.router = function (
 ) {
 	console.debug("Using jsPlus browser");
 
-	document.addEventListener("popstate", function (event) {
+	globalThis.addEventListener("popstate", function (event) {
 		serve_page(get_page(event));
 	});
 
@@ -493,8 +508,8 @@ _$.router = function (
 
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
- * Use this to access states directly and the special property this.$render() to trigger a rerender.
- * You can also pass a function to this.$render that accepts two variables, the current render and the new render.
+ * Use this to access states directly and the special property this._$$_render() to trigger a rerender.
+ * You can also pass a function to this._$$_render that accepts two variables, the current render and the new render.
  *
  * @example
  * 	const DisplayCount = _$$(function() {
@@ -510,7 +525,7 @@ _$.router = function (
  * 			<p>Click to increment</p>
  * 		`.on("click", function() {
  * 				child_state.count += 1
- * 				child_state.$render();
+ * 				child_state._$$_render();
  * 			})
  * 		}
  * 		${DisplayCount({state: child_state})}
@@ -523,38 +538,48 @@ _$.router = function (
 function _$$(fun) {
 	if (fun === creationSymbol) {
 		return;
-	} else if (typeof fun !== "function") {
+	}
+	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
 
 	function wrapper(kwargs) {
 		const state = kwargs?.state ?? _$$.state();
-		assert(
-			state instanceof _$$,
-			"You can only pass a state to the state property",
-		);
-		function exec_fun() {
-			const res = fun.call(state, kwargs);
-			assert(
-				res instanceof _$,
-				"Return value is not an instance of jsPlus",
-			);
-			return res;
+		let last_render = undefined;
+
+		function after_render(new_render) {
+			last_render = new_render;
+			if (state._$$_post_render) {
+				state._$$_post_render.call(last_render);
+				delete state._$$_post_render;
+			}
 		}
 
-		let last_render = exec_fun();
-		Object.defineProperty(state, "$render", {
-			value: function (swapper = (lr, nr) => lr.replaceWith(nr)) {
-				const new_render = exec_fun();
-				const res = swapper(last_render, new_render);
-				last_render = new_render;
-				return res;
-			},
+		function render_element() {
+			const new_render = fun.call(state, kwargs);
+			const promise = is_promise(new_render)
+				? new_render
+				: { then: (f) => f(new_render) };
+			const html_promise = HTMLPromise.from_promise(
+				promise,
+				after_render,
+			);
+			last_render?.replaceWith(html_promise);
+		}
+
+		Object.defineProperty(state, "_$$_render", {
+			value: render_element,
 			enumerable: false,
 			configurable: false,
 			writable: false,
 		});
-		return last_render;
+
+		// first time execution
+		const new_render = fun.call(state, kwargs);
+		const promise = is_promise(new_render)
+			? new_render
+			: { then: (f) => f(new_render) };
+		return HTMLPromise.from_promise(promise, after_render);
 	}
 	return wrapper;
 }
@@ -564,7 +589,7 @@ class State extends _$$ {
 		super(creationSymbol);
 	}
 
-	$render() {
+	_$$_render() {
 		throw new Error("Instance not initialised");
 	}
 }
