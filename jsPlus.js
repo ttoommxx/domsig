@@ -390,31 +390,40 @@ function $$(query) {
  * Doing so removes the edge where a promise is being fulfilled and
  * replaces a 0-level html element (held in JS and not attached to the DOM)
  */
+
 class HTMLPromise extends HTMLElement {
-	#promise;
-	#after_promise;
+	#after_render;
 
 	constructor() {
 		super();
 	}
 
 	connectedCallback() {
-		this.#promise.then((res) => {
-			res = res instanceof jsPlus ? res : _$`${res}`;
-			$(this).replaceWith(res);
-			this.#after_promise?.(res);
-		});
+		this.#after_render();
+	}
+
+	static from_render(render, after_render) {
+		const elem = new this();
+		elem.style.display = "none";
+		elem.#after_render = after_render;
+		return render.add(elem);
 	}
 
 	static from_promise(promise, after_promise) {
 		const elem = new this();
+		const $elem = $(elem);
 		elem.style.display = "none";
-		elem.#promise = promise;
-		elem.#after_promise = after_promise;
-		return $(elem);
+		elem.#after_render = () => {
+			promise.then((res) => {
+				res = res instanceof jsPlus ? res : _$`${res}`;
+				$elem.replaceWith(res);
+				after_promise?.(res);
+			});
+		};
+		return $elem;
 	}
 }
-customElements.define("html-promise", HTMLPromise);
+customElements.define("html-render", HTMLPromise);
 
 /**
  * Custom templating engine. Plain text gets converted to an html element.
@@ -545,7 +554,7 @@ function _$$(fun) {
 
 	function wrapper(kwargs) {
 		const state = kwargs?.state ?? _$$.state();
-		let last_render = undefined;
+		let last_render;
 
 		function after_render(new_render) {
 			last_render = new_render;
@@ -557,14 +566,22 @@ function _$$(fun) {
 
 		function render_element() {
 			const new_render = fun.call(state, kwargs);
-			const promise = is_promise(new_render)
-				? new_render
-				: { then: (f) => f(new_render) };
-			const html_promise = HTMLPromise.from_promise(
-				promise,
-				after_render,
-			);
-			last_render?.replaceWith(html_promise);
+			let res;
+			if (is_promise(new_render)) {
+				res = HTMLPromise.from_promise(
+					new_render,
+					after_render,
+				);
+			} else if (new_render instanceof jsPlus) {
+				res = HTMLPromise.from_render(
+					new_render,
+					() => after_render(new_render),
+				);
+			} else {
+				throw new Error("Components need to return jsPlus");
+			}
+			last_render?.replaceWith(res);
+			return res;
 		}
 
 		Object.defineProperty(state, "_$$_render", {
@@ -574,12 +591,7 @@ function _$$(fun) {
 			writable: false,
 		});
 
-		// first time execution
-		const new_render = fun.call(state, kwargs);
-		const promise = is_promise(new_render)
-			? new_render
-			: { then: (f) => f(new_render) };
-		return HTMLPromise.from_promise(promise, after_render);
+		return render_element();
 	}
 	return wrapper;
 }
