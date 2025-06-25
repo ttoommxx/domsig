@@ -396,6 +396,7 @@ class HTMLPromise extends HTMLElement {
 
 	constructor() {
 		super();
+		this.style.display = "none";
 	}
 
 	connectedCallback() {
@@ -403,27 +404,28 @@ class HTMLPromise extends HTMLElement {
 	}
 
 	static from_render(render, after_render) {
-		const elem = new this();
-		elem.style.display = "none";
-		elem.#after_render = after_render;
+		const elem = $(new this());
+		elem[0].#after_render = () => {
+			after_render(render);
+			elem.remove();
+		};
 		return render.add(elem);
 	}
 
 	static from_promise(promise, after_promise) {
-		const elem = new this();
-		const $elem = $(elem);
-		elem.style.display = "none";
-		elem.#after_render = () => {
+		const elem = $(new this());
+		elem[0].#after_render = () => {
 			promise.then((res) => {
 				res = res instanceof jsPlus ? res : _$`${res}`;
-				$elem.replaceWith(res);
+				elem.replaceWith(res);
 				after_promise?.(res);
+				elem.remove();
 			});
 		};
-		return $elem;
+		return elem;
 	}
 }
-customElements.define("html-render", HTMLPromise);
+customElements.define("html-promise", HTMLPromise);
 
 /**
  * Custom templating engine. Plain text gets converted to an html element.
@@ -575,7 +577,7 @@ function _$$(fun) {
 			} else if (new_render instanceof jsPlus) {
 				res = HTMLPromise.from_render(
 					new_render,
-					() => after_render(new_render),
+					after_render,
 				);
 			} else {
 				throw new Error("Components need to return jsPlus");
