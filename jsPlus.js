@@ -394,9 +394,11 @@ function $$(query) {
 class HTMLPromise extends HTMLElement {
 	#after_render;
 
-	constructor() {
+	constructor(after_render) {
 		super();
-		this.style.display = "none";
+		this.style.setProperty("display", "none", "important");
+		this.#after_render = after_render;
+		Object.freeze(this);
 	}
 
 	connectedCallback() {
@@ -404,17 +406,16 @@ class HTMLPromise extends HTMLElement {
 	}
 
 	static from_render(render, after_render) {
-		const elem = $(new this());
-		elem[0].#after_render = () => {
+		const _after_render = () => {
 			after_render(render);
 			elem.remove();
 		};
+		const elem = $(new this(_after_render));
 		return render.add(elem);
 	}
 
 	static from_promise(promise, after_promise) {
-		const elem = $(new this());
-		elem[0].#after_render = () => {
+		const after_render = () => {
 			promise.then((res) => {
 				res = res instanceof jsPlus ? res : _$`${res}`;
 				elem.replaceWith(res);
@@ -422,6 +423,7 @@ class HTMLPromise extends HTMLElement {
 				elem.remove();
 			});
 		};
+		const elem = $(new this(after_render));
 		return elem;
 	}
 }
@@ -554,8 +556,8 @@ function _$$(fun) {
 		throw new Error("_$$ needs to decorate a function");
 	}
 
-	function wrapper(kwargs) {
-		const state = kwargs?.state ?? _$$.state();
+	function wrapper(...args) {
+		const state = this instanceof _$$ ? this : _$$.state();
 		let last_render;
 
 		function after_render(new_render) {
@@ -567,7 +569,7 @@ function _$$(fun) {
 		}
 
 		function render_element() {
-			const new_render = fun.call(state, kwargs);
+			const new_render = fun.call(state, ...args);
 			let res;
 			if (is_promise(new_render)) {
 				res = HTMLPromise.from_promise(
