@@ -4,10 +4,10 @@ const creationSymbol = Symbol("creation");
 
 class jsPlus extends _$ {
 	/**
-	 * Main class, save an iterable of Node values into an object and use methods on them.
+	 * Main class, save an iterable of Element values into an object and use methods on them.
 	 * To iterate over the value treat this as an iterator.
 	 *
-	 * @param {Iterable<Node>} iterable
+	 * @param {Iterable<Element>} iterable
 	 */
 	constructor(iterable) {
 		super(creationSymbol);
@@ -27,10 +27,6 @@ class jsPlus extends _$ {
 
 	iter() {
 		return Iterator.from(this);
-	}
-
-	iterElements() {
-		return Iterator.from(this).filter((n) => n instanceof Element);
 	}
 
 	*[Symbol.iterator]() {
@@ -99,11 +95,18 @@ class jsPlus extends _$ {
 		return this;
 	}
 
+	triggerUp(event_name) {
+		this.iter().forEach((n) =>
+			n.dispatchEvent(new Event(event_name, { bubbles: true }))
+		);
+		return this;
+	}
+
 	// ANIMATIONS
 
 	css(obj_css) {
 		const obj_keys = Object.keys(obj_css);
-		this.iterElements().forEach((n) => {
+		this.iter().forEach((n) => {
 			// first freeze the value that are going to be set
 			const $n = $(n);
 			const n_style = $n.inlineStyle;
@@ -134,7 +137,7 @@ class jsPlus extends _$ {
 	}
 
 	cssFreeze() {
-		this.iterElements().forEach((n) => {
+		this.iter().forEach((n) => {
 			const $n = $(n);
 			const n_computed_style = $n.computedStyle;
 			for (const key of Object.keys($n.inlineStyle)) {
@@ -152,12 +155,12 @@ class jsPlus extends _$ {
 	}
 
 	addClass(cls) {
-		this.iterElements().forEach((n) => n.classList.add(cls));
+		this.iter().forEach((n) => n.classList.add(cls));
 		return this;
 	}
 
 	removeClass(cls) {
-		this.iterElements().forEach((n) => n.classList.remove(cls));
+		this.iter().forEach((n) => n.classList.remove(cls));
 		return this;
 	}
 
@@ -168,7 +171,7 @@ class jsPlus extends _$ {
 	}
 
 	children() {
-		return this.flatMap((n) => n.childNodes);
+		return this.flatMap((n) => n.children);
 	}
 
 	level() {
@@ -212,7 +215,7 @@ class jsPlus extends _$ {
 	// DOM MANIPULATION
 
 	add(elem) {
-		return $$(chain(this.iter(), $$(elem)));
+		return $$([...this, ...$$(elem)]);
 	}
 
 	contains(elem) {
@@ -337,9 +340,9 @@ class jsPlus extends _$ {
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an Node, the node is wrapped and returned
+ * If query is an Element, the node is wrapped and returned
  *
- * @param {string | Node | _$} query
+ * @param {string | Element | _$} query
  * @returns {_$}
  */
 function $(query) {
@@ -351,7 +354,7 @@ function $(query) {
 		res = query[0];
 	} else if (typeof query === "string") {
 		res = document.querySelector(query);
-	} else if (query instanceof Node) {
+	} else if (query instanceof Element) {
 		res = query;
 	} else {
 		res = undefined;
@@ -361,9 +364,9 @@ function $(query) {
 
 /**
  * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an iterable, the elements are filetered by Node.
+ * If query is an iterable, the elements are filetered by Element.
  *
- * @param {string | Node | Iterable | _$} query
+ * @param {string | Element | Iterable | _$} query
  * @returns {_$}
  */
 function $$(query) {
@@ -374,8 +377,8 @@ function $$(query) {
 	if (typeof query === "string") {
 		res = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
-		res = Iterator.from(query).filter((n) => n instanceof Node);
-	} else if (query instanceof Node) {
+		res = Iterator.from(query).filter((n) => n instanceof Element);
+	} else if (query instanceof Element) {
 		res = [query];
 	} else {
 		res = [];
@@ -396,8 +399,8 @@ class HTMLPromise extends HTMLElement {
 
 	constructor(after_render) {
 		super();
-		this.style.setProperty("display", "none", "important");
 		this.#after_render = after_render;
+		this.style.setProperty("display", "contents", "important");
 		Object.freeze(this);
 	}
 
@@ -405,25 +408,15 @@ class HTMLPromise extends HTMLElement {
 		this.#after_render();
 	}
 
-	static from_render(render, after_render) {
-		const _after_render = () => {
-			after_render(render);
-			elem.remove();
-		};
-		const elem = $(new this(_after_render));
-		return render.add(elem);
-	}
-
 	static from_promise(promise, after_promise) {
-		const after_render = () => {
+		const _after_render = () => {
 			promise.then((res) => {
-				res = res instanceof jsPlus ? res : _$`${res}`;
-				elem.replaceWith(res);
+				res = res instanceof _$ ? res : _$`${res}`;
+				elem.append(res);
 				after_promise?.(res);
-				elem.remove();
 			});
 		};
-		const elem = $(new this(after_render));
+		const elem = $(new this(_after_render));
 		return elem;
 	}
 }
@@ -433,7 +426,10 @@ customElements.define("html-promise", HTMLPromise);
  * Custom templating engine. Plain text gets converted to an html element.
  * If the objects passed to ${...} are html element, they are kept as is, otherwise they get converted to strings.
  * Falsy objects are skipped.
- * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM. A custom event "$rPromise" will be triggered after the element has been attached.
+ * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM.
+ * A function "after_promise" will be triggered if attached to a promise.
+ *
+ * The result of a promise will be contained into a custom element called html-promise
  *
  * @param {Array<string>} strings
  * @param  {any} values
@@ -479,50 +475,57 @@ function _$(strings, ...values) {
 	return prop_root.children();
 }
 
-// router
-
-/**
- * Use the router as a decorator to your page opener. It will manage the browser history automatically.
- * Moreover, you can pass a new parameter to your page opener called call_type and override the history by setting it to "replace"
- * When call_type == "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
- * In this case, page will be used if get_page is falsy.
- *
- * @template T, W
- * @param {function(W): T} serve_page function that opens the pages
- * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
- * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
- * @returns {function(W, string): T}
- */
-_$.router = function (
-	serve_page,
-	get_page = () => globalThis.location.pathname.slice(1),
-	put_page = (page) => [{}, "", page],
-) {
-	console.debug("Using jsPlus browser");
-
-	globalThis.addEventListener("popstate", function (event) {
-		serve_page(get_page(event));
-	});
-
-	return (page, call_type) => {
-		if (call_type == "restore") {
-			page = get_page("restore") || page;
-		}
-		if (call_type == "replace") {
-			history.replaceState(...put_page(page));
-		} else {
-			history.pushState(...put_page(page));
-		}
-		return serve_page(page);
-	};
-};
-
 // component
+
+class HTMLSentinel extends HTMLElement {
+	#after_attach;
+
+	constructor(after_attach) {
+		super();
+		this.#after_attach = after_attach;
+		this.style.setProperty("display", "none", "important");
+		Object.freeze(this);
+	}
+
+	connectedCallback() {
+		this.#after_attach();
+	}
+
+	static from_render(render, after_attach) {
+		const _after_attach = function () {
+			after_attach(render, $(this));
+			if (render.length) { // remove if any element get rendered
+				this.remove();
+			}
+		};
+		const sentinel = $(new this(_after_attach));
+		return render.add(sentinel);
+	}
+}
+
+customElements.define("html-sentinel", HTMLSentinel);
 
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
  * Use this to access states directly and the special property this._$$_render() to trigger a rerender.
  * You can also pass a function to this._$$_render that accepts two variables, the current render and the new render.
+ *
+ * The result of a component function will be contained into an object called html-sentinel
+ *
+ * @example
+ * 	const Counter = _$$(function () {
+ * 		this.count = this.count ?? 0;
+ * 		this._$$_post_render = () => alert("updated!");
+ * 		return _$`
+ * 		${
+ * 		_$`<p>Click to increment</p>`.on("click", () => {
+ * 			this.count++;
+ * 			this._$$_render();
+ * 		})
+ * 		}
+ * 		<p>${"" + this.count}</p>
+ * 		`;
+ * 	});
  *
  * @example
  * 	const DisplayCount = _$$(function() {
@@ -541,7 +544,7 @@ _$.router = function (
  * 				child_state._$$_render();
  * 			})
  * 		}
- * 		${DisplayCount({state: child_state})}
+ * 		${DisplayCount.call(child_state)}
  * 		`;
  * 	}
  *
@@ -557,37 +560,43 @@ function _$$(fun) {
 	}
 
 	function wrapper(...args) {
+		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
 		let last_render;
 
-		function after_render(new_render) {
-			last_render = new_render;
+		// after rendering, when the new elements are attached, call the custom function
+		function after_attach_dom(new_render, sentinel) {
+			// the sentinel needs to be there only when there are no elements
+			last_render = new_render.length ? new_render : sentinel;
 			if (state._$$_post_render) {
-				state._$$_post_render.call(last_render);
+				state._$$_post_render.call(new_render);
 				delete state._$$_post_render;
 			}
 		}
 
-		function render_element() {
-			const new_render = fun.call(state, ...args);
-			let res;
-			if (is_promise(new_render)) {
-				res = HTMLPromise.from_promise(
-					new_render,
-					after_render,
-				);
-			} else if (new_render instanceof jsPlus) {
-				res = HTMLPromise.from_render(
-					new_render,
-					after_render,
-				);
-			} else {
-				throw new Error("Components need to return jsPlus");
-			}
-			last_render?.replaceWith(res);
+		// create the html promise element after evaluating the component like function
+		function after_eval(new_render) {
+			assert(
+				new_render instanceof _$,
+				"Components need to return _$",
+			);
+			const res = HTMLSentinel.from_render(
+				new_render,
+				after_attach_dom,
+			);
+			last_render?.replaceWith(res); // second time render!
 			return res;
 		}
 
+		// attach the new component and running post actions
+		function render_element() {
+			const new_render = fun.call(state, ...args);
+			return is_promise(new_render)
+				? new_render.then(after_eval)
+				: after_eval(new_render);
+		}
+
+		// attach the render function to the state - raise exception if the state has already been initialised
 		Object.defineProperty(state, "_$$_render", {
 			value: render_element,
 			enumerable: false,
@@ -614,6 +623,52 @@ _$$.state = function () {
 	return new State();
 };
 
+// router
+
+/**
+ * Use the router as a decorator to your page opener. It will manage the browser history automatically.
+ * Moreover, you can pass a new parameter to your page opener called call_type and override the history by setting it to "replace"
+ * When call_type == "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
+ * In this case, page will be used if get_page is falsy.
+ *
+ * The router creates a task on the macro queue, effectively allowing the current callstack to end first.
+ *
+ * @template T, W
+ * @param {function(W)} serve_page function that opens the pages
+ * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
+ * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
+ * @returns {function(W, string)}
+ */
+_$.router = function (
+	serve_page,
+	get_page = () => globalThis.location.pathname.slice(1),
+	put_page = (page) => [{}, "", page],
+) {
+	console.debug("Using _$ browser");
+
+	globalThis.addEventListener("popstate", function (event) {
+		serve_page(get_page(event));
+	});
+
+	return (page, call_type) => {
+		setTimeout(() => {
+			if (call_type == "restore") {
+				page = get_page("restore") || page;
+			}
+			if (call_type == "replace") {
+				history.replaceState(...put_page(page));
+			} else {
+				history.pushState(...put_page(page));
+			}
+			serve_page(page);
+		}, 0);
+	};
+};
+
+_$.onload = function (fun) {
+	document.addEventListener("DOMContentLoaded", fun);
+};
+
 // utilities
 
 function assert_one_elem(elem) {
@@ -637,12 +692,6 @@ function is_promise(obj) {
 
 function is_iterable(obj) {
 	return typeof obj?.[Symbol.iterator] === "function";
-}
-
-function* chain(...values) {
-	for (const iter of values) {
-		yield* iter;
-	}
 }
 
 function assert(condition, message) {
