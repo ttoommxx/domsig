@@ -23,6 +23,15 @@ class jsPlus extends _$ {
 		Object.freeze(this);
 	}
 
+	// safe methods for working with html sentinels and html promises
+
+	iterInter() {
+		return Iterator.from(this)
+			.filter((n) =>
+				!(n instanceof HTMLSentinel) && !(n instanceof HTMLPromise)
+			);
+	}
+
 	// ITERATOR METHODS
 
 	iter() {
@@ -54,49 +63,45 @@ class jsPlus extends _$ {
 	// QUERIES
 
 	$(query) {
-		return this.filter((n) => n instanceof Element).map((n) =>
-			n.querySelector(query)
-		);
+		return this.map((n) => n.querySelector(query));
 	}
 
 	$$(query) {
-		return this.filter((n) => n instanceof Element).flatMap((n) =>
-			n.querySelectorAll(query)
-		);
+		return this.flatMap((n) => n.querySelectorAll(query));
 	}
 
 	// EVENTS
 
 	on(event_name, handler, options) {
-		this.iter().forEach((n) =>
+		this.iterInter().forEach((n) =>
 			n.addEventListener(event_name, handler, options)
 		);
 		return this;
 	}
 
 	once(event_name, handler) {
-		this.iter().forEach((n) =>
+		this.iterInter().forEach((n) =>
 			n.addEventListener(event_name, handler, { once: true })
 		);
 		return this;
 	}
 
 	off(event_name, handler, options) {
-		this.iter().forEach((n) =>
+		this.iterInter().forEach((n) =>
 			n.removeEventListener(event_name, handler, options)
 		);
 		return this;
 	}
 
 	trigger(event_name, options) {
-		this.iter().forEach((n) =>
+		this.iterInter().forEach((n) =>
 			n.dispatchEvent(new Event(event_name, options))
 		);
 		return this;
 	}
 
 	triggerUp(event_name) {
-		this.iter().forEach((n) =>
+		this.iterInter().forEach((n) =>
 			n.dispatchEvent(new Event(event_name, { bubbles: true }))
 		);
 		return this;
@@ -106,7 +111,7 @@ class jsPlus extends _$ {
 
 	css(obj_css) {
 		const obj_keys = Object.keys(obj_css);
-		this.iter().forEach((n) => {
+		this.iterInter().forEach((n) => {
 			// first freeze the value that are going to be set
 			const $n = $(n);
 			const n_style = $n.inlineStyle;
@@ -123,7 +128,7 @@ class jsPlus extends _$ {
 	}
 
 	transitionEndAll(fun) {
-		const iter_elements = this.iter();
+		const iter_elements = this.iterInter();
 		function iterNext() {
 			const iterObj = iter_elements.next();
 			if (iterObj.done) {
@@ -137,7 +142,7 @@ class jsPlus extends _$ {
 	}
 
 	cssFreeze() {
-		this.iter().forEach((n) => {
+		this.iterInter().forEach((n) => {
 			const $n = $(n);
 			const n_computed_style = $n.computedStyle;
 			for (const key of Object.keys($n.inlineStyle)) {
@@ -155,12 +160,12 @@ class jsPlus extends _$ {
 	}
 
 	addClass(cls) {
-		this.iter().forEach((n) => n.classList.add(cls));
+		this.iterInter().forEach((n) => n.classList.add(cls));
 		return this;
 	}
 
 	removeClass(cls) {
-		this.iter().forEach((n) => n.classList.remove(cls));
+		this.iterInter().forEach((n) => n.classList.remove(cls));
 		return this;
 	}
 
@@ -238,9 +243,8 @@ class jsPlus extends _$ {
 	replaceWith(elem) {
 		if (this.length === 1) {
 			this[0].replaceWith(...$$(elem));
-		} else if (this.parents().unique().length === 1) {
-			// if they are siblings, put before and then remove
-			this.at(0).before(elem);
+		} else if (this.length > 1 && this.parents().unique().length === 1) {
+			this[0].replaceWith(...$$(elem));
 			this.remove();
 		} else {
 			throw new Error("Cannot replace current elements");
@@ -349,15 +353,13 @@ function $(query) {
 	if (query instanceof _$ && query.length <= 1) {
 		return query;
 	}
-	let res;
+	let res = undefined;
 	if (query instanceof _$) {
 		res = query[0];
 	} else if (typeof query === "string") {
 		res = document.querySelector(query);
 	} else if (query instanceof Element) {
 		res = query;
-	} else {
-		res = undefined;
 	}
 	return new jsPlus(res ? [res] : []);
 }
@@ -373,15 +375,13 @@ function $$(query) {
 	if (query instanceof _$) {
 		return query;
 	}
-	let res;
+	let res = [];
 	if (typeof query === "string") {
 		res = document.querySelectorAll(query);
 	} else if (is_iterable(query)) {
 		res = Iterator.from(query).filter((n) => n instanceof Element);
 	} else if (query instanceof Element) {
 		res = [query];
-	} else {
-		res = [];
 	}
 	return new jsPlus(res);
 }
@@ -499,10 +499,9 @@ class HTMLSentinel extends HTMLElement {
 			}
 		};
 		const sentinel = $(new this(_after_attach));
-		return render.add(sentinel);
+		return sentinel.add(render);
 	}
 }
-
 customElements.define("html-sentinel", HTMLSentinel);
 
 /**
@@ -702,7 +701,7 @@ function assert(condition, message) {
 
 // EXPORT
 
-// _$.router, _$$.state
+// _$.router, _$.onload, _$$.state
 
 _$.fn = jsPlus.prototype;
 
