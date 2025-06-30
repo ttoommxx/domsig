@@ -110,13 +110,12 @@ class jsPlus extends _$ {
 	// ANIMATIONS
 
 	css(obj_css) {
-		const obj_keys = Object.keys(obj_css);
 		this.iterInter().forEach((n) => {
 			// first freeze the value that are going to be set
 			const $n = $(n);
 			const n_style = $n.inlineStyle;
 			const n_computed_style = $n.computedStyle;
-			for (const key of obj_keys) {
+			for (const key in obj_css) {
 				if (!(key in n_style)) {
 					n.style[key] = n_computed_style[key];
 				}
@@ -127,14 +126,33 @@ class jsPlus extends _$ {
 		return this;
 	}
 
-	transitionEndAll(fun) {
+	cssFinished() {
+		for (const n of this.iterInter()) {
+			const $n = $(n);
+			const n_style = $n.inlineStyle;
+			const n_computed_style = $n.computedStyle;
+			for (const key in n_style) {
+				if (n_style[key] != n_computed_style[key]) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	transitionEnd(fun) {
 		const iter_elements = this.iterInter();
 		function iterNext() {
 			const iterObj = iter_elements.next();
 			if (iterObj.done) {
 				fun();
 			} else {
-				$(iterObj.value).once("transitionend", iterNext);
+				const val = $(iterObj.value);
+				if (val.cssFinished()) {
+					iterNext();
+				} else {
+					val.once("transitionend", iterNext);
+				}
 			}
 		}
 		iterNext();
@@ -149,13 +167,6 @@ class jsPlus extends _$ {
 				n.style[key] = n_computed_style[key];
 			}
 		});
-		return this;
-	}
-
-	// CONVENIENCE METHODS
-
-	addRef(link, name = "get") {
-		link[name] = this;
 		return this;
 	}
 
@@ -179,64 +190,14 @@ class jsPlus extends _$ {
 		return this.flatMap((n) => n.children);
 	}
 
-	level() {
-		return this.parents().children();
-	}
-
-	siblings() {
-		const cur_elements = new Set(this);
-		return this.level().filter((n) => !cur_elements.has(n));
-	}
-
-	// array like
-
-	sort(fun) {
-		return $$(Array.from(this).sort(fun));
-	}
-
-	at(i) {
-		if (i < 0) {
-			i += this.length;
-		}
-		return $(this[i]);
-	}
-
-	slice(i, j) {
-		if (i < 0) {
-			i += this.length;
-		}
-		if (j === undefined) {
-			j = this.length;
-		} else if (j < 0) {
-			j += this.length;
-		}
-		const new_elems = [];
-		for (; i < j; i++) {
-			new_elems.push(this[i]);
-		}
-		return $$(new_elems);
-	}
-
 	// DOM MANIPULATION
 
 	add(elem) {
 		return $$([...this, ...$$(elem)]);
 	}
 
-	contains(elem) {
-		const this_set = new Set(this);
-		return $$(elem)
-			.iter()
-			.every((n) => this_set.has(n));
-	}
-
 	remove() {
 		this.iter().forEach((n) => n.remove());
-		return this;
-	}
-
-	empty() {
-		this.children().remove();
 		return this;
 	}
 
@@ -268,41 +229,8 @@ class jsPlus extends _$ {
 		return this;
 	}
 
-	prepend(elem) {
-		assert_one_elem(this);
-		this[0].prepend(...$$(elem));
-		return this;
-	}
-
 	appendTo(elem) {
 		$$(elem).append(this);
-		return this;
-	}
-
-	prependTo(elem) {
-		$$(elem).prepend(this);
-		return this;
-	}
-
-	after(elem) {
-		assert_one_elem(this);
-		this[0].after(...$$(elem));
-		return this;
-	}
-
-	before(elem) {
-		assert_one_elem(this);
-		this[0].before(...$$(elem));
-		return this;
-	}
-
-	insertAfter(elem) {
-		$$(elem).after(this);
-		return this;
-	}
-
-	insertBefore(elem) {
-		$$(elem).before(this);
 		return this;
 	}
 
