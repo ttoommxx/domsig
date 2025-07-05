@@ -14,22 +14,12 @@ class jsPlus extends _$ {
 
 		let i = 0;
 		for (const elem of iterable) {
-			this[i++] = elem;
+			if (elem instanceof Element) {
+				this[i++] = elem;
+			}
 		}
-		Object.defineProperty(this, "length", {
-			value: i,
-			enumerable: false,
-		});
+		this.length = i;
 		Object.freeze(this);
-	}
-
-	// safe methods for working with html sentinels and html promises
-
-	iterInter() {
-		return Iterator.from(this)
-			.filter((n) =>
-				!(n instanceof HTMLSentinel) && !(n instanceof HTMLPromise)
-			);
 	}
 
 	// ITERATOR METHODS
@@ -43,275 +33,6 @@ class jsPlus extends _$ {
 			yield this[i];
 		}
 	}
-
-	map(fun) {
-		return $$(this.iter().map(fun));
-	}
-
-	flatMap(fun) {
-		return $$(this.iter().flatMap(fun));
-	}
-
-	filter(fun) {
-		return $$(this.iter().filter(fun));
-	}
-
-	unique() {
-		return $$(new Set(this));
-	}
-
-	// QUERIES
-
-	$(query) {
-		return this.map((n) => n.querySelector(query));
-	}
-
-	$$(query) {
-		return this.flatMap((n) => n.querySelectorAll(query));
-	}
-
-	// EVENTS
-
-	on(event_name, handler, options) {
-		this.iterInter().forEach((n) =>
-			n.addEventListener(event_name, handler, options)
-		);
-		return this;
-	}
-
-	once(event_name, handler) {
-		this.iterInter().forEach((n) =>
-			n.addEventListener(event_name, handler, { once: true })
-		);
-		return this;
-	}
-
-	off(event_name, handler, options) {
-		this.iterInter().forEach((n) =>
-			n.removeEventListener(event_name, handler, options)
-		);
-		return this;
-	}
-
-	trigger(event_name, options) {
-		this.iterInter().forEach((n) =>
-			n.dispatchEvent(new Event(event_name, options))
-		);
-		return this;
-	}
-
-	triggerUp(event_name) {
-		this.iterInter().forEach((n) =>
-			n.dispatchEvent(new Event(event_name, { bubbles: true }))
-		);
-		return this;
-	}
-
-	// ANIMATIONS
-
-	css(obj_css) {
-		this.iterInter().forEach((n) => {
-			// first freeze the value that are going to be set
-			const $n = $(n);
-			const n_style = $n.inlineStyle;
-			const n_computed_style = $n.computedStyle;
-			for (const key in obj_css) {
-				if (!(key in n_style)) {
-					n.style[key] = n_computed_style[key];
-				}
-			}
-			// then set the value, this allows css animations to kick in
-			Object.assign(n.style, obj_css);
-		});
-		return this;
-	}
-
-	cssFinished() {
-		for (const n of this.iterInter()) {
-			const $n = $(n);
-			const n_style = $n.inlineStyle;
-			const n_computed_style = $n.computedStyle;
-			for (const key in n_style) {
-				if (n_style[key] != n_computed_style[key]) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
-
-	transitionEnd(fun) {
-		const iter_elements = this.iterInter();
-		function iterNext() {
-			const iterObj = iter_elements.next();
-			if (iterObj.done) {
-				fun();
-			} else {
-				const val = $(iterObj.value);
-				if (val.cssFinished()) {
-					iterNext();
-				} else {
-					val.once("transitionend", iterNext);
-				}
-			}
-		}
-		iterNext();
-		return this;
-	}
-
-	cssFreeze() {
-		this.iterInter().forEach((n) => {
-			const $n = $(n);
-			const n_computed_style = $n.computedStyle;
-			for (const key of Object.keys($n.inlineStyle)) {
-				n.style[key] = n_computed_style[key];
-			}
-		});
-		return this;
-	}
-
-	addClass(cls) {
-		this.iterInter().forEach((n) => n.classList.add(cls));
-		return this;
-	}
-
-	removeClass(cls) {
-		this.iterInter().forEach((n) => n.classList.remove(cls));
-		return this;
-	}
-
-	// FAMILY
-
-	parents() {
-		return this.map((n) => n.parentNode);
-	}
-
-	children() {
-		return this.flatMap((n) => n.children);
-	}
-
-	// DOM MANIPULATION
-
-	add(elem) {
-		return $$([...this, ...$$(elem)]);
-	}
-
-	remove() {
-		this.iter().forEach((n) => n.remove());
-		return this;
-	}
-
-	replaceWith(elem) {
-		if (this.length === 1) {
-			this[0].replaceWith(...$$(elem));
-		} else if (this.length > 1 && this.parents().unique().length === 1) {
-			this[0].replaceWith(...$$(elem));
-			this.remove();
-		} else {
-			throw new Error("Cannot replace current elements");
-		}
-		return this;
-	}
-
-	html(html) {
-		assert_one_elem(this);
-		if (typeof html === "string") {
-			this[0].innerHTML = html;
-			return this;
-		} else if (html === undefined) {
-			return this[0].innerHTML;
-		}
-	}
-
-	append(elem) {
-		assert_one_elem(this);
-		this[0].append(...$$(elem));
-		return this;
-	}
-
-	appendTo(elem) {
-		$$(elem).append(this);
-		return this;
-	}
-
-	// Special methods
-
-	get inlineStyle() {
-		assert_one_elem(this);
-		const style = this[0].style;
-		const css_obj = {};
-		for (const name of style) {
-			const value = style.getPropertyValue(name);
-			if (value !== "") {
-				css_obj[name] = value;
-			}
-		}
-		return css_obj;
-	}
-
-	get computedStyle() {
-		assert_one_elem(this);
-		return globalThis.getComputedStyle(this[0]);
-	}
-
-	// if name and value, set the attribute. If value is undefined return the attribute and if value is falsy remove the attribute
-	attr(name, value) {
-		assert_one_elem(this);
-		if (!name) {
-			return this[0].attributes;
-		} else if (value) {
-			this[0].setAttribute(name, value);
-		} else if (value === undefined) {
-			return this[0].getAttribute(name);
-		} else {
-			// value falsy but not undefined
-			this[0].removeAttribute(name);
-		}
-	}
-}
-
-/**
- * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an Element, the node is wrapped and returned
- *
- * @param {string | Element | _$} query
- * @returns {_$}
- */
-function $(query) {
-	if (query instanceof _$ && query.length <= 1) {
-		return query;
-	}
-	let res = undefined;
-	if (query instanceof _$) {
-		res = query[0];
-	} else if (typeof query === "string") {
-		res = document.querySelector(query);
-	} else if (query instanceof Element) {
-		res = query;
-	}
-	return new jsPlus(res ? [res] : []);
-}
-
-/**
- * Return the result of a query applied to document or query_of when the argument is passed.
- * If query is an iterable, the elements are filetered by Element.
- *
- * @param {string | Element | Iterable | _$} query
- * @returns {_$}
- */
-function $$(query) {
-	if (query instanceof _$) {
-		return query;
-	}
-	let res = [];
-	if (typeof query === "string") {
-		res = document.querySelectorAll(query);
-	} else if (is_iterable(query)) {
-		res = Iterator.from(query).filter((n) => n instanceof Element);
-	} else if (query instanceof Element) {
-		res = [query];
-	}
-	return new jsPlus(res);
 }
 
 // TEMPLATE CLASS
@@ -337,15 +58,14 @@ class HTMLPromise extends HTMLElement {
 	}
 
 	static from_promise(promise, after_promise) {
-		const _after_render = () => {
+		function _after_render() {
 			promise.then((res) => {
 				res = res instanceof _$ ? res : _$`${res}`;
-				elem.append(res);
+				this.append(...res);
 				after_promise?.(res);
 			});
-		};
-		const elem = $(new this(_after_render));
-		return elem;
+		}
+		return new this(_after_render);
 	}
 }
 customElements.define("html-promise", HTMLPromise);
@@ -369,8 +89,10 @@ function _$(strings, ...values) {
 	}
 
 	// html elements are replaced by placehoder and kept here
-	const queue = [];
-	const new_id = () => `_${queue.length}-${get_random_id()}`;
+	const queue_jsplus = [];
+	const queue_events = [];
+	const queue_css = [];
+	const queue_ref = [];
 
 	// strings are added as-is
 	const string_elements = [];
@@ -382,28 +104,133 @@ function _$(strings, ...values) {
 			.filter((e) => e)
 			.forEach((value) => {
 				if (is_promise(value)) {
-					value = HTMLPromise.from_promise(value);
+					value = _$_proc_promise.read(value);
 				}
 				if (value instanceof _$) {
-					const id = new_id();
-					queue.push([id, value]);
-					value = `<div id="${id}" style="display: none"></div>`;
+					value = _$_proc_jsplus.read(value, queue_jsplus);
+				} else if (string_elements.at(-1).endsWith("_$on=")) {
+					value = _$_proc_events.read(value, queue_events);
+				} else if (string_elements.at(-1).endsWith("_$css=")) {
+					value = _$_proc_css.read(value, queue_css);
+				} else if (string_elements.at(-1).endsWith("_$ref=")) {
+					value = _$_proc_ref.read(value, queue_ref);
 				}
+
 				string_elements.push(value);
 			});
 	}
 	string_elements.push(strings[strings.length - 1]);
-	// add back the jquery elements via shadow root to make a tree
-	const prop_root = $(document.createElement("div")).html(
-		string_elements.join(""),
-	);
-	queue.forEach(([id, value]) => {
-		prop_root.$(`#${id}`).replaceWith(value);
-	});
-	return prop_root.children();
+
+	const prop_root = document.createElement("div");
+	prop_root.innerHTML = string_elements.join("");
+
+	_$_proc_jsplus.write(prop_root, queue_jsplus);
+	_$_proc_events.write(prop_root, queue_events);
+	_$_proc_css.write(prop_root, queue_css);
+	_$_proc_ref.write(prop_root, queue_ref);
+
+	return new jsPlus(prop_root.children);
 }
 
-// component
+const _$_proc_promise = {
+	read(value) {
+		return new jsPlus([HTMLPromise.from_promise(value)]);
+	},
+};
+
+const _$_proc_jsplus = {
+	read(value, queue_jsplus) {
+		queue_jsplus.push(value);
+		return `<div _$template="${
+			queue_jsplus.length - 1
+		}" style="display: none"></div>`;
+	},
+	write(prop_root, queue_jsplus) {
+		prop_root
+			.querySelectorAll("[_\\$template]")
+			.forEach((elem) => {
+				const n = elem.getAttribute("_$template");
+				elem.replaceWith(...queue_jsplus[n]);
+			});
+	},
+};
+
+const _$_proc_events = {
+	read(value, queue_events) {
+		queue_events.push(value);
+		return `"${queue_events.length - 1}"`;
+	},
+	write(prop_root, queue_events) {
+		prop_root
+			.querySelectorAll("[_\\$on]")
+			.forEach((elem) => {
+				const n = elem.getAttribute("_$on");
+				const events = queue_events[n];
+				for (const e_type in events) {
+					elem.addEventListener(e_type, events[e_type]);
+				}
+				elem.removeAttribute("_$on");
+			});
+	},
+};
+
+const _$_proc_css = {
+	read(value, queue_css) {
+		queue_css.push(value);
+		return `"${queue_css.length - 1}"`;
+	},
+	write(prop_root, queue_css) {
+		prop_root
+			.querySelectorAll("[_\\$css]")
+			.forEach((elem) => {
+				const n = elem.getAttribute("_$css");
+				const style_obj = queue_css[n];
+				Object.assign(elem.style, style_obj);
+				elem.removeAttribute("_$css");
+			});
+	},
+};
+
+const _$_proc_ref = {
+	read(value, queue_ref) {
+		queue_ref.push(value);
+		return `"${queue_ref.length - 1}"`;
+	},
+	write(prop_root, queue_ref) {
+		prop_root
+			.querySelectorAll("[_\\$ref]")
+			.forEach((elem) => {
+				const n = elem.getAttribute("_$ref");
+				const ref_obj = queue_ref[n];
+				ref_obj.get = elem;
+				elem.removeAttribute("_$ref");
+			});
+	},
+};
+
+function replaceWith(source, target) {
+	if (source.length === 1) {
+		source[0].replaceWith(...new jsPlus(target));
+		return;
+	} else if (source.length > 1) {
+		const unique_parents = new Set();
+		for (const e of source) {
+			if (e.parentNode) {
+				unique_parents.add(e.parentNode);
+			}
+		}
+		if (unique_parents.size === 1) {
+			source[0].replaceWith(...new jsPlus(target));
+			for (const n of source) {
+				n.remove();
+			}
+			return;
+		}
+	}
+	throw new Error("Cannot replace current elements");
+}
+
+// COMPONENT PART OF THE MODULE
 
 class HTMLSentinel extends HTMLElement {
 	#after_attach;
@@ -420,14 +247,14 @@ class HTMLSentinel extends HTMLElement {
 	}
 
 	static from_render(render, after_attach) {
-		const _after_attach = function () {
-			after_attach(render, $(this));
-			if (render.length) { // remove if any element get rendered
+		function _after_attach() {
+			after_attach(render, new jsPlus([this]));
+			if (render.length) { // remove if any element gets rendered
 				this.remove();
 			}
-		};
-		const sentinel = $(new this(_after_attach));
-		return sentinel.add(render);
+		}
+		const sentinel = new this(_after_attach);
+		return new jsPlus([sentinel, ...render]);
 	}
 }
 customElements.define("html-sentinel", HTMLSentinel);
@@ -443,13 +270,14 @@ customElements.define("html-sentinel", HTMLSentinel);
  * 	const Counter = _$$(function () {
  * 		this.count = this.count ?? 0;
  * 		this._$$_post_render = () => alert("updated!");
- * 		return _$`
- * 		${
- * 		_$`<p>Click to increment</p>`.on("click", () => {
+ * 		const increment = () => {
  * 			this.count++;
  * 			this._$$_render();
- * 		})
  * 		}
+ * 		return _$`
+ * 		<p _$on=${{click: increment}}>
+ * 			Click to increment
+ * 		</p>
  * 		<p>${"" + this.count}</p>
  * 		`;
  * 	});
@@ -463,14 +291,14 @@ customElements.define("html-sentinel", HTMLSentinel);
  * 	function Counter() {
  * 		const child_state = _$$.state();
  * 		child_state.count = 0;
- * 		return _$`
- * 		${_$`
- * 			<p>Click to increment</p>
- * 		`.on("click", function() {
- * 				child_state.count += 1
- * 				child_state._$$_render();
- * 			})
+ * 		const increment = () => {
+ * 			child_state.count += 1;
+ * 			child_state._$$_render();
  * 		}
+ * 		return _$`
+ * 		<p _$on=${{click: increment}}>
+ * 			Click to increment
+ * 		</p>
  * 		${DisplayCount.call(child_state)}
  * 		`;
  * 	}
@@ -479,9 +307,6 @@ customElements.define("html-sentinel", HTMLSentinel);
  * @returns {function(object)} the function decorated to enable states.
  */
 function _$$(fun) {
-	if (fun === creationSymbol) {
-		return;
-	}
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
@@ -503,15 +328,17 @@ function _$$(fun) {
 
 		// create the html promise element after evaluating the component like function
 		function after_eval(new_render) {
-			assert(
-				new_render instanceof _$,
-				"Components need to return _$",
-			);
+			if (!(new_render instanceof _$)) {
+				throw new Error("Components need to return _$");
+			}
 			const res = HTMLSentinel.from_render(
 				new_render,
 				after_attach_dom,
 			);
-			last_render?.replaceWith(res); // second time render!
+			if (last_render) {
+				// second time render!
+				replaceWith(last_render, res);
+			}
 			return res;
 		}
 
@@ -536,19 +363,11 @@ function _$$(fun) {
 	return wrapper;
 }
 
-class State extends _$$ {
-	constructor() {
-		super(creationSymbol);
-	}
-
-	_$$_render() {
-		throw new Error("Instance not initialised");
-	}
-}
-
 _$$.state = function () {
-	return new State();
+	return Object.setPrototypeOf({}, _$$.prototype);
 };
+
+// UTILITIES
 
 // router
 
@@ -596,22 +415,110 @@ _$.onload = function (fun) {
 	document.addEventListener("DOMContentLoaded", fun);
 };
 
-// utilities
+// css
 
-function assert_one_elem(elem) {
-	if (elem.length === 0) {
-		throw new Error("No elements");
+class CSSobj {
+	constructor(elem) {
+		if (!(elem instanceof Element)) {
+			throw new Error("Can only wrap an Element");
+		}
+		this[0] = elem;
 	}
-	if (elem.length > 1) {
-		throw new Error("Multiple elements");
+
+	css(obj_css) {
+		// first freeze the value that are going to be set
+		const n_style = this.inlineStyle;
+		const n_computed_style = this.computedStyle;
+		for (const key in obj_css) {
+			if (!(key in n_style)) {
+				this[0].style[key] = n_computed_style[key];
+			}
+		}
+		// then set the value, this allows css animations to kick in
+		Object.assign(this[0].style, obj_css);
+	}
+
+	cssFinished() {
+		const n_style = this.inlineStyle;
+		const n_computed_style = this.computedStyle;
+		for (const key in n_style) {
+			if (n_style[key] != n_computed_style[key]) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	cssFreeze() {
+		const n_computed_style = this.computedStyle;
+		for (const key of Object.keys(this.inlineStyle)) {
+			this[0].style[key] = n_computed_style[key];
+		}
+	}
+
+	transitionEnd(fun) {
+		if (this.cssFinished()) {
+			setTimeout(fun.call(this[0]), 0);
+		} else {
+			this[0].addEventListener("transitionend", fun, { once: true });
+		}
+	}
+
+	get inlineStyle() {
+		const style = this[0].style;
+		const css_obj = {};
+		for (const name of style) {
+			const value = style.getPropertyValue(name);
+			if (value !== "") {
+				css_obj[name] = value;
+			}
+		}
+		return css_obj;
+	}
+
+	get computedStyle() {
+		return globalThis.getComputedStyle(this[0]);
 	}
 }
 
-function get_random_id() {
-	return `${new Date().getTime()}${
-		Math.random().toString(36).substring(2, 9)
-	}`;
-}
+_$.c = function (elem, css_obj) {
+	if (!elem) {
+		return;
+	}
+	const css_elem = new CSSobj(elem);
+	if (typeof css_obj === "object") {
+		css_elem.css(css_obj);
+	} else if (css_obj === "freeze") {
+		css_elem.cssFreeze();
+	} else if (css_obj === "finished") {
+		return css_elem.cssFinished();
+	} else if (css_obj === "inline") {
+		return css_elem.inlineStyle;
+	} else if (css_obj === "computed") {
+		return css_elem.computedStyle;
+	} else if (typeof css_obj === "function") {
+		css_elem.transitionEnd(css_obj);
+	} else {
+		throw new Error(`${css_obj} not recognized`);
+	}
+};
+
+// events
+
+_$.e = function (elem, event_type, event_name, options) {
+	if (!elem) {
+		return;
+	}
+	if (event_type === "triggerUp") {
+		elem.dispatchEvent(new Event(event_name, { bubbles: true }));
+	} else if (event_type === "trigger") {
+		elem.dispatchEvent(new Event(event_name, options));
+	} else {
+		throw new Error(`${event_type} not recognized`);
+	}
+};
+
+// misc
 
 function is_promise(obj) {
 	return typeof obj?.then === "function";
@@ -621,16 +528,10 @@ function is_iterable(obj) {
 	return typeof obj?.[Symbol.iterator] === "function";
 }
 
-function assert(condition, message) {
-	if (!condition) {
-		throw new Error(message);
-	}
-}
-
 // EXPORT
 
 // _$.router, _$.onload, _$$.state
 
 _$.fn = jsPlus.prototype;
 
-export { $, $$, _$, _$$ };
+export { _$, _$$ };
