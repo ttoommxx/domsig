@@ -43,26 +43,17 @@ class HTMLPromise extends HTMLElement {
 	constructor(after_render) {
 		super();
 		this.#after_render = after_render;
-		this.style.setProperty("display", "contents", "important");
+		this.style.setProperty("display", "none", "important");
 		Object.freeze(this);
 	}
 
 	connectedCallback() {
 		this.#after_render();
 	}
-
-	static from_promise(promise, after_promise) {
-		function _after_render() {
-			promise.then((res) => {
-				res = res instanceof _$ ? res : _$`${res}`;
-				this.append(...res);
-				after_promise?.(res);
-			});
-		}
-		return new this(_after_render);
-	}
 }
 customElements.define("html-promise", HTMLPromise);
+
+// TEMPLATING FUNCTION
 
 /**
  * Custom templating engine. Plain text gets converted to an html element.
@@ -118,6 +109,7 @@ function _$(strings, ...values) {
 	const prop_root = document.createElement("div");
 	prop_root.innerHTML = string_elements.join("");
 
+	// substitute the placeholder with the correction action
 	_$_proc_jsplus.write(prop_root, queue_jsplus);
 	_$_proc_events.write(prop_root, queue_events);
 	_$_proc_css.write(prop_root, queue_css);
@@ -128,7 +120,15 @@ function _$(strings, ...values) {
 
 const _$_proc_promise = {
 	read(value) {
-		return new jsPlus([HTMLPromise.from_promise(value)]);
+		function _after_render() {
+			value.then((res) => {
+				res = res instanceof _$ ? res : _$`${res}`;
+				this.replaceWith(...res);
+				value.after_promise?.(res);
+			});
+		}
+		const promise_elem = new HTMLPromise(_after_render);
+		return new jsPlus([promise_elem]);
 	},
 };
 
@@ -205,37 +205,16 @@ const _$_proc_ref = {
 function replaceWith(start_comment, end_comment, new_render) {
 	// iterate through siblings and remove them
 	let next_sibling = start_comment.nextSibling;
-	do {
+	while (next_sibling != end_comment) {
 		const cur_node = next_sibling;
 		next_sibling = cur_node.nextSibling;
 		cur_node.remove();
-	} while (next_sibling != end_comment);
+	}
 	// attach the new elements
 	start_comment.after(...new_render);
 }
 
-// COMPONENT PART OF THE MODULE
-
-class HTMLSentinel extends HTMLElement {
-	#after_attach;
-
-	constructor(after_attach) {
-		super();
-		this.#after_attach = after_attach;
-		this.style.setProperty("display", "none", "important");
-		Object.freeze(this);
-	}
-
-	connectedCallback() {
-		this.#after_attach();
-		this.remove();
-	}
-
-	static from_render(after_attach) {
-		return new this(after_attach);
-	}
-}
-customElements.define("html-sentinel", HTMLSentinel);
+// COMPONENT WRAPPER
 
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
@@ -312,9 +291,13 @@ function _$$(fun) {
 			if (is_first_render) {
 				// if first render, attach comments delimiters + a sentinel that triggers post render when attached
 				is_first_render = false;
+				const sentinel = new HTMLPromise(function () {
+					after_attach_dom();
+					this.remove();
+				});
 				return new jsPlus([
 					start_comment,
-					HTMLSentinel.from_render(after_attach_dom),
+					sentinel,
 					...new_render,
 					end_comment,
 				]);
