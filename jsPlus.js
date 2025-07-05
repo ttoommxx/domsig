@@ -4,17 +4,17 @@ const creationSymbol = Symbol("creation");
 
 class jsPlus extends _$ {
 	/**
-	 * Main class, save an iterable of Element values into an object and use methods on them.
+	 * Main class, save an iterable of Node values into an object and use methods on them.
 	 * To iterate over the value treat this as an iterator.
 	 *
-	 * @param {Iterable<Element>} iterable
+	 * @param {Iterable<Node>} iterable
 	 */
 	constructor(iterable) {
 		super(creationSymbol);
 
 		let i = 0;
 		for (const elem of iterable) {
-			if (elem instanceof Element) {
+			if (elem instanceof Node) {
 				this[i++] = elem;
 			}
 		}
@@ -129,7 +129,7 @@ function _$(strings, ...values) {
 	_$_proc_css.write(prop_root, queue_css);
 	_$_proc_ref.write(prop_root, queue_ref);
 
-	return new jsPlus(prop_root.children);
+	return new jsPlus(prop_root.childNodes);
 }
 
 const _$_proc_promise = {
@@ -208,26 +208,16 @@ const _$_proc_ref = {
 	},
 };
 
-function replaceWith(source, target) {
-	if (source.length === 1) {
-		source[0].replaceWith(...new jsPlus(target));
-		return;
-	} else if (source.length > 1) {
-		const unique_parents = new Set();
-		for (const e of source) {
-			if (e.parentNode) {
-				unique_parents.add(e.parentNode);
-			}
-		}
-		if (unique_parents.size === 1) {
-			source[0].replaceWith(...new jsPlus(target));
-			for (const n of source) {
-				n.remove();
-			}
-			return;
-		}
-	}
-	throw new Error("Cannot replace current elements");
+function replaceWith(start_comment, end_comment, new_render) {
+	// iterate through siblings and remove them
+	let next_sibling = start_comment.nextSibling;
+	do {
+		const cur_node = next_sibling;
+		next_sibling = cur_node.nextSibling;
+		cur_node.remove();
+	} while (next_sibling != end_comment);
+	// attach the new elements
+	start_comment.after(...new_render);
 }
 
 // COMPONENT PART OF THE MODULE
@@ -248,10 +238,8 @@ class HTMLSentinel extends HTMLElement {
 
 	static from_render(render, after_attach) {
 		function _after_attach() {
-			after_attach(render, new jsPlus([this]));
-			if (render.length) { // remove if any element gets rendered
-				this.remove();
-			}
+			after_attach(render);
+			this.remove();
 		}
 		const sentinel = new this(_after_attach);
 		return new jsPlus([sentinel, ...render]);
@@ -314,12 +302,11 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		let last_render;
+		let start_comment;
+		let end_comment;
 
 		// after rendering, when the new elements are attached, call the custom function
-		function after_attach_dom(new_render, sentinel) {
-			// the sentinel needs to be there only when there are no elements
-			last_render = new_render.length ? new_render : sentinel;
+		function after_attach_dom(new_render) {
 			if (state._$$_post_render) {
 				state._$$_post_render.call(new_render);
 				delete state._$$_post_render;
@@ -335,11 +322,15 @@ function _$$(fun) {
 				new_render,
 				after_attach_dom,
 			);
-			if (last_render) {
+			if (start_comment) {
 				// second time render!
-				replaceWith(last_render, res);
+				replaceWith(start_comment, end_comment, res);
+			} else {
+				// first time, create and add start and end comment to the DOM
+				start_comment = document.createComment("");
+				end_comment = document.createComment("");
 			}
-			return res;
+			return new jsPlus([start_comment, ...res, end_comment]);
 		}
 
 		// attach the new component and running post actions
