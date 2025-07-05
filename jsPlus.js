@@ -22,12 +22,6 @@ class jsPlus extends _$ {
 		Object.freeze(this);
 	}
 
-	// ITERATOR METHODS
-
-	iter() {
-		return Iterator.from(this);
-	}
-
 	*[Symbol.iterator]() {
 		for (let i = 0; i < this.length; i++) {
 			yield this[i];
@@ -234,15 +228,11 @@ class HTMLSentinel extends HTMLElement {
 
 	connectedCallback() {
 		this.#after_attach();
+		this.remove();
 	}
 
-	static from_render(render, after_attach) {
-		function _after_attach() {
-			after_attach(render);
-			this.remove();
-		}
-		const sentinel = new this(_after_attach);
-		return new jsPlus([sentinel, ...render]);
+	static from_render(after_attach) {
+		return new this(after_attach);
 	}
 }
 customElements.define("html-sentinel", HTMLSentinel);
@@ -302,13 +292,14 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		let start_comment;
-		let end_comment;
+		const start_comment = document.createComment("");
+		const end_comment = document.createComment("");
+		let is_first_render = true;
 
 		// after rendering, when the new elements are attached, call the custom function
-		function after_attach_dom(new_render) {
+		function after_attach_dom() {
 			if (state._$$_post_render) {
-				state._$$_post_render.call(new_render);
+				state._$$_post_render();
 				delete state._$$_post_render;
 			}
 		}
@@ -318,23 +309,24 @@ function _$$(fun) {
 			if (!(new_render instanceof _$)) {
 				throw new Error("Components need to return _$");
 			}
-			const res = HTMLSentinel.from_render(
-				new_render,
-				after_attach_dom,
-			);
-			if (start_comment) {
-				// second time render!
-				replaceWith(start_comment, end_comment, res);
+			if (is_first_render) {
+				// if first render, attach comments delimiters + a sentinel that triggers post render when attached
+				is_first_render = false;
+				return new jsPlus([
+					start_comment,
+					HTMLSentinel.from_render(after_attach_dom),
+					...new_render,
+					end_comment,
+				]);
 			} else {
-				// first time, create and add start and end comment to the DOM
-				start_comment = document.createComment("");
-				end_comment = document.createComment("");
+				// if re-render, replace the inside and run the the post effects
+				replaceWith(start_comment, end_comment, new_render);
+				after_attach_dom();
 			}
-			return new jsPlus([start_comment, ...res, end_comment]);
 		}
 
 		// attach the new component and running post actions
-		function render_element() {
+		function render_res() {
 			const new_render = fun.call(state, ...args);
 			return is_promise(new_render)
 				? new_render.then(after_eval)
@@ -343,13 +335,13 @@ function _$$(fun) {
 
 		// attach the render function to the state - raise exception if the state has already been initialised
 		Object.defineProperty(state, "_$$_render", {
-			value: render_element,
+			value: render_res,
 			enumerable: false,
 			configurable: false,
 			writable: false,
 		});
 
-		return render_element();
+		return render_res();
 	}
 	return wrapper;
 }
@@ -515,14 +507,8 @@ function is_promise(obj) {
 	return typeof obj?.then === "function";
 }
 
-function is_iterable(obj) {
-	return typeof obj?.[Symbol.iterator] === "function";
-}
-
 // EXPORT
 
-// _$.router, _$.onload, _$$.state
-
-_$.fn = jsPlus.prototype;
+// _$.router, _$.onload, _$$.state, _$.e, _$.c
 
 export { _$, _$$ };
