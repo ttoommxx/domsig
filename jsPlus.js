@@ -48,7 +48,12 @@ class HTMLPromise extends HTMLElement {
 	}
 
 	connectedCallback() {
-		this.#after_render();
+		const res = this.#after_render();
+		if (is_promise(res)) { // if promise delete after fulfill
+			res.then(() => this.remove());
+		} else {
+			this.remove();
+		}
 	}
 }
 customElements.define("html-promise", HTMLPromise);
@@ -73,11 +78,8 @@ function _$(strings, ...values) {
 		return;
 	}
 
-	// html elements are replaced by placehoder and kept here
-	const queue_jsplus = [];
-	const queue_events = [];
-	const queue_css = [];
-	const queue_ref = [];
+	// initialise templating classes
+	const templates = TEMPLATES.concat(EXTRA_TEMPLATES).map((t) => new t());
 
 	// strings are added as-is
 	const string_elements = [];
@@ -88,19 +90,13 @@ function _$(strings, ...values) {
 			.flat(Infinity)
 			.filter((e) => e)
 			.forEach((value) => {
-				if (is_promise(value)) {
-					value = _$_proc_promise.read(value);
+				const prev_t = string_elements.at(-1);
+				for (const templ of templates) {
+					if (templ.is(value, prev_t)) {
+						value = templ.read(value, prev_t);
+						break;
+					}
 				}
-				if (value instanceof _$) {
-					value = _$_proc_jsplus.read(value, queue_jsplus);
-				} else if (string_elements.at(-1).endsWith("_$on=")) {
-					value = _$_proc_events.read(value, queue_events);
-				} else if (string_elements.at(-1).endsWith("_$css=")) {
-					value = _$_proc_css.read(value, queue_css);
-				} else if (string_elements.at(-1).endsWith("_$ref=")) {
-					value = _$_proc_ref.read(value, queue_ref);
-				}
-
 				string_elements.push(value);
 			});
 	}
@@ -109,110 +105,145 @@ function _$(strings, ...values) {
 	const prop_root = document.createElement("div");
 	prop_root.innerHTML = string_elements.join("");
 
-	// substitute the placeholder with the correction action
-	_$_proc_jsplus.write(prop_root, queue_jsplus);
-	_$_proc_events.write(prop_root, queue_events);
-	_$_proc_css.write(prop_root, queue_css);
-	_$_proc_ref.write(prop_root, queue_ref);
+	// write the templates
+	templates.forEach((templ) => templ.write(prop_root));
 
 	return new jsPlus(prop_root.childNodes);
 }
 
-const _$_proc_promise = {
-	read(value) {
-		function _after_render() {
-			value.then((res) => {
-				res = res instanceof _$ ? res : _$`${res}`;
-				this.replaceWith(...res);
-				value.after_promise?.(res);
-			});
-		}
-		const promise_elem = new HTMLPromise(_after_render);
-		return new jsPlus([promise_elem]);
-	},
-};
+// templating class
 
-const _$_proc_jsplus = {
-	read(value, queue_jsplus) {
-		queue_jsplus.push(value);
-		return `<div _$template="${
-			queue_jsplus.length - 1
-		}" style="display: none"></div>`;
-	},
-	write(prop_root, queue_jsplus) {
-		prop_root
-			.querySelectorAll("[_\\$template]")
-			.forEach((elem) => {
-				const n = elem.getAttribute("_$template");
-				elem.replaceWith(...queue_jsplus[n]);
-			});
-	},
-};
-
-const _$_proc_events = {
-	read(value, queue_events) {
-		queue_events.push(value);
-		return `"${queue_events.length - 1}"`;
-	},
-	write(prop_root, queue_events) {
-		prop_root
-			.querySelectorAll("[_\\$on]")
-			.forEach((elem) => {
-				const n = elem.getAttribute("_$on");
-				const events = queue_events[n];
-				for (const e_type in events) {
-					elem.addEventListener(e_type, events[e_type]);
-				}
-				elem.removeAttribute("_$on");
-			});
-	},
-};
-
-const _$_proc_css = {
-	read(value, queue_css) {
-		queue_css.push(value);
-		return `"${queue_css.length - 1}"`;
-	},
-	write(prop_root, queue_css) {
-		prop_root
-			.querySelectorAll("[_\\$css]")
-			.forEach((elem) => {
-				const n = elem.getAttribute("_$css");
-				const style_obj = queue_css[n];
-				Object.assign(elem.style, style_obj);
-				elem.removeAttribute("_$css");
-			});
-	},
-};
-
-const _$_proc_ref = {
-	read(value, queue_ref) {
-		queue_ref.push(value);
-		return `"${queue_ref.length - 1}"`;
-	},
-	write(prop_root, queue_ref) {
-		prop_root
-			.querySelectorAll("[_\\$ref]")
-			.forEach((elem) => {
-				const n = elem.getAttribute("_$ref");
-				const ref_obj = queue_ref[n];
-				ref_obj.get = elem;
-				elem.removeAttribute("_$ref");
-			});
-	},
-};
-
-function replaceWith(start_comment, end_comment, new_render) {
-	// iterate through siblings and remove them
-	let next_sibling = start_comment.nextSibling;
-	while (next_sibling != end_comment) {
-		const cur_node = next_sibling;
-		next_sibling = cur_node.nextSibling;
-		cur_node.remove();
+class _$_proc_jsplus {
+	constructor() {
+		this.queue = [];
 	}
-	// attach the new elements
-	start_comment.after(...new_render);
+	is(value) {
+		return value instanceof jsPlus || is_promise(value);
+	}
+	read(value) {
+		if (is_promise(value)) {
+			const promise_elem = new HTMLPromise(get_promise_after(value));
+			value = new jsPlus([promise_elem]);
+		}
+		this.queue.push(value);
+		return `<div _$jsPlus="${
+			this.queue.length - 1
+		}" style="display: none"></div>`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$jsPlus]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$jsPlus");
+					elem.replaceWith(...this.queue[n]);
+				});
+		}
+	}
 }
+
+function get_promise_after(value) {
+	return async function () {
+		let res = await value;
+		if (!(res instanceof _$)) {
+			res = _$`${res}`;
+		}
+		this.replaceWith(...res); // bind to the original promise
+		value.after_promise?.(res);
+	};
+}
+
+class _$_proc_events {
+	constructor() {
+		this.queue = [];
+	}
+	is(value, prev_t) {
+		return typeof value === "object" &&
+			typeof prev_t === "string" &&
+			prev_t.match(/_\$on\s*=\s*$/);
+	}
+	read(value) {
+		this.queue.push(value);
+		return `"${this.queue.length - 1}"`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$on]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$on");
+					const events = this.queue[n];
+					for (const e_type in events) {
+						elem.addEventListener(e_type, events[e_type]);
+					}
+					elem.removeAttribute("_$on");
+				});
+		}
+	}
+}
+
+class _$_proc_css {
+	constructor() {
+		this.queue = [];
+	}
+	is(value, prev_t) {
+		return typeof value === "object" &&
+			typeof prev_t === "string" &&
+			prev_t.match(/_\$css\s*=\s*$/);
+	}
+	read(value) {
+		this.queue.push(value);
+		return `"${this.queue.length - 1}"`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$css]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$css");
+					const style_obj = this.queue[n];
+					Object.assign(elem.style, style_obj);
+					elem.removeAttribute("_$css");
+				});
+		}
+	}
+}
+
+class _$_proc_ref {
+	constructor() {
+		this.queue = [];
+	}
+	is(value, prev_t) {
+		return typeof value === "object" &&
+			typeof prev_t === "string" &&
+			prev_t.match(/_\$ref\s*=\s*$/);
+	}
+	read(value) {
+		this.queue.push(value);
+		return `"${this.queue.length - 1}"`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$ref]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$ref");
+					const ref_obj = this.queue[n];
+					ref_obj.get = elem;
+					elem.removeAttribute("_$ref");
+				});
+		}
+	}
+}
+
+const TEMPLATES = [
+	_$_proc_jsplus,
+	_$_proc_events,
+	_$_proc_css,
+	_$_proc_ref,
+];
+
+const EXTRA_TEMPLATES = [];
 
 // COMPONENT WRAPPER
 
@@ -291,13 +322,9 @@ function _$$(fun) {
 			if (is_first_render) {
 				// if first render, attach comments delimiters + a sentinel that triggers post render when attached
 				is_first_render = false;
-				const sentinel = new HTMLPromise(function () {
-					after_attach_dom();
-					this.remove();
-				});
 				return new jsPlus([
 					start_comment,
-					sentinel,
+					new HTMLPromise(after_attach_dom),
 					...new_render,
 					end_comment,
 				]);
@@ -327,6 +354,18 @@ function _$$(fun) {
 		return render_res();
 	}
 	return wrapper;
+}
+
+function replaceWith(start_comment, end_comment, new_render) {
+	// iterate through siblings and remove them
+	let next_sibling = start_comment.nextSibling;
+	while (next_sibling != end_comment) {
+		const cur_node = next_sibling;
+		next_sibling = cur_node.nextSibling;
+		cur_node.remove();
+	}
+	// attach the new elements
+	start_comment.after(...new_render);
 }
 
 _$$.state = function () {
@@ -469,29 +508,19 @@ _$.c = function (elem, css_obj) {
 	}
 };
 
-// events
-
-_$.e = function (elem, event_type, event_name, options) {
-	if (!elem) {
-		return;
-	}
-	if (event_type === "triggerUp") {
-		elem.dispatchEvent(new Event(event_name, { bubbles: true }));
-	} else if (event_type === "trigger") {
-		elem.dispatchEvent(new Event(event_name, options));
-	} else {
-		throw new Error(`${event_type} not recognized`);
-	}
-};
-
 // misc
 
 function is_promise(obj) {
-	return typeof obj?.then === "function";
+	return obj instanceof Promise;
 }
 
 // EXPORT
 
-// _$.router, _$.onload, _$$.state, _$.e, _$.c
+// _$.router, _$.onload, _$$.state, _$.templates, _$.is_promise
+// _$.c
+
+_$.is_promise = is_promise;
+
+_$.templates = EXTRA_TEMPLATES;
 
 export { _$, _$$ };
