@@ -49,7 +49,7 @@ class HTMLPromise extends HTMLElement {
 
 	connectedCallback() {
 		const res = this.#after_render();
-		if (is_promise(res)) { // if promise delete after fulfill
+		if (_$.is_promise(res)) { // if promise delete after fulfill
 			res.then(() => this.remove());
 		} else {
 			this.remove();
@@ -97,7 +97,7 @@ function _$(strings, ...values) {
 						break;
 					}
 				}
-				string_elements.push(value);
+				string_elements.push(value.toString());
 			});
 	}
 	string_elements.push(strings[strings.length - 1]);
@@ -118,10 +118,10 @@ class _$_proc_jsplus {
 		this.queue = [];
 	}
 	is(value) {
-		return value instanceof jsPlus || is_promise(value);
+		return value instanceof jsPlus || _$.is_promise(value);
 	}
 	read(value) {
-		if (is_promise(value)) {
+		if (_$.is_promise(value)) {
 			const promise_elem = new HTMLPromise(get_promise_after(value));
 			value = new jsPlus([promise_elem]);
 		}
@@ -324,8 +324,8 @@ function _$$(fun) {
 				is_first_render = false;
 				return new jsPlus([
 					start_comment,
-					new HTMLPromise(after_attach_dom),
 					...new_render,
+					new HTMLPromise(after_attach_dom),
 					end_comment,
 				]);
 			} else {
@@ -338,7 +338,7 @@ function _$$(fun) {
 		// attach the new component and running post actions
 		function render_res() {
 			const new_render = fun.call(state, ...args);
-			return is_promise(new_render)
+			return _$.is_promise(new_render)
 				? new_render.then(after_eval)
 				: after_eval(new_render);
 		}
@@ -359,7 +359,7 @@ function _$$(fun) {
 function replaceWith(start_comment, end_comment, new_render) {
 	// iterate through siblings and remove them
 	let next_sibling = start_comment.nextSibling;
-	while (next_sibling != end_comment) {
+	while (next_sibling && next_sibling != end_comment) {
 		const cur_node = next_sibling;
 		next_sibling = cur_node.nextSibling;
 		cur_node.remove();
@@ -420,7 +420,7 @@ _$.onload = function (fun) {
 	document.addEventListener("DOMContentLoaded", fun);
 };
 
-// css
+// CSS
 
 class CSSobj {
 	constructor(elem) {
@@ -510,16 +510,13 @@ _$.c = function (elem, css_obj) {
 
 // misc
 
-function is_promise(obj) {
+_$.is_promise = function (obj) {
 	return obj instanceof Promise;
-}
+};
 
 // EXPORT
 
-// _$.router, _$.onload, _$$.state, _$.templates, _$.is_promise
-// _$.c
-
-_$.is_promise = is_promise;
+// _$.router, _$.onload, _$$.state, _$.c, _$.templates, _$.is_promise
 
 _$.templates = EXTRA_TEMPLATES;
 
