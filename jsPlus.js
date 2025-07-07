@@ -1,40 +1,7 @@
-const creationSymbol = Symbol("creation");
-
-// STANDARD SELECTORS
-
-class jsPlus extends _$ {
-	/**
-	 * Main class, save an iterable of Node values into an object and use methods on them.
-	 * To iterate over the value treat this as an iterator.
-	 *
-	 * @param {Iterable<Node>} iterable
-	 */
-	constructor(iterable) {
-		super(creationSymbol);
-
-		let i = 0;
-		for (const elem of iterable) {
-			if (elem instanceof Node) {
-				this[i++] = elem;
-			}
-		}
-		this.length = i;
-		Object.freeze(this);
-	}
-
-	*[Symbol.iterator]() {
-		for (let i = 0; i < this.length; i++) {
-			yield this[i];
-		}
-	}
-}
-
 // TEMPLATE CLASS
 
 /**
- * These elements will be replaced by the html elements once they are attached to the DOM.
- * Doing so removes the edge where a promise is being fulfilled and
- * replaces a 0-level html element (held in JS and not attached to the DOM)
+ * These elements will run the provided callback after getting attached to the DOM and then remove itself.
  */
 
 class HTMLPromise extends HTMLElement {
@@ -62,22 +29,16 @@ customElements.define("html-promise", HTMLPromise);
 
 /**
  * Custom templating engine. Plain text gets converted to an html element.
- * If the objects passed to ${...} are html element, they are kept as is, otherwise they get converted to strings.
+ * If the objects passed to _$ are html element, they are kept as is, otherwise they get converted to strings.
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM.
- * A function "after_promise" will be triggered if attached to a promise.
- *
- * The result of a promise will be contained into a custom element called html-promise
+ * A function "after_promise" will be triggered if attached to a promise, after the element is rendered and attached to the DOM.
  *
  * @param {Array<string>} strings
- * @param  {any} values
- * @returns {_$}
+ * @param  {...any} values
+ * @returns {Array<Node>}
  */
 function _$(strings, ...values) {
-	if (strings === creationSymbol) {
-		return;
-	}
-
 	// initialise templating classes
 	const templates = TEMPLATES.concat(EXTRA_TEMPLATES).map((t) => new t());
 
@@ -108,49 +69,48 @@ function _$(strings, ...values) {
 	// write the templates
 	templates.forEach((templ) => templ.write(prop_root));
 
-	return new jsPlus(prop_root.childNodes);
+	return Object.freeze([...prop_root.childNodes]);
 }
 
-// templating class
+// templating types
 
-class _$_proc_jsplus {
+class _$_proc_node {
 	constructor() {
 		this.queue = [];
 	}
 	is(value) {
-		return value instanceof jsPlus || _$.is_promise(value);
+		return value instanceof Node || _$.is_promise(value);
 	}
 	read(value) {
 		if (_$.is_promise(value)) {
-			const promise_elem = new HTMLPromise(get_promise_after(value));
-			value = new jsPlus([promise_elem]);
+			value = new HTMLPromise(_$_proc_node.get_promise_after(value));
 		}
 		this.queue.push(value);
-		return `<div _$jsPlus="${
+		return `<div _$node="${
 			this.queue.length - 1
 		}" style="display: none"></div>`;
 	}
 	write(prop_root) {
 		if (this.queue.length) {
 			prop_root
-				.querySelectorAll("[_\\$jsPlus]")
+				.querySelectorAll("[_\\$node]")
 				.forEach((elem) => {
-					const n = elem.getAttribute("_$jsPlus");
-					elem.replaceWith(...this.queue[n]);
+					const n = elem.getAttribute("_$node");
+					elem.replaceWith(this.queue[n]);
 				});
 		}
 	}
-}
 
-function get_promise_after(value) {
-	return async function () {
-		let res = await value;
-		if (!(res instanceof _$)) {
-			res = _$`${res}`;
-		}
-		this.replaceWith(...res); // bind to the original promise
-		value.after_promise?.(res);
-	};
+	static get_promise_after(value) {
+		return async function () {
+			let res = await value;
+			if (!_$.is(res)) {
+				res = _$`${res}`;
+			}
+			this.replaceWith(...res); // bind to the original promise element
+			value.after_promise?.(res);
+		};
+	}
 }
 
 class _$_proc_events {
@@ -237,7 +197,7 @@ class _$_proc_ref {
 }
 
 const TEMPLATES = [
-	_$_proc_jsplus,
+	_$_proc_node,
 	_$_proc_events,
 	_$_proc_css,
 	_$_proc_ref,
@@ -250,9 +210,7 @@ const EXTRA_TEMPLATES = [];
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
  * Use this to access states directly and the special property this._$$_render() to trigger a rerender.
- * You can also pass a function to this._$$_render that accepts two variables, the current render and the new render.
- *
- * The result of a component function will be contained into an object called html-sentinel
+ * You cann attach a callback to this._$$_post_render to run after the component has been attached to the DOM.
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -291,8 +249,9 @@ const EXTRA_TEMPLATES = [];
  * 		`;
  * 	}
  *
- * @param {function(object)} fun any function that returns a jsPlus instance. The keyword state is reserved to states.
+ * @param {function(object)} fun any function that returns a templateable instance.
  * @returns {function(object)} the function decorated to enable states.
+ * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
 	if (typeof fun !== "function") {
@@ -304,34 +263,17 @@ function _$$(fun) {
 		const state = this instanceof _$$ ? this : _$$.state();
 		const start_comment = document.createComment("");
 		const end_comment = document.createComment("");
-		let is_first_render = true;
 
-		// after rendering, when the new elements are attached, call the custom function
-		function after_attach_dom() {
+		function after_eval(new_render) {
+			if (!(_$.is(new_render))) {
+				throw new Error("Components need to return _$");
+			}
+			// attach to DOM
+			replaceWith(start_comment, end_comment, new_render);
+			// post render actions
 			if (state._$$_post_render) {
 				state._$$_post_render();
 				delete state._$$_post_render;
-			}
-		}
-
-		// create the html promise element after evaluating the component like function
-		function after_eval(new_render) {
-			if (!(new_render instanceof _$)) {
-				throw new Error("Components need to return _$");
-			}
-			if (is_first_render) {
-				// if first render, attach comments delimiters + a sentinel that triggers post render when attached
-				is_first_render = false;
-				return new jsPlus([
-					start_comment,
-					...new_render,
-					new HTMLPromise(after_attach_dom),
-					end_comment,
-				]);
-			} else {
-				// if re-render, replace the inside and run the the post effects
-				replaceWith(start_comment, end_comment, new_render);
-				after_attach_dom();
 			}
 		}
 
@@ -343,15 +285,19 @@ function _$$(fun) {
 				: after_eval(new_render);
 		}
 
-		// attach the render function to the state - raise exception if the state has already been initialised
+		// attach the rereder to the state and run in on the microqueue
 		Object.defineProperty(state, "_$$_render", {
-			value: render_res,
+			value: () => Promise.resolve().then(render_res),
 			enumerable: false,
 			configurable: false,
 			writable: false,
 		});
 
-		return render_res();
+		return Object.freeze([
+			start_comment,
+			new HTMLPromise(render_res),
+			end_comment,
+		]);
 	}
 	return wrapper;
 }
@@ -359,7 +305,10 @@ function _$$(fun) {
 function replaceWith(start_comment, end_comment, new_render) {
 	// iterate through siblings and remove them
 	let next_sibling = start_comment.nextSibling;
-	while (next_sibling && next_sibling != end_comment) {
+	while (next_sibling != end_comment) {
+		if (!next_sibling) {
+			throw new Error("Rendering component detatched from DOM");
+		}
 		const cur_node = next_sibling;
 		next_sibling = cur_node.nextSibling;
 		cur_node.remove();
@@ -368,8 +317,11 @@ function replaceWith(start_comment, end_comment, new_render) {
 	start_comment.after(...new_render);
 }
 
-_$$.state = function () {
-	return Object.setPrototypeOf({}, _$$.prototype);
+_$$.state = function (obj = {}) {
+	obj._$$_render = function () {
+		throw new Error("State not yet initialised");
+	};
+	return Object.setPrototypeOf(obj, _$$.prototype);
 };
 
 // UTILITIES
@@ -463,7 +415,7 @@ class CSSobj {
 
 	transitionEnd(fun) {
 		if (this.cssFinished()) {
-			setTimeout(fun.call(this[0]), 0);
+			setTimeout(fun, 0);
 		} else {
 			this[0].addEventListener("transitionend", fun, { once: true });
 		}
@@ -486,7 +438,20 @@ class CSSobj {
 	}
 }
 
-_$.c = function (elem, css_obj) {
+/**
+ * This function is used for interactig with the (mostly inline) CSS of Elements.
+ *
+ * 1. css_obj is an object => override the current style with the provided one;
+ * 2. css_obj is "freeze" => freeze the current css attributes;
+ * 3. css_obj is "finished" => return true if any css animation has finished;
+ * 4. css_obj is "inline" => return the inline style;
+ * 5. css_obj is a function => use such function as a callback when css animations have finished.
+ *
+ * @param {Element} elem
+ * @param {object | string | function} css_obj
+ * @returns
+ */
+_$.css = function (elem, css_obj) {
 	if (!elem) {
 		return;
 	}
@@ -508,15 +473,19 @@ _$.c = function (elem, css_obj) {
 	}
 };
 
-// misc
+// MISC
 
 _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
 
+_$.is = function (elem) {
+	return Array.isArray(elem) && elem.every((n) => n instanceof Node);
+};
+
 // EXPORT
 
-// _$.router, _$.onload, _$$.state, _$.c, _$.templates, _$.is_promise
+// _$.router, _$.onload, _$$.state, _$.css, _$.templates, _$.is_promise, _$.is
 
 _$.templates = EXTRA_TEMPLATES;
 
