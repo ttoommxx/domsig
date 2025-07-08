@@ -1,3 +1,14 @@
+// CLASS UTILS
+
+function seal_property(obj, name, val) {
+	Object.defineProperty(obj, name, {
+		value: val,
+		enumerable: false,
+		configurable: false,
+		writable: false,
+	});
+}
+
 // TEMPLATE CLASS
 
 /**
@@ -15,12 +26,7 @@ class HTMLPromise extends HTMLElement {
 	}
 
 	connectedCallback() {
-		const res = this.#after_render();
-		if (_$.is_promise(res)) { // if promise delete after fulfill
-			res.then(() => this.remove());
-		} else {
-			this.remove();
-		}
+		this.#after_render();
 	}
 }
 customElements.define("html-promise", HTMLPromise);
@@ -32,7 +38,6 @@ customElements.define("html-promise", HTMLPromise);
  * If the objects passed to _$ are html element, they are kept as is, otherwise they get converted to strings.
  * Falsy objects are skipped.
  * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM.
- * A function "after_promise" will be triggered if attached to a promise, after the element is rendered and attached to the DOM.
  *
  * @param {Array<string>} strings
  * @param  {...any} values
@@ -40,7 +45,7 @@ customElements.define("html-promise", HTMLPromise);
  */
 function _$(strings, ...values) {
 	// initialise templating classes
-	const templates = TEMPLATES.concat(EXTRA_TEMPLATES).map((t) => new t());
+	const templates = TEMPLATES.map((t) => new t());
 
 	// strings are added as-is
 	const string_elements = [];
@@ -108,7 +113,6 @@ class _$_proc_node {
 				res = _$`${res}`;
 			}
 			this.replaceWith(...res); // bind to the original promise element
-			value.after_promise?.(res);
 		};
 	}
 }
@@ -203,7 +207,9 @@ const TEMPLATES = [
 	_$_proc_ref,
 ];
 
-const EXTRA_TEMPLATES = [];
+seal_property(_$, "is", function (elem) {
+	return Array.isArray(elem) && elem.every((n) => n instanceof Node);
+});
 
 // COMPONENT WRAPPER
 
@@ -263,46 +269,48 @@ function _$$(fun) {
 		const state = this instanceof _$$ ? this : _$$.state();
 		const start_comment = document.createComment("");
 		const end_comment = document.createComment("");
+		let is_rendering = false;
 
 		function after_eval(new_render) {
 			if (!(_$.is(new_render))) {
-				throw new Error("Components need to return _$");
+				throw new Error("Components need to return a list of Nodes");
 			}
 			// attach to DOM
-			replaceWith(start_comment, end_comment, new_render);
+			replace_between(start_comment, end_comment, new_render);
 			// post render actions
+			let done = undefined;
 			if (state._$$_post_render) {
-				state._$$_post_render();
+				done = state._$$_post_render();
 				delete state._$$_post_render;
 			}
+			fun_then(done, () => {
+				is_rendering = false;
+			});
 		}
 
-		// attach the new component and running post actions
-		function render_res() {
-			const new_render = fun.call(state, ...args);
-			return _$.is_promise(new_render)
-				? new_render.then(after_eval)
-				: after_eval(new_render);
+		// schedule render
+		function schedule_render() {
+			if (!is_rendering) {
+				is_rendering = true;
+				queueMicrotask(() =>
+					fun_then(fun.call(state, ...args), after_eval)
+				);
+			}
 		}
 
 		// attach the rereder to the state and run in on the microqueue
-		Object.defineProperty(state, "_$$_render", {
-			value: () => Promise.resolve().then(render_res),
-			enumerable: false,
-			configurable: false,
-			writable: false,
-		});
+		seal_property(state, "_$$_render", schedule_render);
 
 		return Object.freeze([
 			start_comment,
-			new HTMLPromise(render_res),
+			new HTMLPromise(schedule_render),
 			end_comment,
 		]);
 	}
 	return wrapper;
 }
 
-function replaceWith(start_comment, end_comment, new_render) {
+function replace_between(start_comment, end_comment, new_render) {
 	// iterate through siblings and remove them
 	let next_sibling = start_comment.nextSibling;
 	while (next_sibling != end_comment) {
@@ -317,12 +325,12 @@ function replaceWith(start_comment, end_comment, new_render) {
 	start_comment.after(...new_render);
 }
 
-_$$.state = function (obj = {}) {
+seal_property(_$$, "state", function (obj = {}) {
 	obj._$$_render = function () {
 		throw new Error("State not yet initialised");
 	};
 	return Object.setPrototypeOf(obj, _$$.prototype);
-};
+});
 
 // UTILITIES
 
@@ -342,7 +350,7 @@ _$$.state = function (obj = {}) {
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string)}
  */
-_$.router = function (
+function router(
 	serve_page,
 	get_page = () => globalThis.location.pathname.slice(1),
 	put_page = (page) => [{}, "", page],
@@ -366,11 +374,11 @@ _$.router = function (
 			serve_page(page);
 		}, 0);
 	};
-};
+}
 
-_$.onload = function (fun) {
+function onload(fun) {
 	document.addEventListener("DOMContentLoaded", fun);
-};
+}
 
 // CSS
 
@@ -379,7 +387,7 @@ class CSSobj {
 		if (!(elem instanceof Element)) {
 			throw new Error("Can only wrap an Element");
 		}
-		this[0] = elem;
+		this.elem = elem;
 	}
 
 	css(obj_css) {
@@ -388,11 +396,11 @@ class CSSobj {
 		const n_computed_style = this.computedStyle;
 		for (const key in obj_css) {
 			if (!(key in n_style)) {
-				this[0].style[key] = n_computed_style[key];
+				this.elem.style[key] = n_computed_style[key];
 			}
 		}
 		// then set the value, this allows css animations to kick in
-		Object.assign(this[0].style, obj_css);
+		Object.assign(this.elem.style, obj_css);
 	}
 
 	cssFinished() {
@@ -409,7 +417,7 @@ class CSSobj {
 	cssFreeze() {
 		const n_computed_style = this.computedStyle;
 		for (const key of Object.keys(this.inlineStyle)) {
-			this[0].style[key] = n_computed_style[key];
+			this.elem.style[key] = n_computed_style[key];
 		}
 	}
 
@@ -417,12 +425,12 @@ class CSSobj {
 		if (this.cssFinished()) {
 			setTimeout(fun, 0);
 		} else {
-			this[0].addEventListener("transitionend", fun, { once: true });
+			this.elem.addEventListener("transitionend", fun, { once: true });
 		}
 	}
 
 	get inlineStyle() {
-		const style = this[0].style;
+		const style = this.elem.style;
 		const css_obj = {};
 		for (const name of style) {
 			const value = style.getPropertyValue(name);
@@ -434,7 +442,7 @@ class CSSobj {
 	}
 
 	get computedStyle() {
-		return globalThis.getComputedStyle(this[0]);
+		return globalThis.getComputedStyle(this.elem);
 	}
 }
 
@@ -451,7 +459,7 @@ class CSSobj {
  * @param {object | string | function} css_obj
  * @returns
  */
-_$.css = function (elem, css_obj) {
+function CSS(elem, css_obj) {
 	if (!elem) {
 		return;
 	}
@@ -471,7 +479,7 @@ _$.css = function (elem, css_obj) {
 	} else {
 		throw new Error(`${css_obj} not recognized`);
 	}
-};
+}
 
 // MISC
 
@@ -479,14 +487,32 @@ _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
 
-_$.is = function (elem) {
-	return Array.isArray(elem) && elem.every((n) => n instanceof Node);
-};
+function fun_then(obj, fun) {
+	return _$.is_promise(obj) ? obj.then(fun) : fun(obj);
+}
 
 // EXPORT
 
-// _$.router, _$.onload, _$$.state, _$.css, _$.templates, _$.is_promise, _$.is
+export { _$, _$$, CSS, onload, router };
 
-_$.templates = EXTRA_TEMPLATES;
+seal_property(
+	_$,
+	"INFO",
+	`VERSION: 1
 
-export { _$, _$$ };
+FUNCTIONS:
+_$
+_$$
+CSS
+onload
+router
+
+IMMUTABLE PROPERTIES:
+_$$.state
+_$.is
+_$.INFO
+
+MUTABLE PROPERTIES:
+_$.is_promise
+`,
+);
