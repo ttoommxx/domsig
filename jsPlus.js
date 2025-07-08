@@ -313,7 +313,7 @@ function _$$(fun) {
 function replace_between(start_comment, end_comment, new_render) {
 	// iterate through siblings and remove them
 	let next_sibling = start_comment.nextSibling;
-	while (next_sibling != end_comment) {
+	while (next_sibling !== end_comment) {
 		if (!next_sibling) {
 			throw new Error("Rendering component detatched from DOM");
 		}
@@ -339,7 +339,7 @@ seal_property(_$$, "state", function (obj = {}) {
 /**
  * Use the router as a decorator to your page opener. It will manage the browser history automatically.
  * Moreover, you can pass a new parameter to your page opener called call_type and override the history by setting it to "replace"
- * When call_type == "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
+ * When call_type === "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
  * In this case, page will be used if get_page is falsy.
  *
  * The router creates a task on the macro queue, effectively allowing the current callstack to end first.
@@ -363,10 +363,10 @@ function router(
 
 	return (page, call_type) => {
 		setTimeout(() => {
-			if (call_type == "restore") {
+			if (call_type === "restore") {
 				page = get_page("restore") || page;
 			}
-			if (call_type == "replace") {
+			if (call_type === "replace") {
 				history.replaceState(...put_page(page));
 			} else {
 				history.pushState(...put_page(page));
