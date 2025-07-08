@@ -453,7 +453,8 @@ class CSSobj {
  * 2. css_obj is "freeze" => freeze the current css attributes;
  * 3. css_obj is "finished" => return true if any css animation has finished;
  * 4. css_obj is "inline" => return the inline style;
- * 5. css_obj is a function => use such function as a callback when css animations have finished.
+ * 5. css_obj is "inline" => return the computed style;
+ * 6. css_obj is a function => use such function as a callback when css animations have finished.
  *
  * @param {Element} elem
  * @param {object | string | function} css_obj
