@@ -348,14 +348,18 @@ seal_property(_$$, "state", function (obj = {}) {
  * @param {function(W)} serve_page function that opens the pages
  * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
+ * @param {function()} onload function to trigger on load
  * @returns {function(W, string)}
  */
 function router(
 	serve_page,
 	get_page = () => globalThis.location.pathname.slice(1),
 	put_page = (page) => [{}, "", page],
+	onload,
 ) {
 	console.debug("Using _$ browser");
+
+	document.addEventListener("DOMContentLoaded", onload);
 
 	globalThis.addEventListener("popstate", function (event) {
 		serve_page(get_page(event));
@@ -376,112 +380,6 @@ function router(
 	};
 }
 
-function onload(fun) {
-	document.addEventListener("DOMContentLoaded", fun);
-}
-
-// CSS
-
-class CSSobj {
-	constructor(elem) {
-		if (!(elem instanceof Element)) {
-			throw new Error("Can only wrap an Element");
-		}
-		this.elem = elem;
-	}
-
-	css(obj_css) {
-		// first freeze the value that are going to be set
-		const n_style = this.inlineStyle;
-		const n_computed_style = this.computedStyle;
-		for (const key in obj_css) {
-			if (!(key in n_style)) {
-				this.elem.style[key] = n_computed_style[key];
-			}
-		}
-		// then set the value, this allows css animations to kick in
-		Object.assign(this.elem.style, obj_css);
-	}
-
-	cssFinished() {
-		const n_style = this.inlineStyle;
-		const n_computed_style = this.computedStyle;
-		for (const key in n_style) {
-			if (n_style[key] != n_computed_style[key]) {
-				return false;
-			}
-		}
-		return true;
-	}
-
-	cssFreeze() {
-		const n_computed_style = this.computedStyle;
-		for (const key of Object.keys(this.inlineStyle)) {
-			this.elem.style[key] = n_computed_style[key];
-		}
-	}
-
-	transitionEnd(fun) {
-		if (this.cssFinished()) {
-			setTimeout(fun, 0);
-		} else {
-			this.elem.addEventListener("transitionend", fun, { once: true });
-		}
-	}
-
-	get inlineStyle() {
-		const style = this.elem.style;
-		const css_obj = {};
-		for (const name of style) {
-			const value = style.getPropertyValue(name);
-			if (value !== "") {
-				css_obj[name] = value;
-			}
-		}
-		return css_obj;
-	}
-
-	get computedStyle() {
-		return globalThis.getComputedStyle(this.elem);
-	}
-}
-
-/**
- * This function is used for interactig with the (mostly inline) CSS of Elements.
- *
- * 1. css_obj is an object => override the current style with the provided one;
- * 2. css_obj is "freeze" => freeze the current css attributes;
- * 3. css_obj is "finished" => return true if any css animation has finished;
- * 4. css_obj is "inline" => return the inline style;
- * 5. css_obj is "inline" => return the computed style;
- * 6. css_obj is a function => use such function as a callback when css animations have finished.
- *
- * @param {Element} elem
- * @param {object | string | function} css_obj
- * @returns
- */
-function CSS(elem, css_obj) {
-	if (!elem) {
-		return;
-	}
-	const css_elem = new CSSobj(elem);
-	if (typeof css_obj === "object") {
-		css_elem.css(css_obj);
-	} else if (css_obj === "freeze") {
-		css_elem.cssFreeze();
-	} else if (css_obj === "finished") {
-		return css_elem.cssFinished();
-	} else if (css_obj === "inline") {
-		return css_elem.inlineStyle;
-	} else if (css_obj === "computed") {
-		return css_elem.computedStyle;
-	} else if (typeof css_obj === "function") {
-		css_elem.transitionEnd(css_obj);
-	} else {
-		throw new Error(`${css_obj} not recognized`);
-	}
-}
-
 // MISC
 
 _$.is_promise = function (obj) {
@@ -494,7 +392,7 @@ function fun_then(obj, fun) {
 
 // EXPORT
 
-export { _$, _$$, CSS, onload, router };
+export { _$, _$$, router };
 
 seal_property(
 	_$,
@@ -504,8 +402,6 @@ seal_property(
 FUNCTIONS:
 _$
 _$$
-CSS
-onload
 router
 
 IMMUTABLE PROPERTIES:
