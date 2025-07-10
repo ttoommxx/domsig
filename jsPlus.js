@@ -1,4 +1,4 @@
-// CLASS UTILS
+// MODULE UTILS
 
 function seal_property(obj, name, val) {
 	Object.defineProperty(obj, name, {
@@ -45,7 +45,7 @@ customElements.define("html-promise", HTMLPromise);
  */
 function _$(strings, ...values) {
 	// initialise templating classes
-	const templates = TEMPLATES.map((t) => new t());
+	const templates = TEMPLATES.concat(_$.templates).map((t) => new t());
 
 	// strings are added as-is
 	const string_elements = [];
@@ -206,6 +206,8 @@ const TEMPLATES = [
 	_$_proc_css,
 	_$_proc_ref,
 ];
+
+seal_property(_$, "templates", []);
 
 seal_property(_$, "is", function (elem) {
 	return Array.isArray(elem) && elem.every((n) => n instanceof Node);
@@ -406,8 +408,9 @@ router
 
 IMMUTABLE PROPERTIES:
 _$$.state
-_$.is
 _$.INFO
+_$.is
+_$.templates
 
 MUTABLE PROPERTIES:
 _$.is_promise
