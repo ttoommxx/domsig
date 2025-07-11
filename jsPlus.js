@@ -269,61 +269,57 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		const start_comment = document.createComment("");
-		const end_comment = document.createComment("");
+		const delim_start = new_delimiter(state);
+		const delim_end = new_delimiter(state);
 		let is_rendering = false;
 
 		function after_eval(new_render) {
 			if (!(_$.is(new_render))) {
 				throw new Error("Components need to return a list of Nodes");
 			}
-			// attach to DOM
-			replace_between(start_comment, end_comment, new_render);
-			// post render actions
-			let done = undefined;
+			replace_between(delim_start, delim_end, new_render);
+			is_rendering = false;
 			if (state._$$_post_render) {
-				done = state._$$_post_render();
+				state._$$_post_render();
 				delete state._$$_post_render;
 			}
-			fun_then(done, () => {
-				is_rendering = false;
-			});
 		}
 
-		// schedule render
 		function schedule_render() {
 			if (!is_rendering) {
 				is_rendering = true;
-				queueMicrotask(() =>
-					fun_then(fun.call(state, ...args), after_eval)
-				);
+				requestAnimationFrame(() => {
+					const new_render = fun.call(state, ...args);
+					return _$.is_promise(new_render)
+						? new_render.then(after_eval)
+						: after_eval(new_render);
+				});
 			}
 		}
 
-		// attach the rereder to the state and run in on the microqueue
 		seal_property(state, "_$$_render", schedule_render);
 
 		return Object.freeze([
-			start_comment,
+			delim_start,
 			new HTMLPromise(schedule_render),
-			end_comment,
+			delim_end,
 		]);
 	}
 	return wrapper;
 }
 
 function replace_between(start_comment, end_comment, new_render) {
-	// iterate through siblings and remove them
+	const adj_siblings = [];
 	let next_sibling = start_comment.nextSibling;
 	while (next_sibling !== end_comment) {
 		if (!next_sibling) {
 			throw new Error("Rendering component detatched from DOM");
 		}
-		const cur_node = next_sibling;
-		next_sibling = cur_node.nextSibling;
-		cur_node.remove();
+		adj_siblings.push(next_sibling);
+		next_sibling = next_sibling.nextSibling;
 	}
-	// attach the new elements
+	// remove them if no error and attach the new elements
+	adj_siblings.forEach((n) => n.remove());
 	start_comment.after(...new_render);
 }
 
@@ -333,6 +329,13 @@ seal_property(_$$, "state", function (obj = {}) {
 	};
 	return Object.setPrototypeOf(obj, _$$.prototype);
 });
+
+const STATE_REGISTRY = new FinalizationRegistry((n) => n.remove());
+function new_delimiter(state) {
+	const comment = document.createComment("");
+	STATE_REGISTRY.register(state, comment);
+	return comment;
+}
 
 // UTILITIES
 
@@ -387,10 +390,6 @@ function router(
 _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
-
-function fun_then(obj, fun) {
-	return _$.is_promise(obj) ? obj.then(fun) : fun(obj);
-}
 
 // EXPORT
 
