@@ -280,7 +280,7 @@ function _$$(fun) {
 			replace_between(delim_start, delim_end, new_render);
 			is_rendering = false;
 			if (state._$$_post_render) {
-				state._$$_post_render();
+				requestAnimationFrame(state._$$_post_render);
 				delete state._$$_post_render;
 			}
 		}
