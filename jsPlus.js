@@ -12,9 +12,8 @@ function seal_property(obj, name, val) {
 // TEMPLATE CLASS
 
 /**
- * These elements will run the provided callback after getting attached to the DOM and then remove itself.
+ * These elements will run the provided callback after getting attached to the DOM.
  */
-
 class HTMLPromise extends HTMLElement {
 	#after_render;
 
@@ -34,10 +33,8 @@ customElements.define("html-promise", HTMLPromise);
 // TEMPLATING FUNCTION
 
 /**
- * Custom templating engine. Plain text gets converted to an html element.
- * If the objects passed to _$ are html element, they are kept as is, otherwise they get converted to strings.
- * Falsy objects are skipped.
- * You can also pass promises, these will be iteratively rendered using this template once the element is attached to the DOM.
+ * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
+ * You can also pass promises, these will be rendered using this template once the element is attached to the DOM.
  *
  * @param {Array<string>} strings
  * @param  {...any} values
@@ -217,7 +214,7 @@ seal_property(_$, "is", function (elem) {
 
 /**
  * This function is a decorator that allows creating states in your vanilla js function.
- * Use this to access states directly and the special property this._$$_render() to trigger a rerender.
+ * Use "this" to access states directly and call the special property this._$$_render to trigger a rerender.
  * You cann attach a callback to this._$$_post_render to run after the component has been attached to the DOM.
  *
  * @example
@@ -257,8 +254,8 @@ seal_property(_$, "is", function (elem) {
  * 		`;
  * 	}
  *
- * @param {function(object)} fun any function that returns a templateable instance.
- * @returns {function(object)} the function decorated to enable states.
+ * @param {function(...any)} fun any function that returns a _$ type (list of nodes).
+ * @returns {function(...any)} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
@@ -349,7 +346,7 @@ function new_delimiter(state) {
  *
  * The router creates a task on the macro queue, effectively allowing the current callstack to end first.
  *
- * @template T, W
+ * @template W
  * @param {function(W)} serve_page function that opens the pages
  * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
@@ -358,8 +355,8 @@ function new_delimiter(state) {
  */
 function router(
 	serve_page,
-	get_page = () => globalThis.location.pathname.slice(1),
-	put_page = (page) => [{}, "", page],
+	get_page = () => globalThis.location.pathname,
+	put_page = (page) => [{}, page],
 	onload,
 ) {
 	console.debug("Using _$ browser");
@@ -375,10 +372,11 @@ function router(
 			if (call_type === "restore") {
 				page = get_page("restore") || page;
 			}
+			const [page_state, url] = put_page(page);
 			if (call_type === "replace") {
-				history.replaceState(...put_page(page));
+				history.replaceState(page_state, "", url);
 			} else {
-				history.pushState(...put_page(page));
+				history.pushState(page_state, "", url);
 			}
 			serve_page(page);
 		}, 0);
