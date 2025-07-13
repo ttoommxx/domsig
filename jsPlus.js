@@ -65,13 +65,13 @@ function _$(strings, ...values) {
 	}
 	string_elements.push(strings[strings.length - 1]);
 
-	const prop_root = document.createElement("div");
-	prop_root.innerHTML = string_elements.join("");
+	const prop_root = document.createElement("template");
+	prop_root.innerHTML = string_elements.join("").trim();
 
 	// write the templates
-	templates.forEach((templ) => templ.write(prop_root));
+	templates.forEach((templ) => templ.write(prop_root.content));
 
-	return Object.freeze([...prop_root.childNodes]);
+	return Object.freeze([...prop_root.content.childNodes]);
 }
 
 // templating types
@@ -88,9 +88,7 @@ class _$_proc_node {
 			value = new HTMLPromise(_$_proc_node.get_promise_after(value));
 		}
 		this.queue.push(value);
-		return `<div _$node="${
-			this.queue.length - 1
-		}" style="display: none"></div>`;
+		return `<template _$node="${this.queue.length - 1}"></template>`;
 	}
 	write(prop_root) {
 		if (this.queue.length) {
