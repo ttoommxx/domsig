@@ -51,16 +51,17 @@ function _$(strings, ...values) {
 		// flatten the array if nested and filter out falsy values
 		[values[i]]
 			.flat(Infinity)
-			.filter((e) => e)
 			.forEach((value) => {
-				const prev_t = string_elements.at(-1);
-				for (const templ of templates) {
-					if (templ.is(value, prev_t)) {
-						value = templ.read(value, prev_t);
-						break;
+				if (value) {
+					const prev_t = string_elements.at(-1);
+					for (const templ of templates) {
+						if (templ.is(value, prev_t)) {
+							value = templ.read(value, prev_t);
+							break;
+						}
 					}
+					string_elements.push(value.toString());
 				}
-				string_elements.push(value.toString());
 			});
 	}
 	string_elements.push(strings[strings.length - 1]);
@@ -355,7 +356,7 @@ function router(
 	serve_page,
 	get_page = () => globalThis.location.pathname,
 	put_page = (page) => [{}, page],
-	onload,
+	onload = () => {},
 ) {
 	console.debug("Using _$ browser");
 
