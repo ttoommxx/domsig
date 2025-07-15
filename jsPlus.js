@@ -38,7 +38,7 @@ customElements.define("html-promise", HTMLPromise);
  *
  * @param {Array<string>} strings
  * @param  {...any} values
- * @returns {Array<Node>}
+ * @returns {Node}
  */
 function _$(strings, ...values) {
 	// initialise templating classes
@@ -68,11 +68,12 @@ function _$(strings, ...values) {
 
 	const prop_root = document.createElement("template");
 	prop_root.innerHTML = string_elements.join("").trim();
+	const fragment = prop_root.content;
 
 	// write the templates
-	templates.forEach((templ) => templ.write(prop_root.content));
+	templates.forEach((templ) => templ.write(fragment));
 
-	return Object.freeze([...prop_root.content.childNodes]);
+	return fragment;
 }
 
 // templating types
@@ -105,10 +106,10 @@ class _$_proc_node {
 	static get_promise_after(value) {
 		return async function () {
 			let res = await value;
-			if (!_$.is(res)) {
+			if (!(res instanceof Node)) {
 				res = _$`${res}`;
 			}
-			this.replaceWith(...res); // bind to the original promise element
+			this.replaceWith(res); // bind to the original promise element
 		};
 	}
 }
@@ -205,10 +206,6 @@ const TEMPLATES = [
 
 seal_property(_$, "templates", []);
 
-seal_property(_$, "is", function (elem) {
-	return Array.isArray(elem) && elem.every((n) => n instanceof Node);
-});
-
 // COMPONENT WRAPPER
 
 /**
@@ -270,7 +267,7 @@ function _$$(fun) {
 		let is_rendering = false;
 
 		function after_eval(new_render) {
-			if (!(_$.is(new_render))) {
+			if (!(new_render instanceof Node)) {
 				throw new Error("Components need to return a list of Nodes");
 			}
 			replace_between(delim_start, delim_end, new_render);
@@ -295,11 +292,9 @@ function _$$(fun) {
 
 		seal_property(state, "_$$_render", schedule_render);
 
-		return Object.freeze([
-			delim_start,
-			new HTMLPromise(schedule_render),
-			delim_end,
-		]);
+		const res = document.createDocumentFragment();
+		res.append(delim_start, new HTMLPromise(schedule_render), delim_end);
+		return res;
 	}
 	return wrapper;
 }
@@ -316,7 +311,7 @@ function replace_between(start_comment, end_comment, new_render) {
 	}
 	// remove them if no error and attach the new elements
 	adj_siblings.forEach((n) => n.remove());
-	start_comment.after(...new_render);
+	start_comment.after(new_render);
 }
 
 seal_property(_$$, "state", function (obj = {}) {
@@ -405,10 +400,9 @@ router
 IMMUTABLE PROPERTIES:
 _$$.state
 _$.INFO
-_$.is
 _$.templates
 
 MUTABLE PROPERTIES:
-_$.is_promise
+_$.is_promise - set to your preference!
 `,
 );
