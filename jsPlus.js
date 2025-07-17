@@ -45,35 +45,33 @@ function _$(strings, ...values) {
 	const templates = TEMPLATES.concat(_$.templates).map((t) => new t());
 
 	// strings are added as-is
-	const string_elements = [];
+	let string_template = "";
 	for (let i = 0; i < values.length; i++) {
-		string_elements.push(strings[i]);
+		string_template += strings[i];
 		// flatten the array if nested and filter out falsy values
 		[values[i]]
 			.flat(Infinity)
 			.forEach((value) => {
 				if (value) {
-					const prev_t = string_elements.at(-1);
 					for (const templ of templates) {
-						if (templ.is(value, prev_t)) {
-							value = templ.read(value, prev_t);
+						if (templ.is(value, string_template)) {
+							value = templ.read(value, string_template);
 							break;
 						}
 					}
-					string_elements.push(value.toString());
+					string_template += value.toString();
 				}
 			});
 	}
-	string_elements.push(strings[strings.length - 1]);
+	string_template += strings[strings.length - 1];
 
 	const prop_root = document.createElement("template");
-	prop_root.innerHTML = string_elements.join("").trim();
-	const fragment = prop_root.content;
+	prop_root.innerHTML = string_template.trim();
 
 	// write the templates
-	templates.forEach((templ) => templ.write(fragment));
+	templates.forEach((templ) => templ.write(prop_root.content));
 
-	return fragment;
+	return prop_root.content;
 }
 
 // templating types
@@ -262,25 +260,24 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		const delim_start = new_delimiter(state);
+		const delim = new_delimiter(state);
 		const delim_end = new_delimiter(state);
-		let is_rendering = false;
+		update_debug_comments(delim, delim_end, fun);
+		delim.is_rendering = false;
 
 		function after_eval(new_render) {
 			if (!(new_render instanceof Node)) {
 				throw new Error("Components need to return a list of Nodes");
 			}
-			replace_between(delim_start, delim_end, new_render);
-			is_rendering = false;
-			if (state._$$_post_render) {
-				requestAnimationFrame(state._$$_post_render);
-				delete state._$$_post_render;
-			}
+			replace_between(delim, delim_end, new_render);
+			update_debug_comments(delim, delim_end, fun);
+			delim.is_rendering = false;
+			requestAnimationFrame(() => run_post_effects(delim, state));
 		}
 
 		function schedule_render() {
-			if (!is_rendering) {
-				is_rendering = true;
+			if (!delim.is_rendering) {
+				delim.is_rendering = true;
 				requestAnimationFrame(() => {
 					const new_render = fun.call(state, ...args);
 					return _$.is_promise(new_render)
@@ -292,26 +289,29 @@ function _$$(fun) {
 
 		seal_property(state, "_$$_render", schedule_render);
 
+		// set the rendering to be picked up by the mutation observer
+		delim._$$_first_render = schedule_render;
+
 		const res = document.createDocumentFragment();
-		res.append(delim_start, new HTMLPromise(schedule_render), delim_end);
+		res.append(delim, delim_end);
 		return res;
 	}
 	return wrapper;
 }
 
-function replace_between(start_comment, end_comment, new_render) {
-	const adj_siblings = [];
-	let next_sibling = start_comment.nextSibling;
-	while (next_sibling !== end_comment) {
+function replace_between(delim, delim_end, new_render) {
+	const curr_render = [];
+	let next_sibling = delim.nextSibling;
+	while (next_sibling !== delim_end) {
 		if (!next_sibling) {
 			throw new Error("Rendering component detatched from DOM");
 		}
-		adj_siblings.push(next_sibling);
+		curr_render.push(next_sibling);
 		next_sibling = next_sibling.nextSibling;
 	}
 	// remove them if no error and attach the new elements
-	adj_siblings.forEach((n) => n.remove());
-	start_comment.after(new_render);
+	curr_render.forEach((n) => n.remove());
+	delim.after(new_render);
 }
 
 seal_property(_$$, "state", function (obj = {}) {
@@ -321,11 +321,99 @@ seal_property(_$$, "state", function (obj = {}) {
 	return Object.setPrototypeOf(obj, _$$.prototype);
 });
 
-const STATE_REGISTRY = new FinalizationRegistry((n) => n.remove());
+/**
+ * Clean up registry for comments nodes when there is no cleanup action.
+ */
+const COMMENT_OPTIMIZE_CLEANUP = new FinalizationRegistry((comment) => {
+	if (!comment._$$_cleanup) {
+		comment.remove();
+	}
+});
+const DELIMIT_SYM = Symbol("delimiter");
 function new_delimiter(state) {
 	const comment = document.createComment("");
-	STATE_REGISTRY.register(state, comment);
+	comment[DELIMIT_SYM] = true;
+	COMMENT_OPTIMIZE_CLEANUP.register(state, comment);
 	return comment;
+}
+
+function run_post_effects(delim, state) {
+	if (delim._$$_cleanup) {
+		delim._$$_cleanup();
+		delete delim._$$_cleanup;
+	}
+	if (state._$$_post_render) {
+		const res = state._$$_post_render();
+		if (typeof res === "function") {
+			delim._$$_cleanup = res;
+		}
+		delete state._$$_post_render;
+	}
+}
+
+/**
+ * Every time a node is removed, we scroll throw the DOM and check for removed comments to trigger cleanups.
+ */
+const CLEANUP_OBSERVER = new MutationObserver((records) => {
+	for (const record of records) {
+		// render first time inserted comments
+		for (const addedNode of record.addedNodes) {
+			walk_comments(addedNode, (delim) => {
+				if (delim[DELIMIT_SYM] && delim._$$_first_render) {
+					delim._$$_first_render(); // this is already non synchronous under the hood
+					delete delim._$$_first_render;
+				}
+			});
+		}
+		// run cleanups when delimiters get removed
+		for (const removedNode of record.removedNodes) {
+			walk_comments(removedNode, (delim) => {
+				if (delim[DELIMIT_SYM] && delim._$$_cleanup) {
+					queueMicrotask(delim._$$_cleanup); // prevent starving the main thread
+					delete delim._$$_cleanup;
+				}
+			});
+		}
+	}
+});
+
+function walk_comments(root, fun) {
+	const treeWalker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+	let delim = root;
+	while (delim) {
+		fun(delim);
+		delim = treeWalker.nextNode();
+	}
+}
+function start_observer() {
+	CLEANUP_OBSERVER.observe(document.body, {
+		childList: true,
+		subtree: true,
+	});
+}
+
+// !debug!
+let NUM_COMMENT = BigInt(0);
+function update_debug_comments(delim, delim_end, fun) {
+	if (globalThis._$_MODE === "dev") {
+		let unique_num = NUM_COMMENT;
+		const fun_name = fun.name || "*";
+		const last_time = new Date().toISOString();
+		let start_time = last_time;
+		let num_render = 0;
+		if (delim.nodeValue) {
+			[unique_num, , , start_time, , num_render] = delim.nodeValue.split(
+				" | ",
+			);
+			num_render++;
+		} else {
+			NUM_COMMENT++; // increase the new unique counter by one
+		}
+
+		delim.nodeValue =
+			`${unique_num} | ${fun_name} | start | ${start_time} | ${last_time} | ${num_render}`;
+		delim_end.nodeValue = `${unique_num} | ${fun_name} | end `;
+	}
 }
 
 // UTILITIES
@@ -341,23 +429,30 @@ function new_delimiter(state) {
  * The router creates a task on the macro queue, effectively allowing the current callstack to end first.
  *
  * @template W
+ * @param {function()} onload function to trigger on load
  * @param {function(W)} serve_page function that opens the pages
  * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
- * @param {function()} onload function to trigger on load
  * @returns {function(W, string)}
  */
 function router(
+	onload,
 	serve_page,
 	get_page = () => globalThis.location.pathname,
 	put_page = (page) => [{}, page],
-	onload = () => {},
 ) {
-	console.debug("Using _$ browser");
+	console.debug("Using _$ router");
 
-	document.addEventListener("DOMContentLoaded", onload);
+	document.addEventListener("DOMContentLoaded", () => {
+		start_observer();
+		onload?.();
+	});
 
-	globalThis.addEventListener("popstate", function (event) {
+	if (!serve_page) {
+		return;
+	}
+
+	globalThis.addEventListener("popstate", (event) => {
 		serve_page(get_page(event));
 	});
 
@@ -385,24 +480,17 @@ _$.is_promise = function (obj) {
 
 // EXPORT
 
+globalThis._$_MODE = "dev";
+
 export { _$, _$$, router };
 
 seal_property(
 	_$,
 	"INFO",
-	`VERSION: 1
-
-FUNCTIONS:
-_$
-_$$
-router
-
-IMMUTABLE PROPERTIES:
-_$$.state
-_$.INFO
-_$.templates
-
-MUTABLE PROPERTIES:
-_$.is_promise - set to your preference!
-`,
+	Object.freeze({
+		VERSION: 2,
+		FUNCTIONS: ["_$", "_$$", "router"],
+		"IMMUTABLE PROPERTIES": ["_$$.state", "_$.INFO", "_$.templates"],
+		"MUTABLE PROPERTIES": ["_$.is_promise"],
+	}),
 );
