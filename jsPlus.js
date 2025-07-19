@@ -1,3 +1,116 @@
+// COMMENT NODES
+
+const COMMENT = Symbol("COMMENT");
+
+function new_comment_delims() {
+	const delim = document.createComment("");
+	const delim_end = document.createComment("");
+	delim[COMMENT] = "delim";
+	delim_end[COMMENT] = "delim";
+	return [delim, delim_end];
+}
+
+function new_comment_promise(value) {
+	const comment = document.createComment("");
+	comment[COMMENT] = "promise";
+	comment._$_render = async function () {
+		const res = await value;
+		this.replaceWith(res instanceof Node ? res : _$`${res}`); // bind to the original promise element
+	};
+
+	update_comment_promise(comment);
+	return comment;
+}
+
+// !debug!
+
+let NUM_COMMENT = BigInt(0);
+
+function update_comment_delims(delim, delim_end, fun) {
+	if (globalThis._$_MODE === "dev") {
+		let unique_num = NUM_COMMENT;
+		const fun_name = fun.name || "*";
+		const last_time = new Date().toISOString();
+		let start_time = last_time;
+		let num_render = 0;
+		if (delim.nodeValue) {
+			[unique_num, , , start_time, , num_render] = delim.nodeValue.split(
+				" | ",
+			);
+			num_render++;
+		} else {
+			NUM_COMMENT++; // increase the new unique counter by one
+		}
+
+		delim.nodeValue =
+			`${unique_num} | ${fun_name} | start | ${start_time} | ${last_time} | ${num_render}`;
+		delim_end.nodeValue = `${unique_num} | ${fun_name} | end `;
+	}
+}
+
+function update_comment_promise(comment) {
+	if (globalThis._$_MODE === "dev") {
+		const start_time = new Date().toISOString();
+		comment.nodeValue = `${NUM_COMMENT} | promise | ${start_time}`;
+
+		NUM_COMMENT++;
+	}
+}
+
+// SCHEDULER
+
+/**
+ * The scheduler looks for attached or removed notes. It schedules the rendering of comment promises runs callbacks when
+ * delimiters of components get attached and removed from the DOM.
+ */
+const CLEANUP_OBSERVER = new MutationObserver((records) => {
+	for (const record of records) {
+		// render first time inserted comments
+		for (const addedNode of record.addedNodes) {
+			walk_comments(addedNode, (comment) => {
+				if (comment[COMMENT] === "delim" && comment._$$_first_render) {
+					comment._$$_first_render();
+					delete comment._$$_first_render;
+				} else if (comment[COMMENT] === "promise") {
+					comment._$_render();
+					delete comment._$_render;
+				}
+			});
+		}
+		// run cleanups when delimiters get removed
+		for (const removedNode of record.removedNodes) {
+			walk_comments(removedNode, (comment) => {
+				if (comment[COMMENT] === "delim" && comment._$$_cleanup) {
+					comment._$$_cleanup();
+					delete comment._$$_cleanup;
+				}
+			});
+		}
+	}
+});
+
+/**
+ * Walk the tree starting from root and run a callback on each node of the subtree.
+ *
+ * @param {Node} root initial node
+ * @param {function} fun callback
+ */
+function walk_comments(root, fun) {
+	const treeWalker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
+	let delim = root;
+	while (delim) {
+		fun(delim);
+		delim = treeWalker.nextNode();
+	}
+}
+
+function start_observer() {
+	CLEANUP_OBSERVER.observe(document.body, {
+		childList: true,
+		subtree: true,
+	});
+}
+
 // MODULE UTILS
 
 function seal_property(obj, name, val) {
@@ -8,27 +121,6 @@ function seal_property(obj, name, val) {
 		writable: false,
 	});
 }
-
-// TEMPLATE CLASS
-
-/**
- * These elements will run the provided callback after getting attached to the DOM.
- */
-class HTMLPromise extends HTMLElement {
-	#after_render;
-
-	constructor(after_render) {
-		super();
-		this.#after_render = after_render;
-		this.style.setProperty("display", "none", "important");
-		Object.freeze(this);
-	}
-
-	connectedCallback() {
-		this.#after_render();
-	}
-}
-customElements.define("html-promise", HTMLPromise);
 
 // TEMPLATING FUNCTION
 
@@ -84,10 +176,10 @@ class _$_proc_node {
 		return value instanceof Node || _$.is_promise(value);
 	}
 	read(value) {
-		if (_$.is_promise(value)) {
-			value = new HTMLPromise(_$_proc_node.get_promise_after(value));
-		}
-		this.queue.push(value);
+		const new_node = _$.is_promise(value)
+			? new_comment_promise(value)
+			: value;
+		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
 	}
 	write(prop_root) {
@@ -99,16 +191,6 @@ class _$_proc_node {
 					elem.replaceWith(this.queue[n]);
 				});
 		}
-	}
-
-	static get_promise_after(value) {
-		return async function () {
-			let res = await value;
-			if (!(res instanceof Node)) {
-				res = _$`${res}`;
-			}
-			this.replaceWith(res); // bind to the original promise element
-		};
 	}
 }
 
@@ -260,25 +342,23 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		const delim = new_delimiter(state);
-		const delim_end = new_delimiter(state);
-		update_debug_comments(delim, delim_end, fun);
-		delim.is_rendering = false;
+		const [delim, delim_end] = new_comment_delims();
+		update_comment_delims(delim, delim_end, fun);
 
 		function after_eval(new_render) {
 			if (!(new_render instanceof Node)) {
 				throw new Error("Components need to return a list of Nodes");
 			}
 			replace_between(delim, delim_end, new_render);
-			update_debug_comments(delim, delim_end, fun);
-			delim.is_rendering = false;
+			update_comment_delims(delim, delim_end, fun);
+			delim._$$_is_rendering = false;
 			requestAnimationFrame(() => run_post_effects(delim, state));
 		}
 
 		function schedule_render() {
-			if (!delim.is_rendering) {
-				delim.is_rendering = true;
-				requestAnimationFrame(() => {
+			if (!delim._$$_is_rendering) {
+				delim._$$_is_rendering = true;
+				queueMicrotask(() => {
 					const new_render = fun.call(state, ...args);
 					return _$.is_promise(new_render)
 						? new_render.then(after_eval)
@@ -289,7 +369,8 @@ function _$$(fun) {
 
 		seal_property(state, "_$$_render", schedule_render);
 
-		// set the rendering to be picked up by the mutation observer
+		// first time setup when connecting to the DOM
+		delim._$$_is_rendering = false;
 		delim._$$_first_render = schedule_render;
 
 		const res = document.createDocumentFragment();
@@ -321,22 +402,6 @@ seal_property(_$$, "state", function (obj = {}) {
 	return Object.setPrototypeOf(obj, _$$.prototype);
 });
 
-/**
- * Clean up registry for comments nodes when there is no cleanup action.
- */
-const COMMENT_OPTIMIZE_CLEANUP = new FinalizationRegistry((comment) => {
-	if (!comment._$$_cleanup) {
-		comment.remove();
-	}
-});
-const DELIMIT_SYM = Symbol("delimiter");
-function new_delimiter(state) {
-	const comment = document.createComment("");
-	comment[DELIMIT_SYM] = true;
-	COMMENT_OPTIMIZE_CLEANUP.register(state, comment);
-	return comment;
-}
-
 function run_post_effects(delim, state) {
 	if (delim._$$_cleanup) {
 		delim._$$_cleanup();
@@ -347,72 +412,8 @@ function run_post_effects(delim, state) {
 		if (typeof res === "function") {
 			delim._$$_cleanup = res;
 		}
+		// post render action are set arbitrarily at each render
 		delete state._$$_post_render;
-	}
-}
-
-/**
- * Every time a node is removed, we scroll throw the DOM and check for removed comments to trigger cleanups.
- */
-const CLEANUP_OBSERVER = new MutationObserver((records) => {
-	for (const record of records) {
-		// render first time inserted comments
-		for (const addedNode of record.addedNodes) {
-			walk_comments(addedNode, (delim) => {
-				if (delim[DELIMIT_SYM] && delim._$$_first_render) {
-					delim._$$_first_render(); // this is already non synchronous under the hood
-					delete delim._$$_first_render;
-				}
-			});
-		}
-		// run cleanups when delimiters get removed
-		for (const removedNode of record.removedNodes) {
-			walk_comments(removedNode, (delim) => {
-				if (delim[DELIMIT_SYM] && delim._$$_cleanup) {
-					queueMicrotask(delim._$$_cleanup); // prevent starving the main thread
-					delete delim._$$_cleanup;
-				}
-			});
-		}
-	}
-});
-
-function walk_comments(root, fun) {
-	const treeWalker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
-	let delim = root;
-	while (delim) {
-		fun(delim);
-		delim = treeWalker.nextNode();
-	}
-}
-function start_observer() {
-	CLEANUP_OBSERVER.observe(document.body, {
-		childList: true,
-		subtree: true,
-	});
-}
-
-// !debug!
-let NUM_COMMENT = BigInt(0);
-function update_debug_comments(delim, delim_end, fun) {
-	if (globalThis._$_MODE === "dev") {
-		let unique_num = NUM_COMMENT;
-		const fun_name = fun.name || "*";
-		const last_time = new Date().toISOString();
-		let start_time = last_time;
-		let num_render = 0;
-		if (delim.nodeValue) {
-			[unique_num, , , start_time, , num_render] = delim.nodeValue.split(
-				" | ",
-			);
-			num_render++;
-		} else {
-			NUM_COMMENT++; // increase the new unique counter by one
-		}
-
-		delim.nodeValue =
-			`${unique_num} | ${fun_name} | start | ${start_time} | ${last_time} | ${num_render}`;
-		delim_end.nodeValue = `${unique_num} | ${fun_name} | end `;
 	}
 }
 
