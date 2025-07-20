@@ -2,23 +2,26 @@
 
 const COMMENT = Symbol("COMMENT");
 
-function new_comment_delims() {
+function new_comment_delims(fun) {
 	const delim = document.createComment("");
 	const delim_end = document.createComment("");
 	delim[COMMENT] = "delim";
 	delim_end[COMMENT] = "delim";
+
+	DEBUG_set_delims(delim, delim_end, fun);
 	return [delim, delim_end];
 }
 
 function new_comment_promise(value) {
 	const comment = document.createComment("");
 	comment[COMMENT] = "promise";
-	comment._$_render = async function () {
-		const res = await value;
-		this.replaceWith(res instanceof Node ? res : _$`${res}`); // bind to the original promise element
+	comment._$$_tear_up = function () {
+		value.then((res) =>
+			this.replaceWith(res instanceof Node ? res : _$`${res}`)
+		);
 	};
 
-	update_comment_promise(comment);
+	DEBUG_set_promise(comment);
 	return comment;
 }
 
@@ -26,29 +29,32 @@ function new_comment_promise(value) {
 
 let NUM_COMMENT = BigInt(0);
 
-function update_comment_delims(delim, delim_end, fun) {
+function DEBUG_update_delims(delim, delim_end) {
 	if (globalThis._$_MODE === "dev") {
-		let unique_num = NUM_COMMENT;
-		const fun_name = fun.name || "*";
-		const last_time = new Date().toISOString();
-		let start_time = last_time;
-		let num_render = 0;
-		if (delim.nodeValue) {
-			[unique_num, , , start_time, , num_render] = delim.nodeValue.split(
-				" | ",
-			);
-			num_render++;
-		} else {
-			NUM_COMMENT++; // increase the new unique counter by one
-		}
+		let [num_id, fun_name, , start_time, , num_render] = delim.nodeValue
+			.split(" | ");
 
+		num_render++;
+		const last_time = new Date().toISOString();
 		delim.nodeValue =
-			`${unique_num} | ${fun_name} | start | ${start_time} | ${last_time} | ${num_render}`;
-		delim_end.nodeValue = `${unique_num} | ${fun_name} | end `;
+			`${num_id} | ${fun_name} | start | ${start_time} | ${last_time} | ${num_render}`;
+		delim_end.nodeValue = `${num_id} | ${fun_name} | end`;
 	}
 }
 
-function update_comment_promise(comment) {
+function DEBUG_set_delims(delim, delim_end, fun) {
+	if (globalThis._$_MODE === "dev") {
+		const fun_name = fun.name || "*";
+		const start_time = new Date().toISOString();
+		delim.nodeValue =
+			`${NUM_COMMENT} | ${fun_name} | start | ${start_time} | ${start_time} | -1`;
+		delim_end.nodeValue = `${NUM_COMMENT} | ${fun_name} | end `;
+
+		NUM_COMMENT++;
+	}
+}
+
+function DEBUG_set_promise(comment) {
 	if (globalThis._$_MODE === "dev") {
 		const start_time = new Date().toISOString();
 		comment.nodeValue = `${NUM_COMMENT} | promise | ${start_time}`;
@@ -65,24 +71,20 @@ function update_comment_promise(comment) {
  */
 const CLEANUP_OBSERVER = new MutationObserver((records) => {
 	for (const record of records) {
-		// render first time inserted comments
-		for (const addedNode of record.addedNodes) {
-			walk_comments(addedNode, (comment) => {
-				if (comment[COMMENT] === "delim" && comment._$$_first_render) {
-					comment._$$_first_render();
-					delete comment._$$_first_render;
-				} else if (comment[COMMENT] === "promise") {
-					comment._$_render();
-					delete comment._$_render;
+		// run cleanups and then set up new promises and components
+		for (const removedNode of record.removedNodes) {
+			walk_comments(removedNode, (comment) => {
+				if (comment[COMMENT] && comment._$$_tear_down) {
+					comment._$$_tear_down();
+					delete comment._$$_tear_down;
 				}
 			});
 		}
-		// run cleanups when delimiters get removed
-		for (const removedNode of record.removedNodes) {
-			walk_comments(removedNode, (comment) => {
-				if (comment[COMMENT] === "delim" && comment._$$_cleanup) {
-					comment._$$_cleanup();
-					delete comment._$$_cleanup;
+		for (const addedNode of record.addedNodes) {
+			walk_comments(addedNode, (comment) => {
+				if (comment[COMMENT] && comment._$$_tear_up) {
+					comment._$$_tear_up();
+					delete comment._$$_tear_up;
 				}
 			});
 		}
@@ -96,19 +98,14 @@ const CLEANUP_OBSERVER = new MutationObserver((records) => {
  * @param {function} fun callback
  */
 function walk_comments(root, fun) {
-	const treeWalker = document.createTreeWalker(root, NodeFilter.SHOW_COMMENT);
-	let delim = root;
-	while (delim) {
-		fun(delim);
-		delim = treeWalker.nextNode();
+	const node_iterator = document.createNodeIterator(
+		root,
+		NodeFilter.SHOW_COMMENT,
+	);
+	let comment;
+	while ((comment = node_iterator.nextNode())) {
+		fun(comment);
 	}
-}
-
-function start_observer() {
-	CLEANUP_OBSERVER.observe(document.body, {
-		childList: true,
-		subtree: true,
-	});
 }
 
 // MODULE UTILS
@@ -342,15 +339,15 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		const [delim, delim_end] = new_comment_delims();
-		update_comment_delims(delim, delim_end, fun);
+		const [delim, delim_end] = new_comment_delims(fun);
+		DEBUG_update_delims(delim, delim_end);
 
 		function after_eval(new_render) {
 			if (!(new_render instanceof Node)) {
 				throw new Error("Components need to return a list of Nodes");
 			}
 			replace_between(delim, delim_end, new_render);
-			update_comment_delims(delim, delim_end, fun);
+			DEBUG_update_delims(delim, delim_end);
 			delim._$$_is_rendering = false;
 			requestAnimationFrame(() => run_post_effects(delim, state));
 		}
@@ -371,7 +368,7 @@ function _$$(fun) {
 
 		// first time setup when connecting to the DOM
 		delim._$$_is_rendering = false;
-		delim._$$_first_render = schedule_render;
+		delim._$$_tear_up = schedule_render;
 
 		const res = document.createDocumentFragment();
 		res.append(delim, delim_end);
@@ -403,14 +400,14 @@ seal_property(_$$, "state", function (obj = {}) {
 });
 
 function run_post_effects(delim, state) {
-	if (delim._$$_cleanup) {
-		delim._$$_cleanup();
-		delete delim._$$_cleanup;
+	if (delim._$$_tear_down) {
+		delim._$$_tear_down();
+		delete delim._$$_tear_down;
 	}
 	if (state._$$_post_render) {
 		const res = state._$$_post_render();
 		if (typeof res === "function") {
-			delim._$$_cleanup = res;
+			delim._$$_tear_down = res;
 		}
 		// post render action are set arbitrarily at each render
 		delete state._$$_post_render;
@@ -427,14 +424,16 @@ function run_post_effects(delim, state) {
  * When call_type === "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
  * In this case, page will be used if get_page is falsy.
  *
- * The router creates a task on the macro queue, effectively allowing the current callstack to end first.
+ * The wrapped function is non-blocking and returns a promise containing the value of the serve_page function.
  *
  * @template W
- * @param {function()} onload function to trigger on load
+ * @param {function(): array<Node>} onload function to trigger on load, returns mount point and first Node.
+ *
+ * The app will observe the parent of the mount point and substitute the mount point with the provided Node.
  * @param {function(W)} serve_page function that opens the pages
- * @param {function(object): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
+ * @param {function(object | string): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
- * @returns {function(W, string)}
+ * @returns {function(W, string): Promise}
  */
 function router(
 	onload,
@@ -442,15 +441,21 @@ function router(
 	get_page = () => globalThis.location.pathname,
 	put_page = (page) => [{}, page],
 ) {
-	console.debug("Using _$ router");
+	console.debug("Using jsPlus router");
 
 	document.addEventListener("DOMContentLoaded", () => {
-		start_observer();
-		onload?.();
+		const [mount_point, first_render] = onload();
+		// set the root as a property and attach the observer to it
+		seal_property(_$, "root", mount_point.parentNode);
+		CLEANUP_OBSERVER.observe(mount_point.parentNode, {
+			childList: true,
+			subtree: true,
+		});
+		mount_point.replaceWith(first_render);
 	});
 
 	if (!serve_page) {
-		return;
+		return () => Promise.resolve();
 	}
 
 	globalThis.addEventListener("popstate", (event) => {
@@ -458,18 +463,20 @@ function router(
 	});
 
 	return (page, call_type) => {
-		setTimeout(() => {
-			if (call_type === "restore") {
-				page = get_page("restore") || page;
-			}
-			const [page_state, url] = put_page(page);
-			if (call_type === "replace") {
-				history.replaceState(page_state, "", url);
-			} else {
-				history.pushState(page_state, "", url);
-			}
-			serve_page(page);
-		}, 0);
+		return new Promise((resolve) =>
+			setTimeout(() => {
+				if (call_type === "restore") {
+					page = get_page("restore") || page;
+				}
+				const [page_state, url] = put_page(page);
+				if (call_type === "replace") {
+					history.replaceState(page_state, "", url);
+				} else {
+					history.pushState(page_state, "", url);
+				}
+				resolve(serve_page(page));
+			}, 0)
+		);
 	};
 }
 
@@ -481,7 +488,7 @@ _$.is_promise = function (obj) {
 
 // EXPORT
 
-globalThis._$_MODE = "dev";
+globalThis._$$_MODE = "dev";
 
 export { _$, _$$, router };
 
@@ -489,9 +496,14 @@ seal_property(
 	_$,
 	"INFO",
 	Object.freeze({
-		VERSION: 2,
+		VERSION: 3,
 		FUNCTIONS: ["_$", "_$$", "router"],
-		"IMMUTABLE PROPERTIES": ["_$$.state", "_$.INFO", "_$.templates"],
-		"MUTABLE PROPERTIES": ["_$.is_promise"],
+		IMMUTABLE_PROPERTIES: [
+			"_$$.state",
+			"_$.INFO",
+			"_$.templates",
+			"_$.root",
+		],
+		MUTABLE_PROPERTIES: ["_$.is_promise"],
 	}),
 );
