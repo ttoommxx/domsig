@@ -30,7 +30,7 @@ function new_comment_promise(value) {
 let NUM_COMMENT = BigInt(0);
 
 function DEBUG_update_delims(delim, delim_end) {
-	if (globalThis._$_MODE === "dev") {
+	if (!globalThis._$$_PROD) {
 		let [num_id, fun_name, , start_time, , num_render] = delim.nodeValue
 			.split(" | ");
 
@@ -43,7 +43,7 @@ function DEBUG_update_delims(delim, delim_end) {
 }
 
 function DEBUG_set_delims(delim, delim_end, fun) {
-	if (globalThis._$_MODE === "dev") {
+	if (!globalThis._$$_PROD) {
 		const fun_name = fun.name || "*";
 		const start_time = new Date().toISOString();
 		delim.nodeValue =
@@ -55,7 +55,7 @@ function DEBUG_set_delims(delim, delim_end, fun) {
 }
 
 function DEBUG_set_promise(comment) {
-	if (globalThis._$_MODE === "dev") {
+	if (!globalThis._$$_PROD) {
 		const start_time = new Date().toISOString();
 		comment.nodeValue = `${NUM_COMMENT} | promise | ${start_time}`;
 
@@ -424,16 +424,14 @@ function run_post_effects(delim, state) {
  * When call_type === "restore" (restore the page, say after a reload), the router would run get_page() (or read from the url).
  * In this case, page will be used if get_page is falsy.
  *
- * The wrapped function is non-blocking and returns a promise containing the value of the serve_page function.
- *
  * @template W
  * @param {function(): array<Node>} onload function to trigger on load, returns mount point and first Node.
- *
+ * This function is awaited, so can provide a synchronous loading point.
  * The app will observe the parent of the mount point and substitute the mount point with the provided Node.
  * @param {function(W)} serve_page function that opens the pages
  * @param {function(object | string): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
- * @returns {function(W, string): Promise}
+ * @returns {function(W, string)}
  */
 function router(
 	onload,
@@ -443,19 +441,17 @@ function router(
 ) {
 	console.debug("Using jsPlus router");
 
-	document.addEventListener("DOMContentLoaded", () => {
-		const [mount_point, first_render] = onload();
-		// set the root as a property and attach the observer to it
-		seal_property(_$, "root", mount_point.parentNode);
-		CLEANUP_OBSERVER.observe(mount_point.parentNode, {
-			childList: true,
-			subtree: true,
-		});
-		mount_point.replaceWith(first_render);
+	document.addEventListener("DOMContentLoaded", function () {
+		const nodes = onload();
+		if (_$.is_promise(nodes)) {
+			nodes.then((res) => initial_setup(...res));
+		} else {
+			initial_setup(...nodes);
+		}
 	});
 
 	if (!serve_page) {
-		return () => Promise.resolve();
+		return () => {};
 	}
 
 	globalThis.addEventListener("popstate", (event) => {
@@ -463,21 +459,36 @@ function router(
 	});
 
 	return (page, call_type) => {
-		return new Promise((resolve) =>
-			setTimeout(() => {
-				if (call_type === "restore") {
-					page = get_page("restore") || page;
-				}
-				const [page_state, url] = put_page(page);
-				if (call_type === "replace") {
-					history.replaceState(page_state, "", url);
-				} else {
-					history.pushState(page_state, "", url);
-				}
-				resolve(serve_page(page));
-			}, 0)
-		);
+		setTimeout(() => {
+			if (call_type === "restore") {
+				page = get_page("restore") || page;
+			}
+			const [page_state, url] = put_page(page);
+			if (call_type === "replace") {
+				history.replaceState(page_state, "", url);
+			} else {
+				history.pushState(page_state, "", url);
+			}
+			serve_page(page);
+		}, 0);
 	};
+}
+
+/**
+ * Substitute the mount point with the initial render, and set the parent to be the observer.
+ *
+ * The parent will be set as a property of _$.
+ *
+ * @param {Node} mount_point
+ * @param {Node} first_render
+ */
+function initial_setup(mount_point, first_render) {
+	seal_property(_$, "root", mount_point.parentNode);
+	CLEANUP_OBSERVER.observe(mount_point.parentNode, {
+		childList: true,
+		subtree: true,
+	});
+	mount_point.replaceWith(first_render);
 }
 
 // MISC
@@ -488,7 +499,7 @@ _$.is_promise = function (obj) {
 
 // EXPORT
 
-globalThis._$$_MODE = "dev";
+globalThis._$$_VERSION = 3;
 
 export { _$, _$$, router };
 
@@ -496,7 +507,6 @@ seal_property(
 	_$,
 	"INFO",
 	Object.freeze({
-		VERSION: 3,
 		FUNCTIONS: ["_$", "_$$", "router"],
 		IMMUTABLE_PROPERTIES: [
 			"_$$.state",
@@ -505,5 +515,6 @@ seal_property(
 			"_$.root",
 		],
 		MUTABLE_PROPERTIES: ["_$.is_promise"],
+		GLOBALS: ["_$$_VERSION, _$$_PROD"],
 	}),
 );
