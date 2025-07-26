@@ -25,7 +25,7 @@ function new_comment_promise(value) {
 			)
 			.catch((err) => {
 				console.error(err);
-				send_message_debug(comment, "update", err);
+				DEBUG_send_contentjs(comment, "update", err);
 			});
 	};
 
@@ -34,6 +34,7 @@ function new_comment_promise(value) {
 
 // DEBUGGING TOOLS
 
+let _IS_DEBUG_OPEN = false;
 let _DEBUG_COUNT = 0;
 /**
  * Main function used to communicate to the extension
@@ -42,18 +43,12 @@ let _DEBUG_COUNT = 0;
  * @param {string} action action to pass, the supported ones are: add, delete, update
  * @param {any} extra extra info for the event
  */
-function send_message_debug(node, action, extra) {
-	if (ENV === "development") {
-		node[COMMENT].id ??= _DEBUG_COUNT++; // add debug count if not there already
+function DEBUG_send_contentjs(node, action, extra) {
+	if (ENV === "development" && _IS_DEBUG_OPEN) {
+		node[COMMENT].id ??= _DEBUG_COUNT++; // add unique id the first time
 
-		const { id, node_type, exec_time } = node[COMMENT];
 		const new_node_msg = new CustomEvent("_$_dom_info", {
-			detail: {
-				id,
-				node_type,
-				action,
-				extra: { extra, exec_time },
-			},
+			detail: { action, extra, ...node[COMMENT] },
 			bubbles: true,
 			composed: true,
 		});
@@ -83,7 +78,11 @@ document.addEventListener("_$_handshake", function (event) {
 
 	// STEP 2: cross through the ROOT and send new node messages for delimiters
 	if (event.detail === "setup_dom") {
-		walk_comments(_$.root, (comment) => send_message_debug(comment, "add"));
+		_IS_DEBUG_OPEN = true;
+		walk_comments(
+			_$.root,
+			(comment) => DEBUG_send_contentjs(comment, "add"),
+		);
 	}
 });
 
@@ -102,7 +101,7 @@ const COMMENTS_OBSERVER = new MutationObserver((records) => {
 					comment[COMMENT]._$$_tear_down();
 					delete comment[COMMENT]._$$_tear_down;
 				}
-				send_message_debug(comment, "remove");
+				DEBUG_send_contentjs(comment, "remove");
 			});
 		});
 		record.addedNodes.forEach((n) => {
@@ -111,7 +110,7 @@ const COMMENTS_OBSERVER = new MutationObserver((records) => {
 					comment[COMMENT]._$$_tear_up();
 					delete comment[COMMENT]._$$_tear_up;
 				}
-				send_message_debug(comment, "add");
+				DEBUG_send_contentjs(comment, "add");
 			});
 		});
 	}
@@ -379,7 +378,7 @@ function _$$(fun) {
 			delim.after(new_render); // add the new element
 			requestAnimationFrame(() => run_post_effects(delim, state));
 
-			send_message_debug(delim, "update", fun.name);
+			DEBUG_send_contentjs(delim, "update", fun.name);
 		}
 
 		function schedule_render() {
