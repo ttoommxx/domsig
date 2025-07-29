@@ -3,22 +3,22 @@
 
 // COMMENT NODES
 
-const COMMENT = Symbol("COMMENT");
+const JSPLUS = Symbol("JSPLUS");
 
 function new_comment_delims() {
 	const delim = document.createComment("");
 	const delim_end = document.createComment("");
-	delim[COMMENT] = { node_type: "delim" };
-	delim_end[COMMENT] = { node_type: "delim_end" };
+	delim[JSPLUS] = { node_type: "delim" };
+	delim_end[JSPLUS] = { node_type: "delim_end" };
 
 	return [delim, delim_end];
 }
 
 function new_comment_promise(value) {
 	const comment = document.createComment("");
-	comment[COMMENT] = { node_type: "promise" };
+	comment[JSPLUS] = { node_type: "promise" };
 
-	comment[COMMENT]._$$_tear_up = function () {
+	comment[JSPLUS]._$$_tear_up = function () {
 		value
 			.then((res) =>
 				comment.replaceWith(res instanceof Node ? res : _$`${res}`)
@@ -36,6 +36,12 @@ function new_comment_promise(value) {
 
 let _IS_DEBUG_OPEN = false;
 let _DEBUG_COUNT = 0;
+function DEBUG_send_contentjs(node, action, extra) {
+	if (ENV === "development" && _IS_DEBUG_OPEN) {
+		DEBUG_send_node_info(node, action, extra);
+	}
+}
+
 /**
  * Main function used to communicate to the extension
  *
@@ -43,45 +49,30 @@ let _DEBUG_COUNT = 0;
  * @param {string} action action to pass, the supported ones are: add, delete, update
  * @param {any} extra extra info for the event
  */
-function DEBUG_send_contentjs(node, action, extra) {
-	if (ENV === "development" && _IS_DEBUG_OPEN) {
-		node[COMMENT].id ??= _DEBUG_COUNT++; // add unique id the first time
+function DEBUG_send_node_info(node, action, extra) {
+	node[JSPLUS].id ??= _DEBUG_COUNT++; // add unique id the first time
 
-		const new_node_msg = new CustomEvent("_$_dom_info", {
-			detail: { action, extra, ...node[COMMENT] },
-			bubbles: true,
-			composed: true,
-		});
-		if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
-			_$.root.dispatchEvent(new_node_msg);
-		} else {
-			node.dispatchEvent(new_node_msg);
-		}
+	const new_node_msg = new CustomEvent("_$_dom_info", {
+		detail: { action, extra, ...node[JSPLUS] },
+		bubbles: true,
+		composed: true,
+	});
+	if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
+		document.dispatchEvent(new_node_msg);
+	} else {
+		node.dispatchEvent(new_node_msg);
 	}
 }
+document.addEventListener("_$_handshake", function () {
+	console.debug("Handshake received in the client");
+	DEBUG_send_node_info(_$.root, "add");
 
-document.addEventListener("_$_handshake", function (event) {
-	// STEP 1: responde to the handshake with from the root node
-	if (event.detail === "initial_handshake") {
-		console.debug("Handshake received in the client");
-		const ready_message = new CustomEvent("_$_handshake_res", {
-			detail: {
-				env: ENV,
-				version: _$.INFO.VERSION,
-				start_time: _$.INFO.START_TIME,
-			},
-			bubbles: true,
-			composed: true,
-		});
-		_$.root.dispatchEvent(ready_message);
-	}
-
-	// STEP 2: cross through the ROOT and send new node messages for delimiters
-	if (event.detail === "setup_dom") {
+	// only in development mode we send signals
+	if (ENV === "development") {
 		_IS_DEBUG_OPEN = true;
 		walk_comments(
 			_$.root,
-			(comment) => DEBUG_send_contentjs(comment, "add"),
+			(comment) => DEBUG_send_node_info(comment, "add"),
 		);
 	}
 });
@@ -97,18 +88,18 @@ const COMMENTS_OBSERVER = new MutationObserver((records) => {
 		// run cleanups and then set up new promises and components
 		record.removedNodes.forEach((n) => {
 			walk_comments(n, (comment) => {
-				if (comment[COMMENT]._$$_tear_down) {
-					comment[COMMENT]._$$_tear_down();
-					delete comment[COMMENT]._$$_tear_down;
+				if (comment[JSPLUS]._$$_tear_down) {
+					comment[JSPLUS]._$$_tear_down();
+					delete comment[JSPLUS]._$$_tear_down;
 				}
 				DEBUG_send_contentjs(comment, "remove");
 			});
 		});
 		record.addedNodes.forEach((n) => {
 			walk_comments(n, (comment) => {
-				if (comment[COMMENT]._$$_tear_up) {
-					comment[COMMENT]._$$_tear_up();
-					delete comment[COMMENT]._$$_tear_up;
+				if (comment[JSPLUS]._$$_tear_up) {
+					comment[JSPLUS]._$$_tear_up();
+					delete comment[JSPLUS]._$$_tear_up;
 				}
 				DEBUG_send_contentjs(comment, "add");
 			});
@@ -129,7 +120,7 @@ function walk_comments(root, fun) {
 	);
 	let comment;
 	while ((comment = node_iterator.nextNode())) {
-		if (comment[COMMENT]) {
+		if (comment[JSPLUS]) {
 			fun(comment);
 		}
 	}
@@ -185,7 +176,9 @@ function _$(strings, ...values) {
 	prop_root.innerHTML = string_template.trim();
 
 	// write the templates
-	templates.forEach((templ) => templ.write(prop_root.content));
+	templates.forEach((templ) => {
+		templ.write(prop_root.content);
+	});
 
 	return prop_root.content;
 }
@@ -372,9 +365,9 @@ function _$$(fun) {
 			if (!(new_render instanceof Node)) {
 				throw new Error("Components need to return a list of Nodes");
 			}
-			delim[COMMENT].exec_time = Date.now() -
-				delim[COMMENT].exec_time;
-			delim[COMMENT]._$$_is_rendering = false;
+			delim[JSPLUS].exec_time = Date.now() -
+				delim[JSPLUS].exec_time;
+			delim[JSPLUS]._$$_is_rendering = false;
 			delim.after(new_render); // add the new element
 			requestAnimationFrame(() => run_post_effects(delim, state));
 
@@ -382,11 +375,11 @@ function _$$(fun) {
 		}
 
 		function schedule_render() {
-			if (!delim[COMMENT]._$$_is_rendering) {
-				delim[COMMENT]._$$_is_rendering = true;
+			if (!delim[JSPLUS]._$$_is_rendering) {
+				delim[JSPLUS]._$$_is_rendering = true;
 				queueMicrotask(() => {
 					remove_between(delim, delim_end);
-					delim[COMMENT].exec_time = Date.now(); // add time to compute
+					delim[JSPLUS].exec_time = Date.now(); // add time to compute
 					const new_render = fun.call(state, ...args);
 					_$.is_promise(new_render)
 						? new_render.then(after_eval)
@@ -398,8 +391,8 @@ function _$$(fun) {
 		seal_property(state, "_$$_render", schedule_render);
 
 		// first time setup when connecting to the DOM
-		delim[COMMENT]._$$_is_rendering = false;
-		delim[COMMENT]._$$_tear_up = schedule_render;
+		delim[JSPLUS]._$$_is_rendering = false;
+		delim[JSPLUS]._$$_tear_up = schedule_render;
 
 		const res = document.createDocumentFragment();
 		res.append(delim, delim_end);
@@ -419,7 +412,9 @@ function remove_between(delim, delim_end) {
 		next_sibling = next_sibling.nextSibling;
 	}
 	// remove them if no error and attach the new elements
-	prev_nodes.forEach((n) => n.remove());
+	prev_nodes.forEach((n) => {
+		n.remove();
+	});
 }
 
 seal_property(_$$, "state", function (obj = {}) {
@@ -436,14 +431,14 @@ seal_property(_$$, "state", function (obj = {}) {
  * @param {_$$} state
  */
 function run_post_effects(delim, state) {
-	if (delim[COMMENT]._$$_tear_down) {
-		delim[COMMENT]._$$_tear_down();
-		delete delim[COMMENT]._$$_tear_down;
+	if (delim[JSPLUS]._$$_tear_down) {
+		delim[JSPLUS]._$$_tear_down();
+		delete delim[JSPLUS]._$$_tear_down;
 	}
 	if (state._$$_post_render) {
 		const res = state._$$_post_render();
 		if (typeof res === "function") {
-			delim[COMMENT]._$$_tear_down = res;
+			delim[JSPLUS]._$$_tear_down = res;
 		}
 		delete state._$$_post_render;
 	}
@@ -478,6 +473,7 @@ function router(
 		function () {
 			const [mount_point, first_render] = onload();
 			const root = mount_point.parentNode;
+			root[JSPLUS] = { node_type: "root", env: ENV };
 			seal_property(_$, "root", root);
 			COMMENTS_OBSERVER.observe(root, {
 				childList: true,
