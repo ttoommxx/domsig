@@ -1,5 +1,6 @@
 // INFO:
 // it is in general safe to add, remove and move nodes that are not comments.
+// always load the script using defer or import after parsing the necessary nodes
 
 // COMMENT NODES
 
@@ -63,19 +64,32 @@ function DEBUG_send_node_info(node, action, extra) {
 		node.dispatchEvent(new_node_msg);
 	}
 }
-document.addEventListener("_$_handshake", function () {
-	console.debug("Handshake received in the client");
-	DEBUG_send_node_info(_$.root, "add");
 
-	// only in development mode we send signals
-	if (ENV === "development") {
-		_IS_DEBUG_OPEN = true;
-		walk_comments(
-			_$.root,
-			(comment) => DEBUG_send_node_info(comment, "add"),
-		);
+// in case it takes long time to spin up the framework, keep in memory that the handshake was requested
+let _$_handshake_query = false;
+document.addEventListener("_$_handshake", () => {
+	_$_handshake_query = true;
+	if (_$.root) {
+		reply_handshake();
 	}
 });
+
+function reply_handshake() {
+	if (_$_handshake_query) {
+		console.debug("Handshake received in the client");
+		DEBUG_send_node_info(_$.root, "add");
+
+		// only in development mode we send signals
+		if (ENV === "development") {
+			_IS_DEBUG_OPEN = true;
+			walk_comments(
+				_$.root,
+				(comment) => DEBUG_send_node_info(comment, "add"),
+			);
+		}
+		_$_handshake_query = false;
+	}
+}
 
 // SCHEDULER
 
@@ -176,9 +190,7 @@ function _$(strings, ...values) {
 	prop_root.innerHTML = string_template.trim();
 
 	// write the templates
-	templates.forEach((templ) => {
-		templ.write(prop_root.content);
-	});
+	templates.forEach((templ) => templ.write(prop_root.content));
 
 	return prop_root.content;
 }
@@ -412,9 +424,7 @@ function remove_between(delim, delim_end) {
 		next_sibling = next_sibling.nextSibling;
 	}
 	// remove them if no error and attach the new elements
-	prev_nodes.forEach((n) => {
-		n.remove();
-	});
+	prev_nodes.forEach((n) => n.remove());
 }
 
 seal_property(_$$, "state", function (obj = {}) {
@@ -453,35 +463,34 @@ function run_post_effects(delim, state) {
  * In this case, page will be used if get_page is falsy.
  *
  * @template W
- * @param {function(): Array<Node>} onload function to trigger on load, returns mount point and first Node.
- * The app will observe the parent of the mount point and substitute the mount point with the provided Node. This function needs to be synchronous.
- * @param {function(W)} serve_page function that opens the pages
- * @param {function(object | string): W} get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
- * @param {function(W): [object, string, string | URL | null]} put_page put a new page in the browser - argument of serve_page if left undefined
+ * @param {Object} props
+ * @param {Node} props.root Node to attach initially
+ * @param {function()} props.after_start function to run immediately after dom is loaded - use this to set up your first node
+ * @param {function(W)} props.serve_page function that opens the pages
+ * @param {function(Object | string): W} props.get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
+ * @param {function(W): [Object, string | URL | null]} props.put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string)}
  */
 function router(
-	onload,
-	serve_page,
-	get_page = () => globalThis.location.pathname,
-	put_page = (page) => [{}, page],
+	{
+		root = document,
+		after_start = () => {},
+		serve_page,
+		get_page = () => globalThis.location.pathname,
+		put_page = (page) => [{}, page],
+	},
 ) {
 	console.debug("Using jsPlus router");
 
-	document.addEventListener(
-		"DOMContentLoaded",
-		function () {
-			const [mount_point, first_render] = onload();
-			const root = mount_point.parentNode;
-			root[JSPLUS] = { node_type: "root", env: ENV };
-			seal_property(_$, "root", root);
-			COMMENTS_OBSERVER.observe(root, {
-				childList: true,
-				subtree: true,
-			});
-			mount_point.replaceWith(first_render);
-		},
-	);
+	// start the framework
+	seal_property(_$, "root", root);
+	root[JSPLUS] = { node_type: "root", env: ENV };
+	COMMENTS_OBSERVER.observe(root, {
+		childList: true,
+		subtree: true,
+	});
+	after_start();
+	reply_handshake();
 
 	if (!serve_page) {
 		return () => {};
