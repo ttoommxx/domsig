@@ -1,0 +1,206 @@
+# jsPlus
+
+An embeddable framework with minimal footprint and zero bloat. This framework is
+"dump and play", meaning that you can import it straight from javascript and use
+it in the browser, without the need of any build tool or assistant.
+
+## Why I developed this framework
+
+I started working with React knowing enough javascript to understand that
+something was off. I understand the beauty of having a power house doing the
+homework for you, but if you are earer to learn and use low level features of a
+language React can slowly become... annoying. It's an amazing framework that
+made the life of million of worker easier, but it's not necessary and it's not
+what everyone needs and should be using. So I made a framework that would work
+they way I need it to work.
+
+Most notably, I needed:
+
+- asynchronous components
+
+- states defined in parents
+
+- vanilla javascript
+
+- no virtual DOM.
+
+Before I delve deeper into explaining how to use this framework, let me give a
+bit of background on how it came to be.
+
+It actually all started from.. jQuery. Yep, jQuery. At work I was using React
+but at home, you heard it, jQuery. Why you might wonder. Well, mostly because I
+just wanted vanilla js, no build tools and an easy way of doing animation.
+
+And to be fair, if you are working on a solo project, jQuery is actually
+alright. But yeah, what is definitely lacking is templating. So this project
+actually started as a templating plugin for jQuery, and with minimal
+modifications it can still made into such!
+
+## _$: template
+
+This function is used for templaing. Use it for string templating with extra
+objects, pretty straightforward. It supports 5 types of elements:
+
+- Nodes:
+
+```
+_$`<div>${children_node}</div>`
+```
+
+- Objects for css styling
+
+```
+_$`<p _$css=${{color: "blue"}}>Hello world</p>`
+```
+
+- Objects for events
+
+```
+_$`<button _$on=${{click: () => console.log("ciao!")}}>Click me!</button>`
+```
+
+- Objects for references
+
+```
+const ref = {};
+_$`<div _$ref=${ref}>Reference me!</div>`
+```
+
+- Promises
+
+```
+_$`${fetch("list_of_toys").then(res => res.json()).then(toys => `<p>${toys.join(",")}</p>`)}
+```
+
+Promises get turned into HTMLElements which is substituted by the result of the
+promise itself, templated.
+
+It is possible to pass nested lists to the templating function `_$`, these will
+just be rendered as if they were being passed directly. Moreover, falsy objects
+are skipped, so remeber to convert your zeros to strings!
+
+At the end, _$`...` returns a Node (a document fragment to be precise).
+
+...continuing the story, with this template and jQuery you can actually,
+unsurprisingly, get pretty far. But I would still not call this "dump and play",
+setting up a website with these two tools requires quite a log of boiler plate.
+Here comes the need for Reactivity.
+
+## _$$: component
+
+Virtual DOM is amazing, and complicated, and hard to deal with. Well, I didn't
+need it for what I had to do, so I didn't make anything similar, pretty simple!
+
+This function passed through many iterations, but the core idea stayed the same
+through different version: fix two marker nodes that are on the same level (have
+the same parent), whatever is in between is your component. So to update your
+component, wipe out what's in between and add new nodes. Pretty straightforward,
+nothing new.
+
+I initially set up the two nodes to be comments and had an observer triggering
+action, but this was a bit too slow and more importantly was pushing me further
+from what I wanted to have, which was a fully embeddable framework. So I changed
+one of the node for a custom element which does everything. Pretty simple!
+
+`_$$` decorates the "reactive" function, async or not. Here is a summary of what
+it can do:
+
+- decorate sync and async functions:
+
+```
+const AsyncFun = _$$(function () {
+    const toys = await fetch("list_of_toys").then(res => res.json());
+
+    return toys.join(",");
+})
+```
+
+- use states
+
+```
+const StatefulFun = _$$(function(init_count) {
+    this.count ??= init_count;
+    return _$`<p>${"" + this.count}</p>`;
+})
+```
+
+States can also be defined in parents via `_$$.state` and passed down to a
+component as their context, in this case by calling
+
+```
+const my_state = _$$.state();
+StatefulFun.call(my_state, 0);
+```
+
+To re-render a component, simply call
+
+```
+state._$$_render();
+``
+and renders are batched within the same callback (or even more, if your async function has await points..);
+```
+
+States also come with 2 hooks, which, differently from React, are always reset:
+
+- `state._$$_post_render`: run after a new render, synchronously. Collect the
+  return value when it's a function and use it as a cleanup before the next
+  render or when the component is removed from the DOM.
+
+- `state._$$_on_fail`: run synchronously when the execution of a function fails,
+  the return value is then used instead of the current, failed to be executed,
+  render.
+
+The delimiter is the context provided to both these two hooks, and so it is
+possible to check if the component is still connected to the DOM, for example
+when runnign `requestAnimationFrame`.
+
+Here is a comprehensive example:
+
+```
+const DisplayCount = _$$(function() {
+	this.count ??= 1;
+	return _$`<p>${"" + this.count}</p>`;
+})
+
+function Counter() {
+	const child_state = _$$.state();
+	child_state.count = 0;
+	const increment = () => {
+		child_state.count += 1;
+		child_state._$$_render();
+	}
+	return _$`
+	<p _$on=${{click: increment}}>
+		Click to increment
+	</p>
+	${DisplayCount.call(child_state)}
+	`;
+}
+```
+
+## router
+
+The router is completely independent from the other two functions, and was
+created solely for my own convenience. So it's pretty simple, you provide 3
+functions to it (as per docs) and it gives back a function that does what you
+asked it to, and updated the browser history appropriately (see jsdoc of the
+function).
+
+## Development and Production
+
+Simple isn't it? Well yes, and the beauty of it is that you can just use it
+everywhere, as every component and templated node is just.. a bunch of nodes,
+with their own standalone callbacks for scheduling tear upa and down.
+
+It's also possible to use an extension in Chrome for debugging components.
+
+As already mentioned, I wanted to make a build free module, so it's actually
+possible to run jsPlus in production without any builer. To do so, remember to
+set up a global
+
+```
+globalThis._$$_MODE = "production";
+import {_$, _$$, router, INFO} from "jsPlus.js";
+```
+
+before importing the module itself.

@@ -1,67 +1,30 @@
 // INFO:
-// it is in general safe to add, remove and move nodes that are not comments.
-// always load the script using defer or import after parsing the necessary nodes
-
-// COMMENT NODES
-
-const METADATA = Symbol("Metadata");
-const RENDER = Symbol("Render");
-
-function new_comment_delims(identifier) {
-	const delim = document.createComment("");
-	const delim_end = document.createComment("");
-	delim[METADATA] = { node_type: "delim", identifier: identifier || "*" };
-	delim[RENDER] = {};
-	delim_end[METADATA] = { node_type: "delim_end" };
-	delim_end[RENDER] = {};
-
-	return [delim, delim_end];
-}
-
-function new_comment_promise(value) {
-	const promise = document.createComment("");
-	promise[METADATA] = { node_type: "promise" };
-	promise[RENDER] = {
-		_$$_tear_up: function () {
-			value
-				.then((res) =>
-					promise.replaceWith(res instanceof Node ? res : _$`${res}`)
-				)
-				.catch((err) => {
-					console.error(err);
-					DEBUG_send_contentjs(promise, "update", {
-						name: err.name,
-						message: err.message,
-					});
-				});
-		},
-	};
-
-	return promise;
-}
+// It is in general safe to add, remove and move nodes that are not comments or jsplus-schedule.
 
 // DEBUGGING TOOLS
 
+const METADATA = Symbol("Metadata");
+
 let _IS_DEBUG_OPEN = false;
 let _DEBUG_COUNT = 0;
-function DEBUG_send_contentjs(node, action, err) {
-	if (ENV === "development" && _IS_DEBUG_OPEN) {
-		DEBUG_send_node_info(node, action, err);
-	}
-}
-
 /**
  * Main function used to communicate to the extension
  *
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
- * @param {Object} err error to display
+ * @param {Object} extra extra dictionary to unwrap
  */
-function DEBUG_send_node_info(node, action, err) {
+function DEBUG_send_contentjs(node, action, extra) {
+	if (ENV === "development" && _IS_DEBUG_OPEN) {
+		_send_node_info(node, action, extra);
+	}
+}
+
+function _send_node_info(node, action, extra) {
 	node[METADATA].id ??= _DEBUG_COUNT++; // add unique id the first time
 
 	const new_node_msg = new CustomEvent("_$_dom_info", {
-		detail: { action, ...node[METADATA], err },
+		detail: { action, ...node[METADATA], ...extra },
 		bubbles: true,
 		composed: true,
 	});
@@ -72,80 +35,77 @@ function DEBUG_send_node_info(node, action, err) {
 	}
 }
 
-// in case it takes long time to spin up the framework, keep in memory that the handshake was requested
-let _$_handshake_query = false;
-document.addEventListener("_$_handshake", () => {
-	_$_handshake_query = true;
-	if (_$.root) {
-		reply_handshake();
+// when receiving a request from the extension, send over every node present
+document.addEventListener("_$_handshake", function () {
+	// setup the document and send signal to the content.js
+	document[METADATA] = { node_type: "setup" };
+	_send_node_info(document, "add", { env: ENV });
+	if (ENV === "development") {
+		_IS_DEBUG_OPEN = true; // open debugging
+		const node_iterator = document.createNodeIterator(document);
+		let node = node_iterator.nextNode(); // skip document
+		while ((node = node_iterator.nextNode())) {
+			if (node[METADATA]) {
+				_send_node_info(node, "add");
+			}
+		}
 	}
 });
-
-function reply_handshake() {
-	if (_$_handshake_query) {
-		console.debug("Handshake received in the client");
-		DEBUG_send_node_info(_$.root, "add");
-
-		// only in development mode we send signals
-		if (ENV === "development") {
-			_IS_DEBUG_OPEN = true;
-			walk_comments(
-				_$.root,
-				(comment) => DEBUG_send_node_info(comment, "add"),
-			);
-		}
-		_$_handshake_query = false;
-	}
-}
 
 // SCHEDULER
 
-/**
- * The scheduler looks for attached or removed notes. It schedules the rendering of comment promises runs callbacks when
- * delimiters of components get attached and removed from the DOM.
- */
-const COMMENTS_OBSERVER = new MutationObserver((records) => {
-	for (const record of records) {
-		// run cleanups and then set up new promises and components
-		record.removedNodes.forEach((n) => {
-			walk_comments(n, (comment) => {
-				if (comment[RENDER]._$$_tear_down) {
-					comment[RENDER]._$$_tear_down();
-					delete comment[RENDER]._$$_tear_down;
-				}
-				DEBUG_send_contentjs(comment, "remove");
-			});
-		});
-		record.addedNodes.forEach((n) => {
-			walk_comments(n, (comment) => {
-				if (comment[RENDER]._$$_tear_up) {
-					comment[RENDER]._$$_tear_up();
-					delete comment[RENDER]._$$_tear_up;
-				}
-				DEBUG_send_contentjs(comment, "add");
-			});
-		});
+class jsPlusElement extends HTMLElement {
+	constructor(metadata, connect, disconnect) {
+		super();
+		this.style.setProperty("display", "none", "important");
+		this[METADATA] = metadata;
+		this.connect = connect;
+		this.disconnect = disconnect;
 	}
-});
+	connectedCallback() {
+		DEBUG_send_contentjs(this, "add");
+		this.connect?.();
+		delete this.connect;
+	}
+	disconnectedCallback() {
+		DEBUG_send_contentjs(this, "remove");
+		this.disconnect?.();
+		delete this.disconnect;
+		this._$$_tear_down?.();
+		delete this._$$_tear_down;
+	}
 
-/**
- * Walk the tree starting from root and run a callback on each node of the subtree.
- *
- * @param {Node} root initial node
- * @param {function} fun callback
- */
-function walk_comments(root, fun) {
-	const node_iterator = document.createNodeIterator(
-		root,
-		NodeFilter.SHOW_COMMENT,
-	);
-	let comment;
-	while ((comment = node_iterator.nextNode())) {
-		if (comment[RENDER]) {
-			fun(comment);
+	static from_promise(value) {
+		async function connect() {
+			try {
+				const res = await value;
+				this.replaceWith(res instanceof Node ? res : _$`${res}`);
+			} catch (err) {
+				console.error(err);
+				DEBUG_send_contentjs(this, "update", {
+					err: { name: err.name, message: err.message },
+				});
+			}
 		}
+
+		return new jsPlusElement({ node_type: "promise" }, connect);
+	}
+
+	static from_render(metadata, delim_end, render) {
+		function connect() {
+			// attach delim_end and render
+			this.after(delim_end);
+			DEBUG_send_contentjs(delim_end, "add");
+			render();
+		}
+		function disconnect() {
+			DEBUG_send_contentjs(delim_end, "remove");
+		}
+
+		return new jsPlusElement(metadata, connect, disconnect);
 	}
 }
+customElements.define("jsplus-schedule", jsPlusElement);
 
 // MODULE UTILS
 
@@ -213,7 +173,7 @@ class _$_proc_node {
 	}
 	read(value) {
 		const new_node = _$.is_promise(value)
-			? new_comment_promise(value)
+			? jsPlusElement.from_promise(value)
 			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
@@ -381,57 +341,56 @@ function _$$(fun) {
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		const [delim, delim_end] = new_comment_delims(fun.name);
-
-		async function exec_fun() {
-			let res, res_err;
-			try {
-				const time = Date.now();
-				res = fun.call(state, ...args);
-				if (_$.is_promise(res)) {
-					res = await res;
-				}
-				delim[METADATA].exec_time = Date.now() - time;
-			} catch (err) {
-				console.error(err);
-				res_err = { name: err.name, message: err.message };
-				if (state._$$_on_fail) {
-					res = state._$$_on_fail();
-					delete state._$$_on_fail;
-				} else {
-					res = null;
-				}
-			}
-			return [res, res_err];
-		}
+		let is_rendering = false;
 
 		async function schedule_render() {
-			if (!delim[RENDER]._$$_is_rendering) {
-				delim[RENDER]._$$_is_rendering = true;
+			if (!is_rendering) {
+				is_rendering = true;
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
-
 				remove_between(delim, delim_end);
-				const [new_render, err] = await exec_fun();
+
+				// render phase
+				let new_render, res_err, exec_time = Date.now();
+				try {
+					new_render = fun.call(state, ...args);
+					if (_$.is_promise(new_render)) {
+						new_render = await new_render;
+					}
+				} catch (err) {
+					console.error(err);
+					res_err = { name: err.name, message: err.message };
+					new_render = state._$$_on_fail?.call(delim);
+				}
+				exec_time = Date.now() - exec_time;
+				delete state._$$_on_fail; // always reset on fail, even when no errors
 				if (new_render != null) { // add the new element if not nullish
 					delim.after(new_render);
 				}
-				delim[RENDER]._$$_is_rendering = false;
-				DEBUG_send_contentjs(delim, "update", err);
+				DEBUG_send_contentjs(delim, "update", {
+					err: res_err,
+					exec_time,
+				});
 
-				requestAnimationFrame(() => run_post_effects(delim, state));
+				// rendering finished, run post render
+				is_rendering = false;
+				post_render(delim, state);
 			}
 		}
 
 		seal_property(state, "_$$_render", schedule_render);
 
-		// first time setup when connecting to the DOM
-		delim[RENDER]._$$_is_rendering = false;
-		delim[RENDER]._$$_tear_up = schedule_render;
+		// generate the delimiters and put them in a fragment
+		const delim_end = document.createComment("");
+		delim_end[METADATA] = { node_type: "delim_end" };
 
-		const res = document.createDocumentFragment();
-		res.append(delim, delim_end);
-		return res;
+		const delim = jsPlusElement.from_render(
+			{ node_type: "delim", name: fun.name || "*" },
+			delim_end,
+			schedule_render,
+		);
+
+		return delim;
 	}
 	return wrapper;
 }
@@ -450,32 +409,24 @@ function remove_between(delim, delim_end) {
 	prev_nodes.forEach((n) => n.remove());
 }
 
+function post_render(delim, state) {
+	delim._$$_tear_down?.call(delim);
+	delete delim._$$_tear_down;
+
+	// post render - ignore return values that are not functions
+	const tear_down = state._$$_post_render?.call(delim);
+	delete state._$$_post_render;
+	if (typeof tear_down === "function") {
+		delim._$$_tear_down = tear_down;
+	}
+}
+
 seal_property(_$$, "state", function (obj = {}) {
 	obj._$$_render = function () {
 		throw new Error("State not yet initialised");
 	};
 	return Object.setPrototypeOf(obj, _$$.prototype);
 });
-
-/**
- * Run tear down and then tear up when rerendering a component
- *
- * @param {Comment} delim
- * @param {_$$} state
- */
-function run_post_effects(delim, state) {
-	if (delim[RENDER]._$$_tear_down) {
-		delim[RENDER]._$$_tear_down();
-		delete delim[RENDER]._$$_tear_down;
-	}
-	if (state._$$_post_render) {
-		const res = state._$$_post_render();
-		if (typeof res === "function") {
-			delim[RENDER]._$$_tear_down = res;
-		}
-		delete state._$$_post_render;
-	}
-}
 
 // ROUTER
 
@@ -487,34 +438,17 @@ function run_post_effects(delim, state) {
  *
  * @template W
  * @param {Object} props
- * @param {Node} props.root Node to attach initially
  * @param {function(W)} props.serve_page function that opens the pages
  * @param {function(Object | string): W} props.get_page pass popstate event or "restore" and get the current page - read the url pathname if left undefined
  * @param {function(W): [Object, string | URL | null]} props.put_page put a new page in the browser - argument of serve_page if left undefined
  * @returns {function(W, string)}
  */
-function router(
-	{
-		root = document,
-		serve_page,
-		get_page = () => globalThis.location.pathname,
-		put_page = (page) => [{}, page],
-	},
-) {
+function router({
+	serve_page,
+	get_page = () => globalThis.location.pathname,
+	put_page = (page) => [{}, page],
+}) {
 	console.debug("Using jsPlus router");
-
-	// start the framework
-	seal_property(_$, "root", root);
-	root[METADATA] = { node_type: "root", env: ENV };
-	COMMENTS_OBSERVER.observe(root, {
-		childList: true,
-		subtree: true,
-	});
-	reply_handshake();
-
-	if (!serve_page) {
-		return () => {};
-	}
 
 	globalThis.addEventListener("popstate", (event) => {
 		serve_page(get_page(event));
@@ -550,23 +484,14 @@ const ENV = (() => {
 	}
 })();
 
+const INFO = {
+	VERSION: 6,
+	START_TIME: new Date(),
+	FUNCTIONS: ["_$", "_$$", "router"],
+	IMMUTABLE_PROPERTIES: ["_$$.state", "_$.templates"],
+	MUTABLE_PROPERTIES: ["_$.is_promise"],
+};
+
 // EXPORT
 
-export { _$, _$$, router };
-
-seal_property(
-	_$,
-	"INFO",
-	Object.freeze({
-		VERSION: 4,
-		START_TIME: new Date().toISOString(),
-		FUNCTIONS: ["_$", "_$$", "router"],
-		IMMUTABLE_PROPERTIES: [
-			"_$$.state",
-			"_$.INFO",
-			"_$.templates",
-			"_$.root",
-		],
-		MUTABLE_PROPERTIES: ["_$.is_promise"],
-	}),
-);
+export { _$, _$$, INFO, router };
