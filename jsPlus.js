@@ -15,40 +15,38 @@ let _DEBUG_COUNT = 0;
  * @param {Object} extra extra dictionary to unwrap
  */
 function DEBUG_send_contentjs(node, action, extra) {
-	if (ENV === "development" && _IS_DEBUG_OPEN) {
-		_send_node_info(node, action, extra);
-	}
-}
+	if (_IS_DEBUG_OPEN) {
+		node[METADATA].id ??= _DEBUG_COUNT++; // add unique id the first time
 
-function _send_node_info(node, action, extra) {
-	node[METADATA].id ??= _DEBUG_COUNT++; // add unique id the first time
-
-	const new_node_msg = new CustomEvent("_$_dom_info", {
-		detail: { action, ...node[METADATA], ...extra },
-		bubbles: true,
-		composed: true,
-	});
-	if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
-		document.dispatchEvent(new_node_msg);
-	} else {
-		node.dispatchEvent(new_node_msg);
+		const new_node_msg = new CustomEvent("_$_dom_info", {
+			detail: { action, ...node[METADATA], ...extra },
+			bubbles: true,
+			composed: true,
+		});
+		if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
+			document.dispatchEvent(new_node_msg);
+		} else {
+			node.dispatchEvent(new_node_msg);
+		}
 	}
 }
 
 // when receiving a request from the extension, send over every node present
 document.addEventListener("_$_handshake", function () {
+	_IS_DEBUG_OPEN = true;
 	// setup the document and send signal to the content.js
 	document[METADATA] = { node_type: "setup" };
-	_send_node_info(document, "add", { env: ENV });
+	DEBUG_send_contentjs(document, "add", { env: ENV });
 	if (ENV === "development") {
-		_IS_DEBUG_OPEN = true; // open debugging
 		const node_iterator = document.createNodeIterator(document);
 		let node = node_iterator.nextNode(); // skip document
 		while ((node = node_iterator.nextNode())) {
 			if (node[METADATA]) {
-				_send_node_info(node, "add");
+				DEBUG_send_contentjs(node, "add");
 			}
 		}
+	} else { // close debugging if the environemt is not development
+		_IS_DEBUG_OPEN = false;
 	}
 });
 
