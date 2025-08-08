@@ -21,7 +21,7 @@ function DEBUG_send_contentjs(node, action, extra) {
 		const new_node_msg = new CustomEvent("_$_dom_info", {
 			detail: { action, ...node[METADATA], ...extra },
 			bubbles: true,
-			composed: true,
+			composed: true, // so that it can cross shadown dom and get to document
 		});
 		if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
 			document.dispatchEvent(new_node_msg);
@@ -50,33 +50,17 @@ document.addEventListener("_$_handshake", function () {
 	}
 });
 
-// SCHEDULER
+// HTML ELEMENTS
 
-class jsPlusElement extends HTMLElement {
-	constructor(metadata, connect, disconnect) {
+class jsPlusPromise extends HTMLElement {
+	constructor(promise) {
 		super();
 		this.style.setProperty("display", "none", "important");
-		this[METADATA] = metadata;
-		this.connect = connect;
-		this.disconnect = disconnect;
-	}
-	connectedCallback() {
-		DEBUG_send_contentjs(this, "add");
-		this.connect?.();
-		delete this.connect;
-	}
-	disconnectedCallback() {
-		DEBUG_send_contentjs(this, "remove");
-		this.disconnect?.();
-		delete this.disconnect;
-		this._$$_tear_down?.();
-		delete this._$$_tear_down;
-	}
 
-	static from_promise(value) {
-		async function connect() {
+		this[METADATA] = { node_type: "promise" };
+		this.connect = async function () {
 			try {
-				const res = await value;
+				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
 			} catch (err) {
 				console.error(err);
@@ -84,26 +68,52 @@ class jsPlusElement extends HTMLElement {
 					err: { name: err.name, message: err.message },
 				});
 			}
-		}
-
-		return new jsPlusElement({ node_type: "promise" }, connect);
+		};
 	}
 
-	static from_render(metadata, delim_end, render) {
-		function connect() {
-			// attach delim_end and render
-			this.after(delim_end);
-			DEBUG_send_contentjs(delim_end, "add");
-			render();
-		}
-		function disconnect() {
-			DEBUG_send_contentjs(delim_end, "remove");
-		}
+	connectedCallback() {
+		DEBUG_send_contentjs(this, "add");
+		this.connect?.();
+		delete this.connect;
+	}
 
-		return new jsPlusElement(metadata, connect, disconnect);
+	disconnectedCallback() {
+		DEBUG_send_contentjs(this, "remove");
 	}
 }
-customElements.define("jsplus-schedule", jsPlusElement);
+customElements.define("jsplus-promise", jsPlusPromise);
+
+class jsPlusComponent extends HTMLElement {
+	constructor(fun_name, render) {
+		super();
+		this.style.setProperty("display", "none", "important");
+
+		// create delim_end
+		this._$$_delim_end = document.createComment("");
+		this._$$_delim_end[METADATA] = { node_type: "delim_end" };
+
+		this[METADATA] = { node_type: "delim", name: fun_name };
+		this.connect = function () {
+			this.after(this._$$_delim_end);
+			render();
+		};
+	}
+
+	connectedCallback() {
+		DEBUG_send_contentjs(this, "add");
+		DEBUG_send_contentjs(this._$$_delim_end, "add");
+		this.connect?.();
+		delete this.connect;
+	}
+
+	disconnectedCallback() {
+		DEBUG_send_contentjs(this, "remove");
+		DEBUG_send_contentjs(this._$$_delim_end, "remove");
+		this._$$_tear_down?.();
+		delete this._$$_tear_down;
+	}
+}
+customElements.define("jsplus-component", jsPlusComponent);
 
 // MODULE UTILS
 
@@ -171,7 +181,7 @@ class _$_proc_node {
 	}
 	read(value) {
 		const new_node = _$.is_promise(value)
-			? jsPlusElement.from_promise(value)
+			? new jsPlusPromise(value)
 			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
@@ -346,7 +356,7 @@ function _$$(fun) {
 				is_rendering = true;
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
-				remove_between(delim, delim_end);
+				clean_component(delim);
 
 				// render phase
 				let new_render, res_err, exec_time = Date.now();
@@ -378,22 +388,15 @@ function _$$(fun) {
 
 		seal_property(state, "_$$_render", schedule_render);
 
-		// generate the delimiters and put them in a fragment
-		const delim_end = document.createComment("");
-		delim_end[METADATA] = { node_type: "delim_end" };
-
-		const delim = jsPlusElement.from_render(
-			{ node_type: "delim", name: fun.name || "*" },
-			delim_end,
-			schedule_render,
-		);
+		const delim = new jsPlusComponent(fun.name || "*", schedule_render);
 
 		return delim;
 	}
 	return wrapper;
 }
 
-function remove_between(delim, delim_end) {
+function clean_component(delim) {
+	const delim_end = delim._$$_delim_end;
 	const prev_nodes = [];
 	let next_sibling = delim.nextSibling;
 	while (next_sibling !== delim_end) {
