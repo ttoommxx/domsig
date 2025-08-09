@@ -100,8 +100,9 @@ class jsPlusComponent extends HTMLElement {
 		this[DELIM_END] = document.createComment("");
 		this[DELIM_END][METADATA] = { node_type: "delim_end" };
 
+		// add metadata to delim
 		this[METADATA] = { node_type: "delim", name: fun_name };
-		this[ONCONNECT] = function () {
+		this[ONCONNECT] = function () { // first time callback - add delim_end and render
 			this.after(this[DELIM_END]);
 			render();
 		};
@@ -109,9 +110,9 @@ class jsPlusComponent extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
+		// the first time we add delim_end to the DOM and then render
 		this[ONCONNECT]?.();
 		delete this[ONCONNECT];
-		// in order for the extension and dfs to work, add stuff in between
 		DEBUG_send_contentjs(this[DELIM_END], "add");
 	}
 
