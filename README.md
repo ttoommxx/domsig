@@ -186,7 +186,7 @@ functions to it (as per docs) and it gives back a function that does what you
 asked it to, and updated the browser history appropriately (see jsdoc of the
 function).
 
-## Development and Production
+## Development and Production (spoiler.. it's the same)
 
 Simple isn't it? Well yes, and the beauty of it is that you can just use it
 everywhere, as every component and templated node is just.. a bunch of nodes,
@@ -194,13 +194,10 @@ with their own standalone callbacks for scheduling tear upa and down.
 
 It's also possible to use an extension in Chrome for debugging components.
 
-As already mentioned, I wanted to make a build free module, so it's actually
-possible to run jsPlus in production without any builer. To do so, remember to
-set up a global
+As already mentioned, I wanted to make a build free module, so this framework is
+actually always production ready!
 
-```
-globalThis._$$_MODE = "production";
-import {_$, _$$, router, INFO} from "jsPlus.js";
-```
-
-before importing the module itself.
+When clicking on the extension icon, the framework will be changed so that to
+send signals to extension, about nodes that are added and removed. Well, this is
+done lazily, and so there is no need to specify whether your extension is
+production ready or not.

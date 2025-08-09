@@ -16,7 +16,7 @@ let _DEBUG_COUNT = 0;
  */
 function DEBUG_send_contentjs(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
-		node[METADATA].id ??= _DEBUG_COUNT++; // add unique id the first time
+		node[METADATA].id ??= _DEBUG_COUNT++;
 
 		const new_node_msg = new CustomEvent("_$_dom_info", {
 			detail: { action, ...node[METADATA], ...extra },
@@ -32,12 +32,16 @@ function DEBUG_send_contentjs(node, action, extra) {
 }
 
 // when receiving a request from the extension, send over every node present
-document.addEventListener("_$_handshake", function () {
-	_IS_DEBUG_OPEN = true;
-	// setup the document and send signal to the content.js
-	document[METADATA] = { node_type: "setup" };
-	DEBUG_send_contentjs(document, "add", { env: ENV });
-	if (ENV === "development") {
+document.addEventListener("_$_handshake", function ({ detail: { action } }) {
+	if (action === "exists") {
+		// setup the document and send signal to the content.js
+		_IS_DEBUG_OPEN = true;
+		document[METADATA] = { node_type: "setup" };
+		DEBUG_send_contentjs(document, "add");
+		_IS_DEBUG_OPEN = false;
+	} else if (action === "open" && !_IS_DEBUG_OPEN) {
+		// send a snapshot of the current DOM if the debugging is still closed
+		_IS_DEBUG_OPEN = true;
 		const node_iterator = document.createNodeIterator(document);
 		let node = node_iterator.nextNode(); // skip document
 		while ((node = node_iterator.nextNode())) {
@@ -45,12 +49,14 @@ document.addEventListener("_$_handshake", function () {
 				DEBUG_send_contentjs(node, "add");
 			}
 		}
-	} else { // close debugging if the environemt is not development
-		_IS_DEBUG_OPEN = false;
+		// keep the debug open!
 	}
 });
 
 // HTML ELEMENTS
+
+const ONCONNECT = Symbol("OnConnect");
+const ONDISCONNECT = Symbol("OnDisconnect");
 
 class jsPlusPromise extends HTMLElement {
 	constructor(promise) {
@@ -58,7 +64,7 @@ class jsPlusPromise extends HTMLElement {
 		this.style.setProperty("display", "none", "important");
 
 		this[METADATA] = { node_type: "promise" };
-		this.connect = async function () {
+		this[ONCONNECT] = async function () {
 			try {
 				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
@@ -73,8 +79,8 @@ class jsPlusPromise extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
-		this.connect?.();
-		delete this.connect;
+		this[ONCONNECT]?.();
+		delete this[ONCONNECT];
 	}
 
 	disconnectedCallback() {
@@ -83,34 +89,37 @@ class jsPlusPromise extends HTMLElement {
 }
 customElements.define("jsplus-promise", jsPlusPromise);
 
+const DELIM_END = Symbol("delim_end");
+
 class jsPlusComponent extends HTMLElement {
 	constructor(fun_name, render) {
 		super();
 		this.style.setProperty("display", "none", "important");
 
 		// create delim_end
-		this._$$_delim_end = document.createComment("");
-		this._$$_delim_end[METADATA] = { node_type: "delim_end" };
+		this[DELIM_END] = document.createComment("");
+		this[DELIM_END][METADATA] = { node_type: "delim_end" };
 
 		this[METADATA] = { node_type: "delim", name: fun_name };
-		this.connect = function () {
-			this.after(this._$$_delim_end);
+		this[ONCONNECT] = function () {
+			this.after(this[DELIM_END]);
 			render();
 		};
 	}
 
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
-		DEBUG_send_contentjs(this._$$_delim_end, "add");
-		this.connect?.();
-		delete this.connect;
+		this[ONCONNECT]?.();
+		delete this[ONCONNECT];
+		// in order for the extension and dfs to work, add stuff in between
+		DEBUG_send_contentjs(this[DELIM_END], "add");
 	}
 
 	disconnectedCallback() {
 		DEBUG_send_contentjs(this, "remove");
-		DEBUG_send_contentjs(this._$$_delim_end, "remove");
-		this._$$_tear_down?.();
-		delete this._$$_tear_down;
+		this[ONDISCONNECT]?.();
+		delete this[ONDISCONNECT];
+		DEBUG_send_contentjs(this[DELIM_END], "remove");
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -396,7 +405,7 @@ function _$$(fun) {
 }
 
 function clean_component(delim) {
-	const delim_end = delim._$$_delim_end;
+	const delim_end = delim[DELIM_END];
 	const prev_nodes = [];
 	let next_sibling = delim.nextSibling;
 	while (next_sibling !== delim_end) {
@@ -411,14 +420,14 @@ function clean_component(delim) {
 }
 
 function post_render(delim, state) {
-	delim._$$_tear_down?.call(delim);
-	delete delim._$$_tear_down;
+	delim[ONDISCONNECT]?.call(delim);
+	delete delim[ONDISCONNECT];
 
 	// post render - ignore return values that are not functions
 	const tear_down = state._$$_post_render?.call(delim);
 	delete state._$$_post_render;
 	if (typeof tear_down === "function") {
-		delim._$$_tear_down = tear_down;
+		delim[ONDISCONNECT] = tear_down;
 	}
 }
 
@@ -476,14 +485,6 @@ function router({
 _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
-
-const ENV = (() => {
-	try {
-		return process.env.NODE_ENV;
-	} catch (_) {
-		return globalThis._$$_MODE ?? "development";
-	}
-})();
 
 const INFO = {
 	VERSION: 6,
