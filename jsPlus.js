@@ -1,6 +1,3 @@
-// INFO:
-// It is in general safe to add, remove and move nodes that are not comments or jsplus-schedule.
-
 // DEBUGGING TOOLS
 
 const METADATA = Symbol("Metadata");
