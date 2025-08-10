@@ -201,3 +201,14 @@ When clicking on the extension icon, the framework will be changed so that to
 send signals to extension, about nodes that are added and removed. Well, this is
 done lazily, and so there is no need to specify whether your extension is
 production ready or not.
+
+## Working with other libraries
+
+It is in general safe to use jsPlus along with other libraries, such as jQuery
+or React, given jsPlus flexibility and modularity.
+
+DOM manipulation is ok as far as you don't target directly the custom nodes
+(`jsplus-promise` and `jsplus-component`) and their dependent nodes (comments
+that are end delimiters). This aspect makes jsPlus truly an embeddable
+framework, it can be loaded only when necessary, used to template and create a
+single component at the developer's convenience.
