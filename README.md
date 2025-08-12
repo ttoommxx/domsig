@@ -89,18 +89,22 @@ Here comes the need for Reactivity.
 ## _$$: component
 
 Virtual DOM is amazing, and complicated, and hard to deal with. Well, I didn't
-need it for what I had to do, so I didn't make anything similar, pretty simple!
+need it, so I didn't try to make anything similar, simpler isn't it?
 
-This function passed through many iterations, but the core idea stayed the same
-through different version: fix two marker nodes that are on the same level (have
-the same parent), whatever is in between is your component. So to update your
-component, wipe out what's in between and add new nodes. Pretty straightforward,
-nothing new.
+The function `_$$` passed through many iterations, but the core idea stayed the
+same through different version: create "marker nodes", and whatever is in
+between or inside is your component. So to update your component, wipe out
+what's in it and add new nodes. Pretty straightforward, standard web dev
+approach.
 
-I initially set up the two nodes to be comments and had an observer triggering
-action, but this was a bit too slow and more importantly was pushing me further
-from what I wanted to have, which was a fully embeddable framework. So I changed
-one of the node for a custom element which does everything. Pretty simple!
+I initially set up the two nodes to be comments and had a top observer
+triggering actions depending on their connected state, but this seemed a bit
+slow and, more importantly, was pushing me further away from what I wanted to
+have, which was a fully embeddable framework. So I just changed my framework to
+use a custom element, with `connectedCallback` and `disconnectedCallback`
+properties and place everything in it instead. Setting `display: contents` makes
+it effectively invisible, so that the used does not necessarily know this
+element exists at all. Pretty simple!
 
 `_$$` decorates the "reactive" function, async or not. Here is a summary of what
 it can do:
@@ -204,11 +208,11 @@ production ready or not.
 
 ## Working with other libraries
 
-It is in general safe to use jsPlus along with other libraries, such as jQuery
-or React, given jsPlus flexibility and modularity.
+Given its flexibility and modularity, it is in general safe to use jsPlus along
+with other libraries, such as jQuery or React.
 
-DOM manipulation is ok as far as you don't target directly the custom nodes
-(`jsplus-promise` and `jsplus-component`) and their dependent nodes (comments
-that are end delimiters). This aspect makes jsPlus truly an embeddable
-framework, it can be loaded only when necessary, used to template and create a
-single component at the developer's convenience.
+DOM manipulation should work must fine and can also target directly custom nodes
+(`jsplus-promise` and `jsplus-component`) and nodes inside of them, just don't
+style them!. This aspect makes jsPlus truly an embeddable framework, it can be
+loaded when necessary, used to template and create a single component at the
+developer's convenience.
