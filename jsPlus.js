@@ -86,38 +86,26 @@ class jsPlusPromise extends HTMLElement {
 }
 customElements.define("jsplus-promise", jsPlusPromise);
 
-const DELIM_END = Symbol("delim_end");
-
 class jsPlusComponent extends HTMLElement {
 	constructor(fun_name, render) {
 		super();
-		this.style.setProperty("display", "none", "important");
+		this.style.setProperty("display", "contents", "important");
 
-		// create delim_end
-		this[DELIM_END] = document.createComment("");
-		this[DELIM_END][METADATA] = { node_type: "delim_end" };
-
-		// add metadata to delim
-		this[METADATA] = { node_type: "delim", name: fun_name };
-		this[ONCONNECT] = function () { // first time callback - add delim_end and render
-			this.after(this[DELIM_END]);
-			render();
-		};
+		// add metadata to component
+		this[METADATA] = { node_type: "component", name: fun_name };
+		this[ONCONNECT] = render;
 	}
 
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
-		// the first time we add delim_end to the DOM and then render
 		this[ONCONNECT]?.();
 		delete this[ONCONNECT];
-		DEBUG_send_contentjs(this[DELIM_END], "add");
 	}
 
 	disconnectedCallback() {
 		DEBUG_send_contentjs(this, "remove");
 		this[ONDISCONNECT]?.();
 		delete this[ONDISCONNECT];
-		DEBUG_send_contentjs(this[DELIM_END], "remove");
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -363,7 +351,6 @@ function _$$(fun) {
 				is_rendering = true;
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
-				clean_component(delim);
 
 				// render phase
 				let new_render, res_err, exec_time = Date.now();
@@ -375,57 +362,41 @@ function _$$(fun) {
 				} catch (err) {
 					console.error(err);
 					res_err = { name: err.name, message: err.message };
-					new_render = state._$$_on_fail?.call(delim);
+					new_render = state._$$_on_fail?.call(component);
 				}
 				exec_time = Date.now() - exec_time;
 				delete state._$$_on_fail; // always reset on fail, even when no errors
-				if (new_render != null) { // add the new element if not nullish
-					delim.after(new_render);
-				}
-				DEBUG_send_contentjs(delim, "update", {
+
+				component.replaceChildren(new_render ?? "");
+				DEBUG_send_contentjs(component, "update", {
 					err: res_err,
 					exec_time,
 				});
 
 				// rendering finished, run post render
+				post_render(component, state);
 				is_rendering = false;
-				post_render(delim, state);
 			}
 		}
 
 		seal_property(state, "_$$_render", schedule_render);
 
-		const delim = new jsPlusComponent(fun.name || "*", schedule_render);
+		const component = new jsPlusComponent(fun.name || "*", schedule_render);
 
-		return delim;
+		return component;
 	}
 	return wrapper;
 }
 
-function clean_component(delim) {
-	const delim_end = delim[DELIM_END];
-	const prev_nodes = [];
-	let next_sibling = delim.nextSibling;
-	while (next_sibling !== delim_end) {
-		if (!next_sibling) {
-			throw new Error("Rendering component detatched from DOM");
-		}
-		prev_nodes.push(next_sibling);
-		next_sibling = next_sibling.nextSibling;
-	}
-	// remove them if no error and attach the new elements
-	prev_nodes.forEach((n) => n.remove());
-}
-
-function post_render(delim, state) {
-	delim[ONDISCONNECT]?.call(delim);
-	delete delim[ONDISCONNECT];
+function post_render(component, state) {
+	component[ONDISCONNECT]?.call(component);
+	delete component[ONDISCONNECT];
 
 	// post render - ignore return values that are not functions
-	const tear_down = state._$$_post_render?.call(delim);
+	const tear_down = state._$$_post_render?.call(component);
 	delete state._$$_post_render;
 	if (typeof tear_down === "function") {
-		delim[ONDISCONNECT] = tear_down;
+		component[ONDISCONNECT] = tear_down;
 	}
 }
 
