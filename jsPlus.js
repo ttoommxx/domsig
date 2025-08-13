@@ -31,12 +31,14 @@ function DEBUG_send_contentjs(node, action, extra) {
 // when receiving a request from the extension, send over every node present
 document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	if (action === "exists") {
+		console.log("Handshake from extension received");
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
 		document[METADATA] = { node_type: "setup" };
 		DEBUG_send_contentjs(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
+		console.debug("Opening debug");
 		// send a snapshot of the current DOM if the debugging is still closed
 		_IS_DEBUG_OPEN = true;
 		const node_iterator = document.createNodeIterator(document);
@@ -77,7 +79,7 @@ class jsPlusPromise extends HTMLElement {
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
 		this[ONCONNECT]?.();
-		delete this[ONCONNECT];
+		this[ONCONNECT] = null;
 	}
 
 	disconnectedCallback() {
@@ -91,21 +93,22 @@ class jsPlusComponent extends HTMLElement {
 		super();
 		this.style.setProperty("display", "contents", "important");
 
-		// add metadata to component
+		// add metadata and callbacks to component
 		this[METADATA] = { node_type: "component", name: fun_name };
 		this[ONCONNECT] = render;
+		this[ONDISCONNECT] = null;
 	}
 
 	connectedCallback() {
 		DEBUG_send_contentjs(this, "add");
 		this[ONCONNECT]?.();
-		delete this[ONCONNECT];
+		this[ONCONNECT] = null;
 	}
 
 	disconnectedCallback() {
 		DEBUG_send_contentjs(this, "remove");
 		this[ONDISCONNECT]?.();
-		delete this[ONDISCONNECT];
+		this[ONDISCONNECT] = null;
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -157,9 +160,9 @@ function _$(strings, ...values) {
 	string_template += strings[strings.length - 1];
 
 	const prop_root = document.createElement("template");
-	prop_root.innerHTML = string_template;
+	prop_root.innerHTML = string_template.trim();
 
-	// write the templates
+	// attach DOM related objects to the newly created template
 	templates.forEach((templ) => templ.write(prop_root.content));
 
 	return prop_root.content;
@@ -353,25 +356,22 @@ function _$$(fun) {
 				await Promise.resolve();
 
 				// render phase
-				let new_render, res_err, exec_time = Date.now();
+				let new_render, err, exec_time = Date.now();
 				try {
 					new_render = fun.call(state, ...args);
 					if (_$.is_promise(new_render)) {
 						new_render = await new_render;
 					}
-				} catch (err) {
-					console.error(err);
-					res_err = { name: err.name, message: err.message };
+				} catch (error) {
+					console.error(error);
+					err = { name: error.name, message: error.message };
 					new_render = state._$$_on_fail?.call(component);
 				}
 				exec_time = Date.now() - exec_time;
-				delete state._$$_on_fail; // always reset on fail, even when no errors
+				state._$$_on_fail = null; // always reset on fail, even when no errors
 
 				component.replaceChildren(new_render ?? "");
-				DEBUG_send_contentjs(component, "update", {
-					err: res_err,
-					exec_time,
-				});
+				DEBUG_send_contentjs(component, "update", { err, exec_time });
 
 				// rendering finished, run post render
 				post_render(component, state);
@@ -390,11 +390,11 @@ function _$$(fun) {
 
 function post_render(component, state) {
 	component[ONDISCONNECT]?.call(component);
-	delete component[ONDISCONNECT];
+	component[ONDISCONNECT] = null;
 
 	// post render - ignore return values that are not functions
 	const tear_down = state._$$_post_render?.call(component);
-	delete state._$$_post_render;
+	state._$$_post_render = null;
 	if (typeof tear_down === "function") {
 		component[ONDISCONNECT] = tear_down;
 	}
@@ -404,6 +404,7 @@ seal_property(_$$, "state", function (obj = {}) {
 	obj._$$_render = function () {
 		throw new Error("State not yet initialised");
 	};
+	obj._$$_on_fail = null;
 	return Object.setPrototypeOf(obj, _$$.prototype);
 });
 
@@ -445,7 +446,7 @@ function router({
 				history.pushState(page_state, "", url);
 			}
 			serve_page(page);
-		}, 0);
+		});
 	};
 }
 
