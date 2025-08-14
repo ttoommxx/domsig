@@ -15,16 +15,14 @@ function DEBUG_send_contentjs(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
 		node[METADATA].id ??= _DEBUG_COUNT++;
 
-		const new_node_msg = new CustomEvent("_$_dom_info", {
-			detail: { action, ...node[METADATA], ...extra },
-			bubbles: true,
-			composed: true, // so that it can cross shadown dom and get to document
-		});
-		if (action === "remove") { // the node is removed so we use _DEBUG_COUNT
-			document.dispatchEvent(new_node_msg);
-		} else {
-			node.dispatchEvent(new_node_msg);
-		}
+		const origin_node = action === "remove" ? document : node;
+		origin_node.dispatchEvent(
+			new CustomEvent("_$_dom_info", {
+				detail: { action, ...node[METADATA], ...extra },
+				bubbles: true,
+				composed: true, // so that it can cross shadown dom and get to document
+			}),
+		);
 	}
 }
 
@@ -92,6 +90,7 @@ class jsPlusComponent extends HTMLElement {
 	constructor(fun_name, render) {
 		super();
 		this.style.setProperty("display", "contents", "important");
+		this.setAttribute("role", "none");
 
 		// add metadata and callbacks to component
 		this[METADATA] = { node_type: "component", name: fun_name };
@@ -161,11 +160,12 @@ function _$(strings, ...values) {
 
 	const prop_root = document.createElement("template");
 	prop_root.innerHTML = string_template.trim();
+	const fragment = prop_root.content;
 
 	// attach DOM related objects to the newly created template
-	templates.forEach((templ) => templ.write(prop_root.content));
+	templates.forEach((templ) => templ.write(fragment));
 
-	return prop_root.content;
+	return fragment;
 }
 
 // templating types
@@ -389,7 +389,7 @@ function _$$(fun) {
 }
 
 function post_render(component, state) {
-	component[ONDISCONNECT]?.call(component);
+	component[ONDISCONNECT]?.();
 	component[ONDISCONNECT] = null;
 
 	// post render - ignore return values that are not functions
@@ -400,12 +400,13 @@ function post_render(component, state) {
 	}
 }
 
-seal_property(_$$, "state", function (obj = {}) {
-	obj._$$_render = function () {
+seal_property(_$$, "state", function (state = {}) {
+	state._$$_render = function () {
 		throw new Error("State not yet initialised");
 	};
-	obj._$$_on_fail = null;
-	return Object.setPrototypeOf(obj, _$$.prototype);
+	state._$$_on_fail = null;
+	state._$$_post_render = null;
+	return Object.setPrototypeOf(state, _$$.prototype);
 });
 
 // ROUTER
