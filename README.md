@@ -136,23 +136,25 @@ const my_state = _$$.state();
 StatefulFun.call(my_state, 0);
 ```
 
-To re-render a component, simply call
-
-```
-state._$$_render();
-``
-and renders are batched within the same callback (or even more, if your async function has await points..);
-```
+- To re-render a component, simply call `state._$$_render()` and renders are
+  batched within the same callback (or even more, if your async function has
+  await points..);
 
 States also come with 2 hooks, which, differently from React, are always reset:
 
-- `state._$$_post_render`: run after a new render, synchronously. Collect the
-  return value when it's a function and use it as a cleanup before the next
-  render or when the component is removed from the DOM.
+- `state._$$_post_render`: run after a new render, synchronously. Every time
+  it's set collected the value, which must be a function, and then runs them
+  once after ther other. Collect the return value when it's a function and use
+  it as a cleanup before the next render or when the component is removed from
+  the DOM. Cleanups are run in reverse order.
 
 - `state._$$_on_fail`: run synchronously when the execution of a function fails,
   the return value is then used instead of the current, failed to be executed,
   render.
+
+- `state._$$_find_state`: pass it a property key (string or Symbol) and find a
+  parent state that has such key. If found, return it, otherwise return
+  undefined.
 
 The delimiter is the context provided to both these two hooks, and so it is
 possible to check if the component is still connected to the DOM, for example

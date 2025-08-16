@@ -11,7 +11,7 @@ let _DEBUG_COUNT = 0;
  * @param {string} action action to pass, the supported ones are: add, delete, update
  * @param {Object} extra extra dictionary to unwrap
  */
-function DEBUG_send_contentjs(node, action, extra) {
+function DEBUG_send(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
 		node[METADATA].id ??= _DEBUG_COUNT++;
 
@@ -33,7 +33,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
 		document[METADATA] = { node_type: "setup" };
-		DEBUG_send_contentjs(document, "add");
+		DEBUG_send(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
 		console.debug("Opening debug");
@@ -43,7 +43,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		let node = node_iterator.nextNode(); // skip document
 		while ((node = node_iterator.nextNode())) {
 			if (node[METADATA]) {
-				DEBUG_send_contentjs(node, "add");
+				DEBUG_send(node, "add");
 			}
 		}
 		// keep the debug open!
@@ -53,7 +53,6 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 // HTML ELEMENTS
 
 const ONCONNECT = Symbol("OnConnect");
-const ONDISCONNECT = Symbol("OnDisconnect");
 
 class jsPlusPromise extends HTMLElement {
 	constructor(promise) {
@@ -67,7 +66,7 @@ class jsPlusPromise extends HTMLElement {
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
 			} catch (err) {
 				console.error(err);
-				DEBUG_send_contentjs(this, "update", {
+				DEBUG_send(this, "update", {
 					err: { name: err.name, message: err.message },
 				});
 			}
@@ -75,39 +74,41 @@ class jsPlusPromise extends HTMLElement {
 	}
 
 	connectedCallback() {
-		DEBUG_send_contentjs(this, "add");
-		this[ONCONNECT]?.();
-		this[ONCONNECT] = null;
+		DEBUG_send(this, "add");
+		this[ONCONNECT]();
+		this[ONCONNECT] = noop; // reset it
 	}
 
 	disconnectedCallback() {
-		DEBUG_send_contentjs(this, "remove");
+		DEBUG_send(this, "remove");
 	}
 }
 customElements.define("jsplus-promise", jsPlusPromise);
 
+const STATE = Symbol("State");
+const ONDISCONNECT = Symbol("OnDisconnect");
+
 class jsPlusComponent extends HTMLElement {
-	constructor(fun_name, render) {
+	constructor(fun_name, state) {
 		super();
 		this.style.setProperty("display", "contents", "important");
 		this.setAttribute("role", "none");
 
 		// add metadata and callbacks to component
 		this[METADATA] = { node_type: "component", name: fun_name };
-		this[ONCONNECT] = render;
-		this[ONDISCONNECT] = null;
+		this[STATE] = state;
+		this[ONDISCONNECT] = noop;
 	}
 
 	connectedCallback() {
-		DEBUG_send_contentjs(this, "add");
-		this[ONCONNECT]?.();
-		this[ONCONNECT] = null;
+		DEBUG_send(this, "add");
+		this[STATE]._$$_render(); // when connecting just render the state!
 	}
 
 	disconnectedCallback() {
-		DEBUG_send_contentjs(this, "remove");
-		this[ONDISCONNECT]?.();
-		this[ONDISCONNECT] = null;
+		DEBUG_send(this, "remove");
+		this[ONDISCONNECT]();
+		this[ONDISCONNECT] = noop;
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -291,11 +292,13 @@ seal_property(_$, "templates", []);
 // COMPONENT WRAPPER
 
 /**
- * This function is a decorator that allows creating states in your vanilla js function.
- * Use "this" to access states directly and call the special property this._$$_render to trigger a rerender.
- * You can attach a callback to this._$$_post_render to run after the component has been attached to the DOM.
+ * This function is a decorator that allows creating stateful components in vanilla js.
+ * Use "this" to access the state and call the special property this._$$_render to trigger a rerender.
+ * You can attach callbacks by setting this._$$_post_render as many times as you want.
+ * These callbacks run after the component has been rendered.
  * You can also attach this._$$_on_fail to run a fallback function when the component fails rendereing.
  * In this case, the return value of this._$$_on_fail will be used instead.
+ * Use _$$_find_state to find a property in a parent by passing its key, for example a symbol.
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -355,8 +358,8 @@ function _$$(fun) {
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
 
-				// render phase
-				let new_render, err, exec_time = Date.now();
+				// START render phase
+				let new_render, err, exec_time = performance.now();
 				try {
 					new_render = fun.call(state, ...args);
 					if (_$.is_promise(new_render)) {
@@ -365,49 +368,100 @@ function _$$(fun) {
 				} catch (error) {
 					console.error(error);
 					err = { name: error.name, message: error.message };
-					new_render = state._$$_on_fail?.call(component);
+					new_render = state._$$_on_fail.call(component);
 				}
-				exec_time = Date.now() - exec_time;
-				state._$$_on_fail = null; // always reset on fail, even when no errors
+				exec_time = performance.now() - exec_time;
+				// END render phase
+				state._$$_on_fail = noop; // always reset on fail, even when no errors
 
 				component.replaceChildren(new_render ?? "");
-				DEBUG_send_contentjs(component, "update", { err, exec_time });
 
-				// rendering finished, run post render
-				post_render(component, state);
+				// if removed don't run post render operations
+				if (component.isConnected) {
+					DEBUG_send(component, "update", { err, exec_time });
+					post_render(component, state);
+				}
+
+				// reset post render
+				state[POST_RENDERS] = [];
 				is_rendering = false;
 			}
 		}
 
-		seal_property(state, "_$$_render", schedule_render);
+		const component = new jsPlusComponent(fun.name || "*", state);
 
-		const component = new jsPlusComponent(fun.name || "*", schedule_render);
+		// initiliase the state
+		init_state(state, component, schedule_render);
 
 		return component;
 	}
 	return wrapper;
 }
 
-function post_render(component, state) {
-	component[ONDISCONNECT]?.();
-	component[ONDISCONNECT] = null;
+// state utils
 
-	// post render - ignore return values that are not functions
-	const tear_down = state._$$_post_render?.call(component);
-	state._$$_post_render = null;
-	if (typeof tear_down === "function") {
-		component[ONDISCONNECT] = tear_down;
+const POST_RENDERS = Symbol("post render");
+
+/**
+ * Given a node and an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+ *
+ * @param {Node} node node element
+ * @param {Symbol | string} sym symbol or string to find
+ * @returns {any} the state if found otherwise undefined
+ */
+function find_state(node, sym) {
+	while ((node = node.parentNode)) {
+		if (
+			node instanceof jsPlusComponent &&
+			Object.hasOwn(node[STATE], sym)
+		) {
+			return node[STATE][sym];
+		}
 	}
 }
 
-seal_property(_$$, "state", function (state = {}) {
-	state._$$_render = function () {
-		throw new Error("State not yet initialised");
-	};
-	state._$$_on_fail = null;
-	state._$$_post_render = null;
-	return Object.setPrototypeOf(state, _$$.prototype);
+function post_render(component, state) {
+	// run cleanups
+	component[ONDISCONNECT]();
+
+	// post render
+	const tear_downs = state[POST_RENDERS]
+		.map((fun) => fun.call(component)) // set context to component in post render
+		.filter((res) => typeof res === "function") // ignore non function results
+		.reverse(); // revert! last post render, first clean up
+
+	// update disconnect
+	component[ONDISCONNECT] = () => tear_downs.forEach((fun) => fun());
+}
+
+seal_property(_$$, "state", function (init_obj = {}) {
+	init_obj._$$_on_fail = noop;
+
+	init_obj._$$_render = null;
+	init_obj._$$_find_state = null;
+	init_obj._$$_post_render = null;
+	init_obj[POST_RENDERS] = [];
+
+	return Object.setPrototypeOf(init_obj, _$$.prototype);
 });
+
+function init_state(state, component, schedule_render) {
+	// rendered
+	seal_property(state, "_$$_render", schedule_render);
+	// find state
+	seal_property(state, "_$$_find_state", (sym) => find_state(component, sym));
+	// post render
+	Object.defineProperty(state, "_$$_post_render", {
+		set(fun) {
+			if (typeof fun !== "function") {
+				throw new Error("post render needs to be a function");
+			}
+			state[POST_RENDERS].push(fun);
+		},
+		enumerable: false,
+		configurable: false,
+	});
+}
 
 // ROUTER
 
@@ -457,8 +511,10 @@ _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
 
+function noop() {}
+
 const INFO = {
-	VERSION: 6,
+	VERSION: 7,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "router"],
 	IMMUTABLE_PROPERTIES: ["_$$.state", "_$.templates"],
