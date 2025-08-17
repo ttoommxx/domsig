@@ -1,4 +1,4 @@
-FROM denoland/deno:alpine-2.4.3 AS bundler
+FROM denoland/deno:alpine-2.4.4 AS bundler
 
 WORKDIR /app
 

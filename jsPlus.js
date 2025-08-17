@@ -16,13 +16,15 @@ function DEBUG_send(node, action, extra) {
 		node[METADATA].id ??= _DEBUG_COUNT++;
 
 		const origin_node = action === "remove" ? document : node;
-		origin_node.dispatchEvent(
-			new CustomEvent("_$_dom_info", {
-				detail: { action, ...node[METADATA], ...extra },
-				bubbles: true,
-				composed: true, // so that it can cross shadown dom and get to document
-			}),
-		);
+		if (origin_node.isConnected) {
+			origin_node.dispatchEvent(
+				new CustomEvent("_$_dom_info", {
+					detail: { action, ...node[METADATA], ...extra },
+					bubbles: true,
+					composed: true, // so that it can cross shadown dom and get to document
+				}),
+			);
+		}
 	}
 }
 
@@ -52,15 +54,15 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 
 // HTML ELEMENTS
 
-const ONCONNECT = Symbol("OnConnect");
-
 class jsPlusPromise extends HTMLElement {
+	#onconnect;
+
 	constructor(promise) {
 		super();
 		this.style.setProperty("display", "none", "important");
 
 		this[METADATA] = { node_type: "promise" };
-		this[ONCONNECT] = async function () {
+		this.#onconnect = async function () {
 			try {
 				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
@@ -75,8 +77,8 @@ class jsPlusPromise extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this[ONCONNECT]();
-		this[ONCONNECT] = noop; // reset it
+		this.#onconnect();
+		this.#onconnect = noop; // reset it
 	}
 
 	disconnectedCallback() {
@@ -172,9 +174,7 @@ function _$(strings, ...values) {
 // templating types
 
 class _$_proc_node {
-	constructor() {
-		this.queue = [];
-	}
+	queue = [];
 	is(value) {
 		return value instanceof Node || _$.is_promise(value);
 	}
@@ -198,9 +198,7 @@ class _$_proc_node {
 }
 
 class _$_proc_events {
-	constructor() {
-		this.queue = [];
-	}
+	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
 			typeof prev_t === "string" &&
@@ -227,9 +225,7 @@ class _$_proc_events {
 }
 
 class _$_proc_css {
-	constructor() {
-		this.queue = [];
-	}
+	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
 			typeof prev_t === "string" &&
@@ -254,9 +250,7 @@ class _$_proc_css {
 }
 
 class _$_proc_ref {
-	constructor() {
-		this.queue = [];
-	}
+	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
 			typeof prev_t === "string" &&
@@ -368,22 +362,23 @@ function _$$(fun) {
 				} catch (error) {
 					console.error(error);
 					err = { name: error.name, message: error.message };
-					new_render = state._$$_on_fail.call(component);
+					try {
+						new_render = state._$$_on_fail.call(component);
+					} catch (e) {
+						console.error(e);
+						new_render = null; // put nothing
+					}
 				}
 				exec_time = performance.now() - exec_time;
 				// END render phase
 				state._$$_on_fail = noop; // always reset on fail, even when no errors
 
 				component.replaceChildren(new_render ?? "");
+				DEBUG_send(component, "update", { err, exec_time });
 
-				// if removed don't run post render operations
-				if (component.isConnected) {
-					DEBUG_send(component, "update", { err, exec_time });
-					post_render(component, state);
-				}
+				// run post render
+				run_post_render(component, state);
 
-				// reset post render
-				state[POST_RENDERS] = [];
 				is_rendering = false;
 			}
 		}
@@ -420,29 +415,53 @@ function find_state(node, sym) {
 	}
 }
 
-function post_render(component, state) {
+/**
+ * Run disconnect from previous render and run_post_render actions.
+ * If any error happens, interrupt the current execution and just save the clean ups that have been elaborated.
+ *
+ * @param {jsPlusComponent} component component
+ * @param {_$$} state state
+ */
+function run_post_render(component, state) {
 	// run cleanups
 	component[ONDISCONNECT]();
 
-	// post render
+	// run post renders and update teardowns
 	const tear_downs = state[POST_RENDERS]
-		.map((fun) => fun.call(component)) // set context to component in post render
-		.filter((res) => typeof res === "function") // ignore non function results
-		.reverse(); // revert! last post render, first clean up
+		.map((tear_up) => {
+			try {
+				return tear_up.call(component);
+			} catch (e) {
+				console.error(e);
+			}
+		})
+		.filter((res) => typeof res === "function")
+		.reverse();
 
 	// update disconnect
-	component[ONDISCONNECT] = () => tear_downs.forEach((fun) => fun());
+	component[ONDISCONNECT] = () =>
+		tear_downs.forEach((tear_down) => {
+			try {
+				tear_down.call(component);
+			} catch (e) {
+				console.error(e);
+			}
+		});
+
+	// reset post render
+	state[POST_RENDERS] = [];
 }
 
-seal_property(_$$, "state", function (init_obj = {}) {
-	init_obj._$$_on_fail = noop;
+seal_property(_$$, "state", function (state = {}) {
+	state._$$_on_fail = noop;
 
-	init_obj._$$_render = null;
-	init_obj._$$_find_state = null;
-	init_obj._$$_post_render = null;
-	init_obj[POST_RENDERS] = [];
+	state._$$_render = null;
+	state._$$_find_state = null;
 
-	return Object.setPrototypeOf(init_obj, _$$.prototype);
+	state[POST_RENDERS] = [];
+	state._$$_post_render = null;
+
+	return Object.setPrototypeOf(state, _$$.prototype);
 });
 
 function init_state(state, component, schedule_render) {
