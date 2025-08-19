@@ -31,14 +31,14 @@ function DEBUG_send(node, action, extra) {
 // when receiving a request from the extension, send over every node present
 document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	if (action === "exists") {
-		console.log("Handshake from extension received");
+		_log("log", "debug", "Handshake from extension received");
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
 		document[METADATA] = { node_type: "setup" };
 		DEBUG_send(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
-		console.debug("Opening debug");
+		_log("debug", "debug", "Opening debug");
 		// send a snapshot of the current DOM if the debugging is still closed
 		_IS_DEBUG_OPEN = true;
 		const node_iterator = document.createNodeIterator(document);
@@ -67,7 +67,7 @@ class jsPlusPromise extends HTMLElement {
 				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
 			} catch (err) {
-				console.error(err);
+				_log("error", "promise", err);
 				DEBUG_send(this, "update", {
 					err: { name: err.name, message: err.message },
 				});
@@ -360,12 +360,12 @@ function _$$(fun) {
 						new_render = await new_render;
 					}
 				} catch (error) {
-					console.error(error);
+					_log("error", "component", error);
 					err = { name: error.name, message: error.message };
 					try {
 						new_render = state._$$_on_fail.call(component);
 					} catch (e) {
-						console.error(e);
+						_log("error", "fallback-component", e);
 						new_render = null; // put nothing
 					}
 				}
@@ -432,7 +432,7 @@ function run_post_render(component, state) {
 			try {
 				return tear_up.call(component);
 			} catch (e) {
-				console.error(e);
+				_log("error", "post-render", e);
 			}
 		})
 		.filter((res) => typeof res === "function")
@@ -444,7 +444,7 @@ function run_post_render(component, state) {
 			try {
 				tear_down.call(component);
 			} catch (e) {
-				console.error(e);
+				_log("error", "clean-up", e);
 			}
 		});
 
@@ -502,7 +502,7 @@ function router({
 	get_page = () => globalThis.location.pathname,
 	put_page = (page) => [{}, page],
 }) {
-	console.debug("Using jsPlus router");
+	_log("debug", "router", "Using jsPlus router");
 
 	globalThis.addEventListener("popstate", (event) => {
 		serve_page(get_page(event));
@@ -529,6 +529,10 @@ function router({
 _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
+
+function _log(type, source, message) {
+	console[type](`jsPlus ${source}:`, message);
+}
 
 function noop() {}
 
