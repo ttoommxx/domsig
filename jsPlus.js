@@ -14,12 +14,13 @@ let _DEBUG_COUNT = 0;
 function DEBUG_send(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
 		node[METADATA].id ??= _DEBUG_COUNT++;
+		Object.assign(node[METADATA], extra);
 
 		const origin_node = action === "remove" ? document : node;
 		if (origin_node.isConnected) {
 			origin_node.dispatchEvent(
 				new CustomEvent("_$_dom_info", {
-					detail: { action, ...node[METADATA], ...extra },
+					detail: { action, ...node[METADATA] },
 					bubbles: true,
 					composed: true, // so that it can cross shadown dom and get to document
 				}),
@@ -54,31 +55,29 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 
 // HTML ELEMENTS
 
-class jsPlusPromise extends HTMLElement {
-	#onconnect;
+const ONCONNECT = Symbol("OnConnect");
 
+class jsPlusPromise extends HTMLElement {
 	constructor(promise) {
 		super();
 		this.style.setProperty("display", "none", "important");
 
 		this[METADATA] = { node_type: "promise" };
-		this.#onconnect = async function () {
+		this[ONCONNECT] = async function () {
+			this[ONCONNECT] = noop;
 			try {
 				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
-			} catch (err) {
-				_log("error", "promise", err);
-				DEBUG_send(this, "update", {
-					err: { name: err.name, message: err.message },
-				});
+			} catch (e) {
+				_log("error", "promise", e);
+				this.remove();
 			}
 		};
 	}
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this.#onconnect();
-		this.#onconnect = noop; // reset it
+		this[ONCONNECT]();
 	}
 
 	disconnectedCallback() {
@@ -99,32 +98,24 @@ class jsPlusComponent extends HTMLElement {
 		// add metadata and callbacks to component
 		this[METADATA] = { node_type: "component", name: fun_name };
 		this[STATE] = state;
+		this[ONCONNECT] = function () {
+			this[ONCONNECT] = noop;
+			this[STATE]._$$_render();
+		};
 		this[ONDISCONNECT] = noop;
 	}
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this[STATE]._$$_render(); // when connecting just render the state!
+		this[ONCONNECT]();
 	}
 
 	disconnectedCallback() {
 		DEBUG_send(this, "remove");
 		this[ONDISCONNECT]();
-		this[ONDISCONNECT] = noop;
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
-
-// MODULE UTILS
-
-function seal_property(obj, name, val) {
-	Object.defineProperty(obj, name, {
-		value: val,
-		enumerable: false,
-		configurable: false,
-		writable: false,
-	});
-}
 
 // TEMPLATING FUNCTION
 
@@ -352,32 +343,37 @@ function _$$(fun) {
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
 
-				// START render phase
-				let new_render, err, exec_time = performance.now();
-				try {
-					new_render = fun.call(state, ...args);
-					if (_$.is_promise(new_render)) {
-						new_render = await new_render;
-					}
-				} catch (error) {
-					_log("error", "component", error);
-					err = { name: error.name, message: error.message };
-					try {
-						new_render = state._$$_on_fail.call(component);
-					} catch (e) {
-						_log("error", "fallback-component", e);
-						new_render = null; // put nothing
-					}
+				// run cleanups, if error (return true) then fallback element
+				let is_err = component[ONDISCONNECT]();
+				if (is_err) {
+					replace_fallback(component, state);
+					return;
 				}
-				exec_time = performance.now() - exec_time;
-				// END render phase
-				state._$$_on_fail = noop; // always reset on fail, even when no errors
 
-				component.replaceChildren(new_render ?? "");
-				DEBUG_send(component, "update", { err, exec_time });
+				try {
+					// START render phase
+					let exec_time = performance.now();
+					let new_render = fun.call(state, ...args);
+					if (_$.is_promise(new_render)) {
+						new_render = await new_render; // ONLY AWAIT POINT!
+					}
+					exec_time = performance.now() - exec_time;
+					// END render phase
+
+					component.replaceChildren(...faux_array(new_render));
+					DEBUG_send(component, "update", { exec_time });
+				} catch (e) {
+					_log("error", "component", e);
+					replace_fallback(component, state);
+					return;
+				}
 
 				// run post render
-				run_post_render(component, state);
+				is_err = run_post_render(component, state);
+				if (is_err) {
+					replace_fallback(component, state);
+					return;
+				}
 
 				is_rendering = false;
 			}
@@ -416,40 +412,67 @@ function find_state(node, sym) {
 }
 
 /**
+ * Replace component with fallback element.
+ *
+ * @param {Node} component current component
+ * @param {_$$} state state associated with the component
+ */
+function replace_fallback(component, state) {
+	let fallback;
+	try {
+		fallback = state._$$_on_fail.call(component);
+	} catch (e) {
+		_log("error", "fallback-component", e);
+		fallback = null;
+	}
+
+	component.replaceWith(...faux_array(fallback));
+	state._$$_on_fail = noop; // reset state on fail
+}
+
+/**
  * Run disconnect from previous render and run_post_render actions.
  * If any error happens, interrupt the current execution and just save the clean ups that have been elaborated.
  *
  * @param {jsPlusComponent} component component
  * @param {_$$} state state
+ * @returns {boolean} return true if an error was encountered in post render
  */
 function run_post_render(component, state) {
-	// run cleanups
-	component[ONDISCONNECT]();
+	let tear_up_err = false;
 
-	// run post renders and update teardowns
-	const tear_downs = state[POST_RENDERS]
-		.map((tear_up) => {
-			try {
-				return tear_up.call(component);
-			} catch (e) {
-				_log("error", "post-render", e);
+	const tear_downs = [];
+
+	// run post renders and update teardowns, if error stop!
+	for (const tear_up of state[POST_RENDERS]) {
+		try {
+			const res = tear_up.call(component);
+			if (typeof res === "function") {
+				tear_downs.unshift(res);
 			}
-		})
-		.filter((res) => typeof res === "function")
-		.reverse();
+		} catch (e) {
+			_log("error", "post-render", e);
+			tear_up_err = true;
+			break; // break if there is an error
+		}
+	}
+	state[POST_RENDERS] = []; // reset post render
 
-	// update disconnect
-	component[ONDISCONNECT] = () =>
+	component[ONDISCONNECT] = function () {
+		component[ONDISCONNECT] = noop;
+		let tear_down_err = false;
 		tear_downs.forEach((tear_down) => {
 			try {
 				tear_down.call(component);
 			} catch (e) {
 				_log("error", "clean-up", e);
+				tear_down_err = true; // don't interrupt tears down
 			}
 		});
+		return tear_down_err;
+	};
 
-	// reset post render
-	state[POST_RENDERS] = [];
+	return tear_up_err;
 }
 
 seal_property(_$$, "state", function (state = {}) {
@@ -534,7 +557,20 @@ function _log(type, source, message) {
 	console[type](`jsPlus ${source}:`, message);
 }
 
+function seal_property(obj, name, val) {
+	Object.defineProperty(obj, name, {
+		value: val,
+		enumerable: false,
+		configurable: false,
+		writable: false,
+	});
+}
+
 function noop() {}
+
+function faux_array(elem) {
+	return elem != null ? [elem] : [];
+}
 
 const INFO = {
 	VERSION: 7,
