@@ -346,7 +346,7 @@ function _$$(fun) {
 				// run cleanups, if error (return true) then fallback element
 				let is_err = component[ONDISCONNECT]();
 				if (is_err) {
-					replace_fallback(component, state);
+					await replace_fallback(component, state);
 					return;
 				}
 
@@ -360,18 +360,18 @@ function _$$(fun) {
 					exec_time = performance.now() - exec_time;
 					// END render phase
 
-					component.replaceChildren(...faux_array(new_render));
+					component.replaceChildren(...null_array(new_render));
 					DEBUG_send(component, "update", { exec_time });
 				} catch (e) {
 					_log("error", "component", e);
-					replace_fallback(component, state);
+					await replace_fallback(component, state);
 					return;
 				}
 
 				// run post render
 				is_err = run_post_render(component, state);
 				if (is_err) {
-					replace_fallback(component, state);
+					await replace_fallback(component, state);
 					return;
 				}
 
@@ -417,17 +417,18 @@ function find_state(node, sym) {
  * @param {Node} component current component
  * @param {_$$} state state associated with the component
  */
-function replace_fallback(component, state) {
+async function replace_fallback(component, state) {
 	let fallback;
 	try {
-		fallback = state._$$_on_fail.call(component);
+		fallback = state._$$_on_fail?.call(component);
+		if (_$.is_promise(fallback)) {
+			fallback = await fallback;
+		}
 	} catch (e) {
 		_log("error", "fallback-component", e);
 		fallback = null;
 	}
-
-	component.replaceWith(...faux_array(fallback));
-	state._$$_on_fail = noop; // reset state on fail
+	component.replaceWith(...null_array(fallback));
 }
 
 /**
@@ -476,7 +477,7 @@ function run_post_render(component, state) {
 }
 
 seal_property(_$$, "state", function (state = {}) {
-	state._$$_on_fail = noop;
+	state._$$_on_fail = null;
 
 	state._$$_render = null;
 	state._$$_find_state = null;
@@ -568,7 +569,7 @@ function seal_property(obj, name, val) {
 
 function noop() {}
 
-function faux_array(elem) {
+function null_array(elem) {
 	return elem != null ? [elem] : [];
 }
 

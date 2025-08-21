@@ -148,6 +148,22 @@ States also come with 2 hooks, which, differently from React, are always reset:
   it as a cleanup before the next render or when the component is removed from
   the DOM. Cleanups are run in reverse order.
 
+  It is possible to cache post renders by using closure and references, here is
+  an example:
+
+  ```
+  const Test = _$$(function Test() {
+    this.count = (this.count ?? 0)+1; // increment each execution
+    const init_count = this.count;
+    this.cache_post_render ??= () => console.log(init_count);
+    this._$$_post_render = this.cache_post_render;
+  })
+  ```
+
+  If a post render fails, the component is cleaned up using the collected clean
+  ups and unmounted and the fallback element is computed. Similarly if a clean
+  up fails. Clean ups are always run, even if one of them fails.
+
 - `state._$$_on_fail`: run synchronously when the execution of a function fails,
   the return value is then used instead of the current, failed to be executed,
   render.
