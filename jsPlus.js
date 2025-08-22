@@ -53,9 +53,11 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	}
 });
 
-// HTML ELEMENTS
+// HTML CUSTOM ELEMENTS
 
 const ONCONNECT = Symbol("OnConnect");
+const ONDISCONNECT = Symbol("OnDisconnect");
+const STATE = Symbol("State");
 
 class jsPlusPromise extends HTMLElement {
 	constructor(promise) {
@@ -85,9 +87,6 @@ class jsPlusPromise extends HTMLElement {
 	}
 }
 customElements.define("jsplus-promise", jsPlusPromise);
-
-const STATE = Symbol("State");
-const ONDISCONNECT = Symbol("OnDisconnect");
 
 class jsPlusComponent extends HTMLElement {
 	constructor(fun_name, state) {
@@ -276,6 +275,9 @@ seal_property(_$, "templates", []);
 
 // COMPONENT WRAPPER
 
+const IS_RENDERING = Symbol("IsRendering");
+const POST_RENDERS = Symbol("post render");
+
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and call the special property this._$$_render to trigger a rerender.
@@ -331,56 +333,27 @@ function _$$(fun) {
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
+	const fun_name = fun.name || "*";
 
 	function wrapper(...args) {
 		// state can be passed as context, if now create a new one
 		const state = this instanceof _$$ ? this : _$$.state();
-		let is_rendering = false;
+		const component = new jsPlusComponent(fun_name, state);
+		const og_fun = fun.bind(state, ...args);
 
 		async function schedule_render() {
-			if (!is_rendering) {
-				is_rendering = true;
+			if (!state[IS_RENDERING]) {
+				state[IS_RENDERING] = true;
 				// yield control back to the event loop and batch state updates
 				await Promise.resolve();
-
-				// run cleanups, if error (return true) then fallback element
-				let is_err = component[ONDISCONNECT]();
-				if (is_err) {
-					await replace_fallback(component, state);
-					return;
-				}
-
 				try {
-					// START render phase
-					let exec_time = performance.now();
-					let new_render = fun.call(state, ...args);
-					if (_$.is_promise(new_render)) {
-						new_render = await new_render; // ONLY AWAIT POINT!
-					}
-					exec_time = performance.now() - exec_time;
-					// END render phase
-
-					component.replaceChildren(...null_array(new_render));
-					DEBUG_send(component, "update", { exec_time });
+					await render(component, state, og_fun);
 				} catch (e) {
-					_log("error", "component", e);
+					_log("error", "rendering", e);
 					await replace_fallback(component, state);
-					return;
 				}
-
-				// run post render
-				is_err = run_post_render(component, state);
-				if (is_err) {
-					await replace_fallback(component, state);
-					return;
-				}
-
-				is_rendering = false;
 			}
 		}
-
-		const component = new jsPlusComponent(fun.name || "*", state);
-
 		// initiliase the state
 		init_state(state, component, schedule_render);
 
@@ -389,26 +362,72 @@ function _$$(fun) {
 	return wrapper;
 }
 
-// state utils
+/**
+ * Render the new component, does the following, in order:
+ * - cleanup, if any fail do as much as you can and then throw
+ * - render the new component and place it in the children
+ * - run post render and collect the cleanups
+ *
+ * @param {jsPlusComponent} component
+ * @param {_$$} state
+ * @param {function(): any} og_fun calls the original function with its context set to state and its original arguments
+ */
+async function render(component, state, og_fun) {
+	// run cleanups
+	component[ONDISCONNECT]();
 
-const POST_RENDERS = Symbol("post render");
+	// render phase
+	let exec_time = performance.now();
+	let new_render = og_fun();
+	if (_$.is_promise(new_render)) {
+		new_render = await new_render; // ONLY AWAIT POINT!
+	}
+	exec_time = performance.now() - exec_time;
+	component.replaceChildren(...null_array(new_render));
+	DEBUG_send(component, "update", { exec_time });
+
+	// run post renders
+	run_post_render(component, state);
+
+	// if no error is_rendering
+	state[IS_RENDERING] = false;
+}
 
 /**
- * Given a node and an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+ * Run disconnect from previous render and run_post_render actions.
  *
- * @param {Node} node node element
- * @param {Symbol | string} sym symbol or string to find
- * @returns {any} the state if found otherwise undefined
+ * @param {jsPlusComponent} component
+ * @param {_$$} state
  */
-function find_state(node, sym) {
-	while ((node = node.parentNode)) {
-		if (
-			node instanceof jsPlusComponent &&
-			Object.hasOwn(node[STATE], sym)
-		) {
-			return node[STATE][sym];
+function run_post_render(component, state) {
+	const tear_downs = [];
+
+	// create new cleanup function
+	component[ONDISCONNECT] = function () {
+		component[ONDISCONNECT] = noop; // reset disconnect
+
+		let is_err = false;
+		tear_downs.forEach((tear_down) => {
+			try {
+				tear_down.call(component);
+			} catch (e) {
+				_log("error", "clean-up", e);
+				is_err = true;
+			}
+		});
+		if (is_err) {
+			throw new Error("Cleanup failed");
+		}
+	};
+
+	// run post renders and update teardowns, if error stop!
+	for (const tear_up of state[POST_RENDERS]) {
+		const res = tear_up.call(component);
+		if (typeof res === "function") {
+			tear_downs.unshift(res);
 		}
 	}
+	state[POST_RENDERS] = []; // reset post renders
 }
 
 /**
@@ -431,63 +450,48 @@ async function replace_fallback(component, state) {
 	component.replaceWith(...null_array(fallback));
 }
 
+// STATE utils
+
 /**
- * Run disconnect from previous render and run_post_render actions.
- * If any error happens, interrupt the current execution and just save the clean ups that have been elaborated.
+ * Given a node and an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
  *
- * @param {jsPlusComponent} component component
- * @param {_$$} state state
- * @returns {boolean} return true if an error was encountered in post render
+ * @param {Node} node node element
+ * @param {Symbol | string} sym symbol or string to find
+ * @returns {any} the property of the state if found otherwise undefined
  */
-function run_post_render(component, state) {
-	let tear_up_err = false;
-
-	const tear_downs = [];
-
-	// run post renders and update teardowns, if error stop!
-	for (const tear_up of state[POST_RENDERS]) {
-		try {
-			const res = tear_up.call(component);
-			if (typeof res === "function") {
-				tear_downs.unshift(res);
-			}
-		} catch (e) {
-			_log("error", "post-render", e);
-			tear_up_err = true;
-			break; // break if there is an error
+function find_state(node, sym) {
+	while ((node = node.parentNode)) {
+		if (
+			node instanceof jsPlusComponent &&
+			Object.hasOwn(node[STATE], sym)
+		) {
+			return node[STATE][sym];
 		}
 	}
-	state[POST_RENDERS] = []; // reset post render
-
-	component[ONDISCONNECT] = function () {
-		component[ONDISCONNECT] = noop;
-		let tear_down_err = false;
-		tear_downs.forEach((tear_down) => {
-			try {
-				tear_down.call(component);
-			} catch (e) {
-				_log("error", "clean-up", e);
-				tear_down_err = true; // don't interrupt tears down
-			}
-		});
-		return tear_down_err;
-	};
-
-	return tear_up_err;
 }
 
 seal_property(_$$, "state", function (state = {}) {
-	state._$$_on_fail = null;
-
-	state._$$_render = null;
-	state._$$_find_state = null;
-
 	state[POST_RENDERS] = [];
-	state._$$_post_render = null;
-
+	state[IS_RENDERING] = false;
 	return Object.setPrototypeOf(state, _$$.prototype);
 });
 
+/**
+ * Initialize a state. Most notably, it has the following public properties:
+ * - _$$_on_fail: run on fail to get a fallback element or something else
+ * - _$$_render: render new component
+ * - _$$_find_state: find property of parent state
+ * - _$$_post_render: register handler to run after rendering
+ *
+ * and the following private properties
+ * - POST_RENDERS: collect all post renders into a list
+ * - IS_RENDERING: true or false depending whether the component has finished rendering or not
+ * The private properties are added at creation time.
+ *
+ * @param {_$$} state
+ * @param {jsPlusComponent} component
+ * @param {function()} schedule_render
+ */
 function init_state(state, component, schedule_render) {
 	// rendered
 	seal_property(state, "_$$_render", schedule_render);
@@ -504,6 +508,7 @@ function init_state(state, component, schedule_render) {
 		enumerable: false,
 		configurable: false,
 	});
+	// on fail is NOT initialized, it's up to the user to set it or not
 }
 
 // ROUTER
@@ -554,8 +559,8 @@ _$.is_promise = function (obj) {
 	return obj instanceof Promise;
 };
 
-function _log(type, source, message) {
-	console[type](`jsPlus ${source}:`, message);
+function _log(type, source, ...messages) {
+	console[type](`jsPlus ${source}:`, ...messages);
 }
 
 function seal_property(obj, name, val) {
