@@ -55,14 +55,15 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 
 // HTML CUSTOM ELEMENTS
 
-const ONCONNECT = Symbol("OnConnect");
-const ONDISCONNECT = Symbol("OnDisconnect");
+const ONCONNECT = Symbol("On Connect");
+const ONDISCONNECT = Symbol("On Disconnect");
 const STATE = Symbol("State");
 
 class jsPlusPromise extends HTMLElement {
 	constructor(promise) {
 		super();
 		this.style.setProperty("display", "none", "important");
+		this.setAttribute("role", "none");
 
 		this[METADATA] = { node_type: "promise" };
 		this[ONCONNECT] = async function () {
@@ -275,8 +276,8 @@ seal_property(_$, "templates", []);
 
 // COMPONENT WRAPPER
 
-const IS_RENDERING = Symbol("IsRendering");
-const POST_RENDERS = Symbol("post render");
+const IS_RENDERING = Symbol("Is Rendering");
+const POST_RENDERS = Symbol("Post Render");
 
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
@@ -354,7 +355,6 @@ function _$$(fun) {
 				}
 			}
 		}
-		// initiliase the state
 		init_state(state, component, schedule_render);
 
 		return component;
@@ -389,7 +389,7 @@ async function render(component, state, og_fun) {
 	// run post renders
 	run_post_render(component, state);
 
-	// if no error is_rendering
+	// if no error reset is_rendering
 	state[IS_RENDERING] = false;
 }
 
