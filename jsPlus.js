@@ -345,7 +345,7 @@ function _$$(fun) {
 
 	function wrapper(...args) {
 		// create a state if it's not already set as context, and then initialise it
-		const state = this instanceof _$$ ? this : new State();
+		const state = this instanceof State ? this : new State();
 		const component = new jsPlusComponent(fun_name, state);
 
 		state[INITIALIZE](component, fun.bind(state, ...args));
