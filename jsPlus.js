@@ -272,12 +272,13 @@ const TEMPLATES = [
 	_$_proc_ref,
 ];
 
-seal_property(_$, "templates", []);
+_$.templates = [];
 
 // COMPONENT WRAPPER
 
 const IS_RENDERING = Symbol("Is Rendering");
 const POST_RENDERS = Symbol("Post Render");
+const INITIALIZE = Symbol("Initialize State");
 
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
@@ -287,7 +288,9 @@ const POST_RENDERS = Symbol("Post Render");
  * You can also attach this._$$_on_fail to run a fallback function when the component fails rendereing.
  * In this case, the return value of this._$$_on_fail will be used instead.
  * Use _$$_find_state to find a property in a parent by passing its key, for example a symbol.
- * Use _$$_is_rendering to check if the component is rendering. This is particularly useful when the component is asynchronous, as the rendering might happen on different callstacks.
+ * Use _$$_is_rendering to check if the component is rendering.
+ * This is particularly useful when the component is asynchronous, as the rendering might happen on different callstacks.
+ * Run _$$_component to access the jsPlusComponent element holding the result of rendering.
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -332,6 +335,9 @@ const POST_RENDERS = Symbol("Post Render");
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
+	if (fun === STATE) {
+		return; // this is so that the test state instanceof _$$ passes
+	}
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
@@ -339,11 +345,10 @@ function _$$(fun) {
 
 	function wrapper(...args) {
 		// create a state if it's not already set as context, and then initialise it
-		const state = this instanceof _$$ ? this : _$$.state();
+		const state = this instanceof _$$ ? this : new State();
 		const component = new jsPlusComponent(fun_name, state);
-		const og_fun = fun.bind(state, ...args);
 
-		init_state(state, component, og_fun);
+		state[INITIALIZE](component, fun.bind(state, ...args));
 
 		return component;
 	}
@@ -358,15 +363,15 @@ function _$$(fun) {
  *
  * @param {jsPlusComponent} component
  * @param {_$$} state
- * @param {function(): any} og_fun calls the original function with its context set to state and its original arguments
+ * @param {function(): any} fun calls the original function with its context set to state and its original arguments
  */
-async function render(component, state, og_fun) {
+async function render(component, state, fun) {
 	// run cleanups
 	component[ONDISCONNECT]();
 
 	// render phase
 	let exec_time = performance.now();
-	let new_render = og_fun();
+	let new_render = fun();
 	if (_$.is_promise(new_render)) {
 		new_render = await new_render; // ONLY AWAIT POINT!
 	}
@@ -397,7 +402,7 @@ function run_post_render(component, state) {
 		let is_err = false;
 		tear_downs.forEach((tear_down) => {
 			try {
-				tear_down.call(component);
+				tear_down.call(state);
 			} catch (e) {
 				_log("error", "clean-up", e);
 				is_err = true;
@@ -409,12 +414,12 @@ function run_post_render(component, state) {
 	};
 
 	// run post renders and update teardowns, if error stop!
-	for (const tear_up of state[POST_RENDERS]) {
-		const res = tear_up.call(component);
+	state[POST_RENDERS].forEach((tear_up) => {
+		const res = tear_up.call(state);
 		if (typeof res === "function") {
 			tear_downs.unshift(res);
 		}
-	}
+	});
 	state[POST_RENDERS] = []; // reset post renders
 }
 
@@ -427,7 +432,7 @@ function run_post_render(component, state) {
 async function replace_fallback(component, state) {
 	let fallback;
 	try {
-		fallback = state._$$_on_fail?.call(component);
+		fallback = state._$$_on_fail?.();
 		if (_$.is_promise(fallback)) {
 			fallback = await fallback;
 		}
@@ -441,14 +446,18 @@ async function replace_fallback(component, state) {
 /**
  * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
  * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+ *
+ * @param {jsPlusComponent} component
+ * @param {_$$} state
+ * @param {function(...any): any} fun
  */
-async function schedule_render(state, component, og_fun) {
+async function schedule_render(component, state, fun) {
 	if (!state[IS_RENDERING]) {
 		state[IS_RENDERING] = true;
 		// yield control back to the event loop and batch state updates
 		await Promise.resolve();
 		try {
-			await render(component, state, og_fun);
+			await render(component, state, fun);
 		} catch (e) {
 			_log("error", "rendering", e);
 			await replace_fallback(component, state);
@@ -456,76 +465,78 @@ async function schedule_render(state, component, og_fun) {
 	}
 }
 
-/**
- * Given a node and an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
- *
- * @param {Node} node node element
- * @param {Symbol | string} sym symbol or string to find
- * @returns {any} the property of the state if found otherwise undefined
- */
-function find_state(node, sym) {
-	while ((node = node.parentNode)) {
-		if (
-			node instanceof jsPlusComponent &&
-			Object.hasOwn(node[STATE], sym)
-		) {
-			return node[STATE][sym];
+_$$.state = function () {
+	return new State();
+};
+
+class State extends _$$ {
+	#fun;
+	#component;
+	[POST_RENDERS] = [];
+	[IS_RENDERING] = false;
+
+	constructor() {
+		super(STATE);
+	}
+
+	[INITIALIZE](component, fun) {
+		if (this.#component) {
+			throw new Error("State already initialized");
+		}
+		this.#component = component;
+		this.#fun = fun;
+	}
+
+	/**
+	 * Render the component. The scheduler is async and a promise will be returned.
+	 */
+	_$$_render() {
+		return schedule_render(this.#component, this, this.#fun);
+	}
+
+	/**
+	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+	 *
+	 * @param {Symbol | string} sym symbol or string to find
+	 * @returns {any} the property of the state if found otherwise undefined
+	 */
+	_$$_find_state(sym) {
+		let node = this.#component;
+		while ((node = node.parentNode)) {
+			if (
+				node instanceof jsPlusComponent &&
+				Object.hasOwn(node[STATE], sym)
+			) {
+				return node[STATE][sym];
+			}
 		}
 	}
-}
 
-seal_property(_$$, "state", function (state = {}) {
-	return Object.setPrototypeOf(state, _$$.prototype);
-});
+	/**
+	 * Resiter a function to post render actions
+	 *
+	 * @param {function(...any): any} fun
+	 */
+	set _$$_post_render(fun) {
+		if (typeof fun !== "function") {
+			throw new Error("post render needs to be a function");
+		}
+		this[POST_RENDERS].push(fun);
+	}
 
-/**
- * Initialize a state. Most notably, it has the following public properties:
- * - _$$_render: render new component
- * - _$$_find_state: find property of parent state
- * - _$$_post_render: register handler to run after rendering
- * - _$$_on_fail: run on fail to get a fallback element or something else
- * - _$$_is_rendering: getter to show if the component is rendering
- *
- * and the following private properties
- * - POST_RENDERS: collect all post renders into a list
- * - IS_RENDERING: true or false depending whether the component has finished rendering or not
- * The private properties are added at creation time.
- *
- * @param {_$$} state
- * @param {jsPlusComponent} component
- * @param {function(...any): any} og_fun original function, bound to state as context and its arguments
- */
-function init_state(state, component, og_fun) {
-	// RENDER
-	seal_property(
-		state,
-		"_$$_render",
-		() => schedule_render(state, component, og_fun),
-	);
-	// FIND STATE
-	seal_property(state, "_$$_find_state", (sym) => find_state(component, sym));
-	// POST RENDER
-	state[POST_RENDERS] = [];
-	Object.defineProperty(state, "_$$_post_render", {
-		set(fun) {
-			if (typeof fun !== "function") {
-				throw new Error("post render needs to be a function");
-			}
-			state[POST_RENDERS].push(fun);
-		},
-		enumerable: false,
-		configurable: false,
-	});
-	// ON FAIL is NOT initialized, it's up to the user to set it or not
-	// IS RENDERING
-	state[IS_RENDERING] = false;
-	Object.defineProperty(state, "_$$_is_rendering", {
-		get() {
-			return state[IS_RENDERING];
-		},
-		enumerable: false,
-		configurable: false,
-	});
+	/**
+	 * Return true if the component is rendering
+	 */
+	get _$$_is_rendering() {
+		return this[IS_RENDERING];
+	}
+
+	/**
+	 * Return the component - be careful using this.
+	 */
+	get _$$_component() {
+		return this.#component;
+	}
 }
 
 // ROUTER
@@ -580,15 +591,6 @@ function _log(type, source, ...messages) {
 	console[type](`jsPlus ${source}:`, ...messages);
 }
 
-function seal_property(obj, name, val) {
-	Object.defineProperty(obj, name, {
-		value: val,
-		enumerable: false,
-		configurable: false,
-		writable: false,
-	});
-}
-
 function noop() {}
 
 function null_array(elem) {
@@ -599,8 +601,7 @@ const INFO = {
 	VERSION: 7,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "router"],
-	IMMUTABLE_PROPERTIES: ["_$$.state", "_$.templates"],
-	MUTABLE_PROPERTIES: ["_$.is_promise"],
+	PROPERTIES: ["_$$.state", "_$.templates", "_$.is_promise"],
 };
 
 // EXPORT
