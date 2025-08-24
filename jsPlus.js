@@ -287,6 +287,7 @@ const POST_RENDERS = Symbol("Post Render");
  * You can also attach this._$$_on_fail to run a fallback function when the component fails rendereing.
  * In this case, the return value of this._$$_on_fail will be used instead.
  * Use _$$_find_state to find a property in a parent by passing its key, for example a symbol.
+ * Use _$$_is_rendering to check if the component is rendering. This is particularly useful when the component is asynchronous, as the rendering might happen on different callstacks.
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -337,25 +338,12 @@ function _$$(fun) {
 	const fun_name = fun.name || "*";
 
 	function wrapper(...args) {
-		// state can be passed as context, if now create a new one
+		// create a state if it's not already set as context, and then initialise it
 		const state = this instanceof _$$ ? this : _$$.state();
 		const component = new jsPlusComponent(fun_name, state);
 		const og_fun = fun.bind(state, ...args);
 
-		async function schedule_render() {
-			if (!state[IS_RENDERING]) {
-				state[IS_RENDERING] = true;
-				// yield control back to the event loop and batch state updates
-				await Promise.resolve();
-				try {
-					await render(component, state, og_fun);
-				} catch (e) {
-					_log("error", "rendering", e);
-					await replace_fallback(component, state);
-				}
-			}
-		}
-		init_state(state, component, schedule_render);
+		init_state(state, component, og_fun);
 
 		return component;
 	}
@@ -450,7 +438,23 @@ async function replace_fallback(component, state) {
 	component.replaceWith(...null_array(fallback));
 }
 
-// STATE utils
+/**
+ * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
+ * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+ */
+async function schedule_render(state, component, og_fun) {
+	if (!state[IS_RENDERING]) {
+		state[IS_RENDERING] = true;
+		// yield control back to the event loop and batch state updates
+		await Promise.resolve();
+		try {
+			await render(component, state, og_fun);
+		} catch (e) {
+			_log("error", "rendering", e);
+			await replace_fallback(component, state);
+		}
+	}
+}
 
 /**
  * Given a node and an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
@@ -471,17 +475,16 @@ function find_state(node, sym) {
 }
 
 seal_property(_$$, "state", function (state = {}) {
-	state[POST_RENDERS] = [];
-	state[IS_RENDERING] = false;
 	return Object.setPrototypeOf(state, _$$.prototype);
 });
 
 /**
  * Initialize a state. Most notably, it has the following public properties:
- * - _$$_on_fail: run on fail to get a fallback element or something else
  * - _$$_render: render new component
  * - _$$_find_state: find property of parent state
  * - _$$_post_render: register handler to run after rendering
+ * - _$$_on_fail: run on fail to get a fallback element or something else
+ * - _$$_is_rendering: getter to show if the component is rendering
  *
  * and the following private properties
  * - POST_RENDERS: collect all post renders into a list
@@ -490,14 +493,19 @@ seal_property(_$$, "state", function (state = {}) {
  *
  * @param {_$$} state
  * @param {jsPlusComponent} component
- * @param {function()} schedule_render
+ * @param {function(...any): any} og_fun original function, bound to state as context and its arguments
  */
-function init_state(state, component, schedule_render) {
-	// rendered
-	seal_property(state, "_$$_render", schedule_render);
-	// find state
+function init_state(state, component, og_fun) {
+	// RENDER
+	seal_property(
+		state,
+		"_$$_render",
+		() => schedule_render(state, component, og_fun),
+	);
+	// FIND STATE
 	seal_property(state, "_$$_find_state", (sym) => find_state(component, sym));
-	// post render
+	// POST RENDER
+	state[POST_RENDERS] = [];
 	Object.defineProperty(state, "_$$_post_render", {
 		set(fun) {
 			if (typeof fun !== "function") {
@@ -508,7 +516,16 @@ function init_state(state, component, schedule_render) {
 		enumerable: false,
 		configurable: false,
 	});
-	// on fail is NOT initialized, it's up to the user to set it or not
+	// ON FAIL is NOT initialized, it's up to the user to set it or not
+	// IS RENDERING
+	state[IS_RENDERING] = false;
+	Object.defineProperty(state, "_$$_is_rendering", {
+		get() {
+			return state[IS_RENDERING];
+		},
+		enumerable: false,
+		configurable: false,
+	});
 }
 
 // ROUTER
