@@ -404,7 +404,7 @@ function run_post_render(component, state) {
 			try {
 				tear_down.call(state);
 			} catch (e) {
-				_log("error", "clean-up", e);
+				_log("error", "cleanup", e);
 				is_err = true;
 			}
 		});
@@ -443,30 +443,8 @@ async function replace_fallback(component, state) {
 	component.replaceWith(...null_array(fallback));
 }
 
-/**
- * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
- * The batching is done via microqueue. If the render fails, a fallback component is used instead.
- *
- * @param {jsPlusComponent} component
- * @param {_$$} state
- * @param {function(...any): any} fun
- */
-async function schedule_render(component, state, fun) {
-	if (!state[IS_RENDERING]) {
-		state[IS_RENDERING] = true;
-		// yield control back to the event loop and batch state updates
-		await Promise.resolve();
-		try {
-			await render(component, state, fun);
-		} catch (e) {
-			_log("error", "rendering", e);
-			await replace_fallback(component, state);
-		}
-	}
-}
-
-_$$.state = function () {
-	return new State();
+_$$.state = function (init_obj = {}) {
+	return new State(init_obj);
 };
 
 class State extends _$$ {
@@ -474,9 +452,13 @@ class State extends _$$ {
 	#component;
 	[POST_RENDERS] = [];
 	[IS_RENDERING] = false;
+	_$$_on_fail = null;
 
-	constructor() {
+	constructor(init_obj) {
 		super(STATE);
+		if (init_obj) {
+			Object.assign(this, init_obj);
+		}
 	}
 
 	[INITIALIZE](component, fun) {
@@ -488,10 +470,21 @@ class State extends _$$ {
 	}
 
 	/**
-	 * Render the component. The scheduler is async and a promise will be returned.
+	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
+	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
 	 */
-	_$$_render() {
-		return schedule_render(this.#component, this, this.#fun);
+	async _$$_render() {
+		if (!this[IS_RENDERING]) {
+			this[IS_RENDERING] = true;
+			// yield control back to the event loop and batch state updates
+			await Promise.resolve();
+			try {
+				await render(this.#component, this, this.#fun);
+			} catch (e) {
+				_log("error", "rendering", e);
+				await replace_fallback(this.#component, this);
+			}
+		}
 	}
 
 	/**
