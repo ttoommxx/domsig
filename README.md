@@ -140,7 +140,7 @@ StatefulFun.call(my_state, 0);
   batched within the same callback (or even more, if your async function has
   await points..);
 
-States also come with 2 hooks, which, differently from React, are always reset:
+States also come with differnt hooks:
 
 - `state._$$_post_render`: run after a new render, synchronously. Every time
   it's set collected the value, which must be a function, and then runs them
@@ -162,15 +162,26 @@ States also come with 2 hooks, which, differently from React, are always reset:
 
   If a post render fails, the component is cleaned up using the collected clean
   ups and unmounted and the fallback element is computed. Similarly if a clean
-  up fails. Clean ups are always run, even if one of them fails.
+  up fails. Clean ups are always run, even if one of them fails. Post renders
+  are reset between renders.
 
-- `state._$$_on_fail`: run synchronously when the execution of a function fails,
-  the return value is then used instead of the current, failed to be executed,
-  render.
+- `state._$$_shared`: getter for an object that is accessible from other states.
+  See `_$$_find_shared` and `_$$_on_fail`;
 
-- `state._$$_find_state`: pass it a property key (string or Symbol) and find a
-  parent state that has such key. If found, return it, otherwise return
+- `state_$$_shared._$$_on_fail`: create a function error-boundary. When a
+  subcomponent (or the component itself) throw an error, find the nearest parent
+  with this property and run it. If the return value is async, await on it. Then
+  if the return value is a node, substitute it with the component itself. If not
+  `_$$_on_fail` is found, remove the current component.
+
+- `state._$$_find_shared`: pass it a property key (string or Symbol) and find a
+  parent shared state that has such key. If found, return it, otherwise return
   undefined.
+
+- `state._$$_is_rendering`: return a numeral that indicates the state of
+  rendering.
+
+- `state._$$_component`: return the component associated with the state.
 
 The delimiter is the context provided to both these two hooks, and so it is
 possible to check if the component is still connected to the DOM, for example

@@ -1,7 +1,6 @@
 // DEBUGGING TOOLS
 
-const METADATA = Symbol("Metadata");
-
+const METADATA = new WeakMap();
 let _IS_DEBUG_OPEN = false;
 let _DEBUG_COUNT = 0;
 /**
@@ -13,19 +12,18 @@ let _DEBUG_COUNT = 0;
  */
 function DEBUG_send(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
-		node[METADATA].id ??= _DEBUG_COUNT++;
-		Object.assign(node[METADATA], extra);
+		const metadata = METADATA.get(node);
+		metadata.id ??= _DEBUG_COUNT++;
+		Object.assign(metadata, extra);
 
 		const origin_node = action === "remove" ? document : node;
-		if (origin_node.isConnected) {
-			origin_node.dispatchEvent(
-				new CustomEvent("_$_dom_info", {
-					detail: { action, ...node[METADATA] },
-					bubbles: true,
-					composed: true, // so that it can cross shadown dom and get to document
-				}),
-			);
-		}
+		origin_node.dispatchEvent(
+			new CustomEvent("_$_dom_info", {
+				detail: { action, ...metadata },
+				bubbles: true,
+				composed: true, // so that it can cross shadown dom and get to document
+			}),
+		);
 	}
 }
 
@@ -35,7 +33,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		_log("log", "debug", "Handshake from extension received");
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
-		document[METADATA] = { node_type: "setup" };
+		METADATA.set(document, { node_type: "setup" });
 		DEBUG_send(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
@@ -45,7 +43,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		const node_iterator = document.createNodeIterator(document);
 		let node = node_iterator.nextNode(); // skip document
 		while ((node = node_iterator.nextNode())) {
-			if (node[METADATA]) {
+			if (METADATA.has(node)) {
 				DEBUG_send(node, "add");
 			}
 		}
@@ -55,19 +53,17 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 
 // HTML CUSTOM ELEMENTS
 
-const ONCONNECT = Symbol("On Connect");
-const ONDISCONNECT = Symbol("On Disconnect");
-const STATE = Symbol("State");
-
 class jsPlusPromise extends HTMLElement {
+	#onconnect;
+
 	constructor(promise) {
 		super();
 		this.style.setProperty("display", "none", "important");
 		this.setAttribute("role", "none");
 
-		this[METADATA] = { node_type: "promise" };
-		this[ONCONNECT] = async function () {
-			this[ONCONNECT] = noop;
+		METADATA.set(this, { node_type: "promise" });
+		this.#onconnect = async function () {
+			this.#onconnect = noop;
 			try {
 				const res = await promise;
 				this.replaceWith(res instanceof Node ? res : _$`${res}`);
@@ -80,7 +76,7 @@ class jsPlusPromise extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this[ONCONNECT]();
+		this.#onconnect();
 	}
 
 	disconnectedCallback() {
@@ -90,29 +86,35 @@ class jsPlusPromise extends HTMLElement {
 customElements.define("jsplus-promise", jsPlusPromise);
 
 class jsPlusComponent extends HTMLElement {
-	constructor(fun_name, state) {
+	#onconnect;
+	#ondisconnect;
+
+	constructor(fun, args) {
 		super();
 		this.style.setProperty("display", "contents", "important");
 		this.setAttribute("role", "none");
 
-		// add metadata and callbacks to component
-		this[METADATA] = { node_type: "component", name: fun_name };
-		this[STATE] = state;
-		this[ONCONNECT] = function () {
-			this[ONCONNECT] = noop;
-			this[STATE]._$$_render();
+		METADATA.set(this, { node_type: "component", name: fun.name });
+		SHARED.set(this, {});
+
+		const life_cycles = create_life_cycle();
+		const state = new State(fun, args, this, life_cycles);
+
+		this.#ondisconnect = life_cycles.cleanup;
+		this.#onconnect = function () {
+			this.#onconnect = noop;
+			state._$$_render();
 		};
-		this[ONDISCONNECT] = noop;
 	}
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this[ONCONNECT]();
+		this.#onconnect();
 	}
 
 	disconnectedCallback() {
 		DEBUG_send(this, "remove");
-		this[ONDISCONNECT]();
+		this.#ondisconnect(); // it's already bound to the state
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -276,18 +278,15 @@ _$.templates = [];
 
 // COMPONENT WRAPPER
 
-const IS_RENDERING = Symbol("Is Rendering");
-const POST_RENDERS = Symbol("Post Render");
-const INITIALIZE = Symbol("Initialize State");
-
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and call the special property this._$$_render to trigger a rerender.
  * You can attach callbacks by setting this._$$_post_render as many times as you want.
  * These callbacks run after the component has been rendered.
- * You can also attach this._$$_on_fail to run a fallback function when the component fails rendereing.
- * In this case, the return value of this._$$_on_fail will be used instead.
- * Use _$$_find_state to find a property in a parent by passing its key, for example a symbol.
+ * Access shared states via this._$$_shared
+ * You can also attach this._$$_shared._$$_on_fail as a function to the shared state to register a fallback when the component fails rendereing.
+ * In this case, the return value of _$$_on_fail will be used instead.
+ * Use _$$_find_shared to find a shared property in a parent element, for example a symbol.
  * Use _$$_is_rendering to check if the component is rendering.
  * This is particularly useful when the component is asynchronous, as the rendering might happen on different callstacks.
  * Run _$$_component to access the jsPlusComponent element holding the result of rendering.
@@ -309,23 +308,24 @@ const INITIALIZE = Symbol("Initialize State");
  * 	});
  *
  * @example
- * 	const DisplayCount = _$$(function() {
+ * 	const DisplayCount = _$$(function(ref) {
+ * 		ref.state ??= this;
  * 		this.count ??= 1;
  * 		return _$`<p>${"" + this.count}</p>`;
  * 	})
  *
  * 	function Counter() {
- * 		const child_state = _$$.state();
- * 		child_state.count = 0;
+ * 		const ref = {};
  * 		const increment = () => {
- * 			child_state.count += 1;
- * 			child_state._$$_render();
+ * 			ref.state.count += 1;
+ * 			ref.state._$$_render();
  * 		}
+ *
  * 		return _$`
  * 		<p _$on=${{click: increment}}>
  * 			Click to increment
  * 		</p>
- * 		${DisplayCount.call(child_state)}
+ * 		${DisplayCount(ref)}
  * 		`;
  * 	}
  *
@@ -335,138 +335,95 @@ const INITIALIZE = Symbol("Initialize State");
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
-	if (fun === STATE) {
+	if (fun === State) {
 		return; // this is so that the test state instanceof _$$ passes
 	}
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
-	const fun_name = fun.name || "*";
 
-	function wrapper(...args) {
-		// create a state if it's not already set as context, and then initialise it
-		const state = this instanceof State ? this : new State();
-		const component = new jsPlusComponent(fun_name, state);
-
-		state[INITIALIZE](component, fun.bind(state, ...args));
-
-		return component;
-	}
-	return wrapper;
+	return function (...args) {
+		return new jsPlusComponent(fun, args);
+	};
 }
 
 /**
- * Render the new component, does the following, in order:
- * - cleanup, if any fail do as much as you can and then throw
- * - render the new component and place it in the children
- * - run post render and collect the cleanups
+ * Create cleanup, run_post_render and the array of post_renders.
  *
- * @param {jsPlusComponent} component
- * @param {_$$} state
- * @param {function(): any} fun calls the original function with its context set to state and its original arguments
- */
-async function render(component, state, fun) {
-	// run cleanups
-	component[ONDISCONNECT]();
-
-	// render phase
-	let exec_time = performance.now();
-	let new_render = fun();
-	if (_$.is_promise(new_render)) {
-		new_render = await new_render; // ONLY AWAIT POINT!
-	}
-	exec_time = performance.now() - exec_time;
-	component.replaceChildren(...null_array(new_render));
-	DEBUG_send(component, "update", { exec_time });
-
-	// run post renders
-	run_post_render(component, state);
-
-	// if no error reset is_rendering
-	state[IS_RENDERING] = false;
-}
-
-/**
- * Run disconnect from previous render and run_post_render actions.
+ * The cleanup function does not need to be bound to the state, whereas run_post_render does.
  *
- * @param {jsPlusComponent} component
- * @param {_$$} state
+ * @returns {{cleanup: function(), run_post_render: function(), reg_post_render: function(function())}}
  */
-function run_post_render(component, state) {
-	const tear_downs = [];
+function create_life_cycle() {
+	const cleanups = [];
+	const post_renders = [];
 
-	// create new cleanup function
-	component[ONDISCONNECT] = function () {
-		component[ONDISCONNECT] = noop; // reset disconnect
+	function cleanup() {
+		post_renders.splice(0, post_renders.length);
 
 		let is_err = false;
-		tear_downs.forEach((tear_down) => {
+		cleanups.forEach((tear_down) => {
 			try {
-				tear_down.call(state);
+				tear_down();
 			} catch (e) {
 				_log("error", "cleanup", e);
 				is_err = true;
 			}
 		});
+
+		cleanups.splice(0, cleanups.length);
 		if (is_err) {
 			throw new Error("Cleanup failed");
 		}
-	};
-
-	// run post renders and update teardowns, if error stop!
-	state[POST_RENDERS].forEach((tear_up) => {
-		const res = tear_up.call(state);
-		if (typeof res === "function") {
-			tear_downs.unshift(res);
-		}
-	});
-	state[POST_RENDERS] = []; // reset post renders
-}
-
-/**
- * Replace component with fallback element.
- *
- * @param {Node} component current component
- * @param {_$$} state state associated with the component
- */
-async function replace_fallback(component, state) {
-	let fallback;
-	try {
-		fallback = state._$$_on_fail?.();
-		if (_$.is_promise(fallback)) {
-			fallback = await fallback;
-		}
-	} catch (e) {
-		_log("error", "fallback-component", e);
-		fallback = null;
 	}
-	component.replaceWith(...null_array(fallback));
-}
 
-_$$.state = function (init_obj = {}) {
-	return new State(init_obj);
-};
+	function run_post_render() {
+		post_renders.forEach((tear_up) => {
+			const res = tear_up.call(this);
+			if (typeof res === "function") {
+				tear_downs.unshift(res.bind(this));
+			} else if (res != null) {
+				_log("warn", "post-render", `"${res}" is not a function`);
+			}
+		});
+	}
+
+	function reg_post_render(fun) {
+		if (typeof fun !== "function") {
+			throw new Error("post render needs to be a function");
+		}
+		post_renders.push(fun);
+	}
+
+	return { cleanup, run_post_render, reg_post_render };
+}
 
 class State extends _$$ {
-	#fun;
+	// render
 	#component;
-	[POST_RENDERS] = [];
-	[IS_RENDERING] = false;
-	_$$_on_fail = null;
+	#fun;
+	// states
+	#cleanup;
+	#run_post_render;
+	#reg_post_render;
+	// render info
+	#render_step = 0;
+	#queue_render = false;
 
-	constructor(init_obj) {
-		super(STATE);
-		if (init_obj) {
-			Object.assign(this, init_obj);
-		}
-	}
+	constructor(
+		fun,
+		args,
+		component,
+		{ cleanup, run_post_render, reg_post_render },
+	) {
+		super(State);
 
-	[INITIALIZE](component, fun) {
-		if (this.#component) {
-			throw new Error("State already initialized");
-		}
 		this.#component = component;
-		this.#fun = fun;
+		this.#fun = fun.bind(this, ...args);
+
+		this.#cleanup = cleanup;
+		this.#run_post_render = run_post_render;
+		this.#reg_post_render = reg_post_render;
 	}
 
 	/**
@@ -474,62 +431,156 @@ class State extends _$$ {
 	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
 	 */
 	async _$$_render() {
-		if (!this[IS_RENDERING]) {
-			this[IS_RENDERING] = true;
-			// yield control back to the event loop and batch state updates
-			await Promise.resolve();
+		if (this.#render_step === 0) {
 			try {
-				await render(this.#component, this, this.#fun);
+				await this.#render();
+				if (this.#queue_render) {
+					this.#queue_render = false;
+					this._$$_render();
+				}
 			} catch (e) {
 				_log("error", "rendering", e);
-				await replace_fallback(this.#component, this);
+				await replace_fallback(component);
 			}
+		} else if (this.#render_step > 2) {
+			// if not batching or cleaning up, queue a re-render
+			this.#queue_render = true;
 		}
+	}
+
+	async #render() {
+		// batch state updates
+		this.#render_step = 1;
+		await Promise.resolve();
+
+		// run cleanups
+		this.#render_step = 2;
+		this.#cleanup();
+
+		// render
+		this.#render_step = 3;
+		let exec_time = performance.now();
+		let new_render = this.#fun();
+		if (_$.is_promise(new_render)) {
+			new_render = await new_render; // ONLY AWAIT POINT!
+		}
+		exec_time = performance.now() - exec_time;
+		assert_connected(this.#component);
+		this.#component.replaceChildren(...null_array(new_render));
+		DEBUG_send(this.#component, "update", { exec_time });
+
+		// run post renders
+		this.#render_step = 4;
+		this.#run_post_render();
+
+		// finish
+		this.#render_step = 0;
 	}
 
 	/**
 	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+	 * This can be used to communicate with other objects outside of jsPlus.
 	 *
-	 * @param {Symbol | string} sym symbol or string to find
+	 * @param {Symbol | string} key property key, such as symbol or string
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
-	_$$_find_state(sym) {
-		let node = this.#component;
-		while ((node = node.parentNode)) {
-			if (
-				node instanceof jsPlusComponent &&
-				Object.hasOwn(node[STATE], sym)
-			) {
-				return node[STATE][sym];
-			}
-		}
+	_$$_find_shared(key) {
+		const node = find_shared_node(this.#component.parentNode, key);
+		return SHARED.get(node)[key];
 	}
 
 	/**
 	 * Resiter a function to post render actions
 	 *
-	 * @param {function(...any): any} fun
+	 * @param {function()} fun
 	 */
 	set _$$_post_render(fun) {
-		if (typeof fun !== "function") {
-			throw new Error("post render needs to be a function");
+		if (this.#render_step === 4) {
+			throw new Error("Cannot register post render after of render");
 		}
-		this[POST_RENDERS].push(fun);
+		this.#reg_post_render(fun);
 	}
 
 	/**
-	 * Return true if the component is rendering
+	 * Return the state of the component rendering.
+	 * - 0 (falsy) not rendering
+	 * - 1 (truthy) batching
+	 * - 2 (truthy) clean up
+	 * - 3 (truthy) rendering
+	 * - 4 (truthy) post render
+	 *
+	 * @returns {number}
 	 */
 	get _$$_is_rendering() {
-		return this[IS_RENDERING];
+		return this.#render_step;
 	}
 
 	/**
 	 * Return the component - be careful using this.
+	 *
+	 * @returns {jsPlusComponent}
 	 */
 	get _$$_component() {
 		return this.#component;
 	}
+
+	/**
+	 * Return shared state
+	 *
+	 * @returns {Object}
+	 */
+	get _$$_shared() {
+		return SHARED.get(this.#component);
+	}
+}
+
+// SHARED STATES
+
+const SHARED = new WeakMap();
+/**
+ * Find a node having a shared state with a certain key.
+ *
+ * @param {Node} node
+ * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
+ * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
+ */
+function find_shared_node(node, key) {
+	while (node) {
+		if (
+			node instanceof jsPlusComponent &&
+			Object.hasOwn(SHARED.get(node), key)
+		) {
+			return node;
+		}
+		node = node.parentNode;
+	}
+}
+
+/**
+ * Find a parent of component having a fallback and run and replace the component with it.
+ *
+ * If no such parent is found, remove the component itself.
+ *
+ * @param {Node} component
+ */
+async function replace_fallback(component) {
+	const parent = find_shared_node(component, "_$$_on_fail");
+	if (!parent) {
+		component.remove();
+		return;
+	}
+	let fallback;
+	try {
+		fallback = SHARED.get(parent)._$$_on_fail();
+		if (_$.is_promise(fallback)) {
+			fallback = await fallback;
+		}
+	} catch (e) {
+		_log("error", "fallback-component", parent, e);
+		fallback = null;
+	}
+	assert_connected(parent);
+	parent.replaceWith(...null_array(fallback));
 }
 
 // ROUTER
@@ -588,6 +639,12 @@ function noop() {}
 
 function null_array(elem) {
 	return elem != null ? [elem] : [];
+}
+
+function assert_connected(node) {
+	if (!node.isConnected) {
+		throw new Error("Component is not connected");
+	}
 }
 
 const INFO = {
