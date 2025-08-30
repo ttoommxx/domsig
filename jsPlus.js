@@ -1,4 +1,6 @@
-// DEBUGGING TOOLS
+const _TOKEN = Symbol("token");
+
+////////////////////////////////////////////////// DEBUGGING TOOLS
 
 const METADATA = new WeakMap();
 let _IS_DEBUG_OPEN = false;
@@ -51,7 +53,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	}
 });
 
-// HTML CUSTOM ELEMENTS
+////////////////////////////////////////////////// TEMPLATING FUNCTION
 
 class jsPlusPromise extends HTMLElement {
 	#onconnect;
@@ -84,42 +86,6 @@ class jsPlusPromise extends HTMLElement {
 	}
 }
 customElements.define("jsplus-promise", jsPlusPromise);
-
-class jsPlusComponent extends HTMLElement {
-	#onconnect;
-	#ondisconnect;
-
-	constructor(fun, args) {
-		super();
-		this.style.setProperty("display", "contents", "important");
-		this.setAttribute("role", "none");
-
-		METADATA.set(this, { node_type: "component", name: fun.name });
-		SHARED.set(this, {});
-
-		const life_cycles = create_life_cycle();
-		const state = new State(fun, args, this, life_cycles);
-
-		this.#ondisconnect = life_cycles.cleanup;
-		this.#onconnect = function () {
-			this.#onconnect = noop;
-			state._$$_render();
-		};
-	}
-
-	connectedCallback() {
-		DEBUG_send(this, "add");
-		this.#onconnect();
-	}
-
-	disconnectedCallback() {
-		DEBUG_send(this, "remove");
-		this.#ondisconnect(); // it's already bound to the state
-	}
-}
-customElements.define("jsplus-component", jsPlusComponent);
-
-// TEMPLATING FUNCTION
 
 /**
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
@@ -276,7 +242,41 @@ const TEMPLATES = [
 
 _$.templates = [];
 
-// COMPONENT WRAPPER
+////////////////////////////////////////////////// COMPONENT
+
+class jsPlusComponent extends HTMLElement {
+	#onconnect;
+	#ondisconnect;
+
+	constructor(fun, args) {
+		super();
+		this.style.setProperty("display", "contents", "important");
+		this.setAttribute("role", "none");
+
+		METADATA.set(this, { node_type: "component", name: fun.name });
+
+		const state = new State(fun, args, this);
+
+		this.#ondisconnect = function () {
+			state._$$_render(_TOKEN);
+		};
+		this.#onconnect = function () {
+			this.#onconnect = noop;
+			state._$$_render();
+		};
+	}
+
+	connectedCallback() {
+		DEBUG_send(this, "add");
+		this.#onconnect();
+	}
+
+	disconnectedCallback() {
+		DEBUG_send(this, "remove");
+		this.#ondisconnect(); // it's already bound to the state
+	}
+}
+customElements.define("jsplus-component", jsPlusComponent);
 
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
@@ -293,36 +293,38 @@ _$.templates = [];
  *
  * @example
  * 	const Counter = _$$(function () {
- * 		this.count ??= 0;
+ * 		const react = this._$$_react;
+ *
+ * 		react.count ??= 0;
  * 		this._$$_post_render = () => alert("updated!");
- * 		const increment = () => {
- * 			this.count++;
- * 			this._$$_render();
- * 		}
- * 		return _$`
- * 		<p _$on=${{click: increment}}>
+
+* 		return _$`
+ * 		<p _$on=${{click: () => react.count++}}>
  * 			Click to increment
  * 		</p>
- * 		<p>${"" + this.count}</p>
+ * 		<p>${"" + react.count}</p>
  * 		`;
  * 	});
  *
  * @example
  * 	const DisplayCount = _$$(function(ref) {
- * 		ref.state ??= this;
- * 		this.count ??= 1;
- * 		return _$`<p>${"" + this.count}</p>`;
+ * 		const react = this._$$_react;
+
+* 		ref.react ??= react;
+ * 		react.count ??= 1;
+ *
+ * 		if (react.count === 10) {
+ * 			throw new Error("number too high");
+ * 		}
+ * 		return _$`<p>${this.count}</p>`;
  * 	})
  *
  * 	function Counter() {
+ * 		this._$$_shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
  * 		const ref = {};
- * 		const increment = () => {
- * 			ref.state.count += 1;
- * 			ref.state._$$_render();
- * 		}
  *
  * 		return _$`
- * 		<p _$on=${{click: increment}}>
+ * 		<p _$on=${{click: () => ref.count++)}}>
  * 			Click to increment
  * 		</p>
  * 		${DisplayCount(ref)}
@@ -335,7 +337,7 @@ _$.templates = [];
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
-	if (fun === State) {
+	if (fun === _TOKEN) {
 		return; // this is so that the test state instanceof _$$ passes
 	}
 	if (typeof fun !== "function") {
@@ -347,22 +349,78 @@ function _$$(fun) {
 	};
 }
 
-/**
- * Create cleanup, run_post_render and the array of post_renders.
- *
- * The cleanup function does not need to be bound to the state, whereas run_post_render does.
- *
- * @returns {{cleanup: function(), run_post_render: function(), reg_post_render: function(function())}}
- */
-function create_life_cycle() {
-	const cleanups = [];
-	const post_renders = [];
+class State extends _$$ {
+	// main objects
+	_$$_component;
+	#fun;
+	// render internals
+	#cleanups = [];
+	#post_renders = [];
+	#internal = { render_step: 0, queue_render: false };
+	// states objects
+	_$$_stale = {};
+	_$$_shared = {};
+	#tmp_obj = {};
+	_$$_react;
 
-	function cleanup() {
-		post_renders.splice(0, post_renders.length);
+	constructor(fun, args, component) {
+		super(_TOKEN);
+
+		SHARED.set(component, this._$$_shared);
+
+		this.#fun = fun.bind(this, ...args);
+		this._$$_component = component;
+		this._$$_react = new Proxy(this._$$_stale, {
+			set: (shared, key, value) => {
+				this.#tmp_obj[key] = value;
+				this.#resolve_state(); // it's async
+				return true;
+			},
+			get: (shared, key) => {
+				return key in this.#tmp_obj ? this.#tmp_obj[key] : shared[key];
+			},
+			deleteProperty: (shared, key) => {
+				delete this.#tmp_obj[key];
+				return true;
+			},
+		});
+
+		Object.freeze(this);
+	}
+
+	/**
+	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
+	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+	 */
+	async _$$_render(token) {
+		// the case when the component disconnects
+		if (token === _TOKEN) {
+			this.#run_cleanup();
+			return;
+		}
+
+		if (this.#internal.render_step === 0) {
+			try {
+				await this.#render();
+				if (this.#internal.queue_render) {
+					this.#internal.queue_render = false;
+					this._$$_render();
+				}
+			} catch (e) {
+				_log("error", "rendering", e);
+				await replace_fallback(this._$$_component);
+			}
+		} else if (this.#internal.render_step > 2) {
+			// if not batching or cleaning up, queue a re-render
+			this.#internal.queue_render = true;
+		}
+	}
+
+	#run_cleanup() {
+		this.#post_renders = [];
 
 		let is_err = false;
-		cleanups.forEach((tear_down) => {
+		this.#cleanups.forEach((tear_down) => {
 			try {
 				tear_down();
 			} catch (e) {
@@ -371,14 +429,14 @@ function create_life_cycle() {
 			}
 		});
 
-		cleanups.splice(0, cleanups.length);
+		this.#cleanups = [];
 		if (is_err) {
 			throw new Error("Cleanup failed");
 		}
 	}
 
-	function run_post_render() {
-		post_renders.forEach((tear_up) => {
+	#run_post_render() {
+		this.#post_renders.forEach((tear_up) => {
 			const res = tear_up.call(this);
 			if (typeof res === "function") {
 				tear_downs.unshift(res.bind(this));
@@ -388,93 +446,55 @@ function create_life_cycle() {
 		});
 	}
 
-	function reg_post_render(fun) {
-		if (typeof fun !== "function") {
-			throw new Error("post render needs to be a function");
-		}
-		post_renders.push(fun);
-	}
-
-	return { cleanup, run_post_render, reg_post_render };
-}
-
-class State extends _$$ {
-	// render
-	#component;
-	#fun;
-	// states
-	#cleanup;
-	#run_post_render;
-	#reg_post_render;
-	// render info
-	#render_step = 0;
-	#queue_render = false;
-
-	constructor(
-		fun,
-		args,
-		component,
-		{ cleanup, run_post_render, reg_post_render },
-	) {
-		super(State);
-
-		this.#component = component;
-		this.#fun = fun.bind(this, ...args);
-
-		this.#cleanup = cleanup;
-		this.#run_post_render = run_post_render;
-		this.#reg_post_render = reg_post_render;
-	}
-
-	/**
-	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
-	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
-	 */
-	async _$$_render() {
-		if (this.#render_step === 0) {
-			try {
-				await this.#render();
-				if (this.#queue_render) {
-					this.#queue_render = false;
-					this._$$_render();
-				}
-			} catch (e) {
-				_log("error", "rendering", e);
-				await replace_fallback(component);
-			}
-		} else if (this.#render_step > 2) {
-			// if not batching or cleaning up, queue a re-render
-			this.#queue_render = true;
-		}
-	}
-
 	async #render() {
 		// batch state updates
-		this.#render_step = 1;
+		this.#internal.render_step = 1;
 		await Promise.resolve();
 
 		// run cleanups
-		this.#render_step = 2;
-		this.#cleanup();
+		this.#internal.render_step = 2;
+		this.#run_cleanup();
 
 		// render
-		this.#render_step = 3;
+		this.#internal.render_step = 3;
 		let exec_time = performance.now();
 		let new_render = this.#fun();
 		if (_$.is_promise(new_render)) {
 			new_render = await new_render; // ONLY AWAIT POINT!
 		}
 		exec_time = performance.now() - exec_time;
-		assert_connected(this.#component);
-		this.#component.replaceChildren(...null_array(new_render));
-		DEBUG_send(this.#component, "update", { exec_time });
+		assert_connected(this._$$_component);
+		this._$$_component.replaceChildren(...null_array(new_render));
+		DEBUG_send(this._$$_component, "update", { exec_time });
 
 		// run post renders
-		this.#render_step = 4;
+		this.#internal.render_step = 4;
 		this.#run_post_render();
 
 		// finish
-		this.#render_step = 0;
+		this.#internal.render_step = 0;
+	}
+
+	async #resolve_state() {
+		// batching
+		await Promise.resolve();
+
+		// update
+		let need_render = false;
+		Object.entries(this.#tmp_obj).forEach(([key, value]) => {
+			if (value !== this._$$_stale[key]) {
+				// if it's the first time setting it, we don't render
+				if (key in this._$$_stale) {
+					need_render = true;
+				}
+				this._$$_stale[key] = value;
+			}
+		});
+		// reset temp object and render if needed
+		this.#tmp_obj = {};
+		if (need_render) {
+			this._$$_render();
+		}
 	}
 
 	/**
@@ -485,7 +505,7 @@ class State extends _$$ {
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
 	_$$_find_shared(key) {
-		const node = find_shared_node(this.#component.parentNode, key);
+		const node = find_shared_node(this._$$_component.parentNode, key);
 		return SHARED.get(node)[key];
 	}
 
@@ -495,10 +515,13 @@ class State extends _$$ {
 	 * @param {function()} fun
 	 */
 	set _$$_post_render(fun) {
-		if (this.#render_step === 4) {
-			throw new Error("Cannot register post render after of render");
+		if (this.#internal.render_step === 4) {
+			throw new Error("Cannot register post render during post render");
 		}
-		this.#reg_post_render(fun);
+		if (typeof fun !== "function") {
+			throw new Error("post render needs to be a function");
+		}
+		this.#post_renders.push(fun);
 	}
 
 	/**
@@ -512,25 +535,7 @@ class State extends _$$ {
 	 * @returns {number}
 	 */
 	get _$$_is_rendering() {
-		return this.#render_step;
-	}
-
-	/**
-	 * Return the component - be careful using this.
-	 *
-	 * @returns {jsPlusComponent}
-	 */
-	get _$$_component() {
-		return this.#component;
-	}
-
-	/**
-	 * Return shared state
-	 *
-	 * @returns {Object}
-	 */
-	get _$$_shared() {
-		return SHARED.get(this.#component);
+		return this.#internal.render_step;
 	}
 }
 
@@ -566,6 +571,11 @@ function find_shared_node(node, key) {
 async function replace_fallback(component) {
 	const parent = find_shared_node(component, "_$$_on_fail");
 	if (!parent) {
+		_log(
+			"warn",
+			"error-fallback",
+			"error boundary not found, unmounting component",
+		);
 		component.remove();
 		return;
 	}
@@ -576,14 +586,14 @@ async function replace_fallback(component) {
 			fallback = await fallback;
 		}
 	} catch (e) {
-		_log("error", "fallback-component", parent, e);
+		_log("error", "error-fallback", parent, e);
 		fallback = null;
 	}
 	assert_connected(parent);
 	parent.replaceWith(...null_array(fallback));
 }
 
-// ROUTER
+////////////////////////////////////////////////// ROUTER
 
 /**
  * Use the router as a decorator to your page opener. It will manage the browser history automatically.
@@ -625,7 +635,7 @@ function router({
 	};
 }
 
-// MISC
+////////////////////////////////////////////////// MISC
 
 _$.is_promise = function (obj) {
 	return obj instanceof Promise;
