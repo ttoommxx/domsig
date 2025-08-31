@@ -1,5 +1,3 @@
-const _TOKEN = Symbol("token");
-
 ////////////////////////////////////////////////// DEBUGGING TOOLS
 
 const METADATA = new WeakMap();
@@ -244,52 +242,18 @@ _$.templates = [];
 
 ////////////////////////////////////////////////// COMPONENT
 
-class jsPlusComponent extends HTMLElement {
-	#onconnect;
-	#ondisconnect;
-
-	constructor(fun, args) {
-		super();
-		this.style.setProperty("display", "contents", "important");
-		this.setAttribute("role", "none");
-
-		METADATA.set(this, { node_type: "component", name: fun.name });
-
-		const state = new State(fun, args, this);
-
-		this.#ondisconnect = function () {
-			state._$$_render(_TOKEN);
-		};
-		this.#onconnect = function () {
-			this.#onconnect = noop;
-			state._$$_render();
-		};
-	}
-
-	connectedCallback() {
-		DEBUG_send(this, "add");
-		this.#onconnect();
-	}
-
-	disconnectedCallback() {
-		DEBUG_send(this, "remove");
-		this.#ondisconnect(); // it's already bound to the state
-	}
-}
-customElements.define("jsplus-component", jsPlusComponent);
-
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
- * Use "this" to access the state and call the special property this._$$_render to trigger a rerender.
- * You can attach callbacks by setting this._$$_post_render as many times as you want.
- * These callbacks run after the component has been rendered.
- * Access shared states via this._$$_shared
- * You can also attach this._$$_shared._$$_on_fail as a function to the shared state to register a fallback when the component fails rendereing.
- * In this case, the return value of _$$_on_fail will be used instead.
- * Use _$$_find_shared to find a shared property in a parent element, for example a symbol.
- * Use _$$_is_rendering to check if the component is rendering.
- * This is particularly useful when the component is asynchronous, as the rendering might happen on different callstacks.
- * Run _$$_component to access the jsPlusComponent element holding the result of rendering.
+ * Use "this" to access the state and its methods:
+ * - `_$$_render`: render the new state;
+ * - `_$$_find_shared`: find a shared property in a parent element, for example a symbol;
+ * - `_$$_post_render`: run with a callback that will be executed after the rendering phase;
+ * - `_$$_is_rendering`: return the rendering phase (it's truthy for rendering);
+ * - `_$$_stale`: stale object, can attach any property and access at any time;
+ * - `_$$_react`: reactive wrapper around `_$$_stale`, modify and if after batching modification the stale state has changed, trigger a re-render;
+ * -` _$$_shared`: state visible from other components (via `_$$_find_shared`);
+ * - `_$$_shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
+ * - `_$$_component`: actual component element;
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -324,7 +288,7 @@ customElements.define("jsplus-component", jsPlusComponent);
  * 		const ref = {};
  *
  * 		return _$`
- * 		<p _$on=${{click: () => ref.count++)}}>
+ * 		<p _$on=${{click: () => ref.count++}}>
  * 			Click to increment
  * 		</p>
  * 		${DisplayCount(ref)}
@@ -337,9 +301,6 @@ customElements.define("jsplus-component", jsPlusComponent);
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
-	if (fun === _TOKEN) {
-		return; // this is so that the test state instanceof _$$ passes
-	}
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
@@ -349,72 +310,110 @@ function _$$(fun) {
 	};
 }
 
-class State extends _$$ {
-	// main objects
-	_$$_component;
+/**
+ * Create a stale and reactive state. Reactive states are a proxy of stales but update the stale one lazily.
+ *
+ * @param {function(): void} render rendering function
+ * @returns {{stale: Object, react: Proxy}} stale object and react proxy
+ */
+function create_states(render) {
+	const stale = {};
+	let tmp_obj = {};
+	const react = new Proxy(stale, {
+		set: function (stale, key, value) {
+			tmp_obj[key] = value;
+			resolve_state();
+			return true;
+		},
+		get: function (stale, key) {
+			return key in tmp_obj ? tmp_obj[key] : stale[key];
+		},
+		deleteProperty: function (stale, key) {
+			delete tmp_obj[key];
+			return true;
+		},
+	});
+
+	async function resolve_state() {
+		// batching
+		await Promise.resolve();
+
+		// update
+		let changed = false;
+		for (const key in tmp_obj) {
+			const value = tmp_obj[key];
+			if (!Object.is(value, stale[key])) {
+				// if it's the first time setting it, we don't render
+				if (key in stale) {
+					changed = true;
+				}
+				stale[key] = value;
+			}
+		}
+
+		tmp_obj = {}; // reset temporary object
+		if (changed) render();
+	}
+
+	return { stale, react };
+}
+
+class jsPlusComponent extends HTMLElement {
+	#onconnect;
+	#ondisconnect;
+
+	// render
 	#fun;
+
 	// render internals
 	#cleanups = [];
 	#post_renders = [];
-	#internal = { render_step: 0, queue_render: false };
-	// states objects
-	_$$_stale = {};
-	_$$_shared = {};
-	#tmp_obj = {};
-	_$$_react;
+	#render_step = 0;
+	#queue_render = false;
 
-	constructor(fun, args, component) {
-		super(_TOKEN);
+	constructor(fun, args) {
+		super();
+		this.style.setProperty("display", "contents", "important");
+		this.setAttribute("role", "none");
 
-		SHARED.set(component, this._$$_shared);
+		METADATA.set(this, { node_type: "component", name: fun.name });
 
-		this.#fun = fun.bind(this, ...args);
-		this._$$_component = component;
-		this._$$_react = new Proxy(this._$$_stale, {
-			set: (shared, key, value) => {
-				this.#tmp_obj[key] = value;
-				this.#resolve_state(); // it's async
-				return true;
-			},
-			get: (shared, key) => {
-				return key in this.#tmp_obj ? this.#tmp_obj[key] : shared[key];
-			},
-			deleteProperty: (shared, key) => {
-				delete this.#tmp_obj[key];
-				return true;
-			},
-		});
+		// STATES
+		const shared = {};
+		SHARED.set(this, shared);
+		const { stale, react } = create_states(() => this.#_$$_render());
 
-		Object.freeze(this);
+		const state = Object.freeze(Object.setPrototypeOf({
+			_$$_render: () => this.#_$$_render(),
+			_$$_find_shared: (key) => this.#_$$_find_shared(key),
+			_$$_post_render: (fun) => this.#_$$_post_render(fun),
+			_$$_is_rendering: () => this.#render_step,
+			_$$_stale: stale,
+			_$$_react: react,
+			_$$_shared: shared,
+			_$$_component: this,
+		}, _$$.prototype));
+		// state is frozen and is an instance of _$$
+
+		this.#fun = fun.bind(state, ...args);
+
+		this.#onconnect = function () {
+			this.#onconnect = noop;
+			this.#_$$_render();
+		};
 	}
 
-	/**
-	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
-	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
-	 */
-	async _$$_render(token) {
-		// the case when the component disconnects
-		if (token === _TOKEN) {
-			this.#run_cleanup();
-			return;
-		}
-
-		if (this.#internal.render_step === 0) {
-			try {
-				await this.#render();
-				if (this.#internal.queue_render) {
-					this.#internal.queue_render = false;
-					this._$$_render();
-				}
-			} catch (e) {
-				_log("error", "rendering", e);
-				await replace_fallback(this._$$_component);
-			}
-		} else if (this.#internal.render_step > 2) {
-			// if not batching or cleaning up, queue a re-render
-			this.#internal.queue_render = true;
-		}
+	connectedCallback() {
+		DEBUG_send(this, "add");
+		this.#onconnect();
 	}
+
+	disconnectedCallback() {
+		DEBUG_send(this, "remove");
+		this.#run_cleanup();
+	}
+
+	// RENDERING CYCLE
 
 	#run_cleanup() {
 		this.#post_renders = [];
@@ -435,65 +434,96 @@ class State extends _$$ {
 		}
 	}
 
-	#run_post_render() {
-		this.#post_renders.forEach((tear_up) => {
-			const res = tear_up.call(this);
-			if (typeof res === "function") {
-				tear_downs.unshift(res.bind(this));
-			} else if (res != null) {
-				_log("warn", "post-render", `"${res}" is not a function`);
-			}
-		});
-	}
-
 	async #render() {
-		// batch state updates
-		this.#internal.render_step = 1;
+		// 1. BATCH RENDER REQUESTS
+		this.#render_step = 1;
 		await Promise.resolve();
 
-		// run cleanups
-		this.#internal.render_step = 2;
+		// 2. RUN CLEANUPS
+		this.#render_step = 2;
 		this.#run_cleanup();
 
-		// render
-		this.#internal.render_step = 3;
+		// 3. RENDER
+		this.#render_step = 3;
 		let exec_time = performance.now();
 		let new_render = this.#fun();
 		if (_$.is_promise(new_render)) {
 			new_render = await new_render; // ONLY AWAIT POINT!
 		}
 		exec_time = performance.now() - exec_time;
-		assert_connected(this._$$_component);
-		this._$$_component.replaceChildren(...null_array(new_render));
-		DEBUG_send(this._$$_component, "update", { exec_time });
+		if (new_render != null) {
+			this.replaceChildren(new_render);
+		} else {
+			this.replaceChildren();
+		}
+		DEBUG_send(this, "update", { exec_time });
 
-		// run post renders
-		this.#internal.render_step = 4;
-		this.#run_post_render();
-
-		// finish
-		this.#internal.render_step = 0;
-	}
-
-	async #resolve_state() {
-		// batching
-		await Promise.resolve();
-
-		// update
-		let need_render = false;
-		Object.entries(this.#tmp_obj).forEach(([key, value]) => {
-			if (value !== this._$$_stale[key]) {
-				// if it's the first time setting it, we don't render
-				if (key in this._$$_stale) {
-					need_render = true;
-				}
-				this._$$_stale[key] = value;
+		// 4. RUN POST RENDERS
+		this.#render_step = 4;
+		this.#post_renders.forEach((tear_up) => {
+			const res = tear_up.call(this);
+			if (typeof res === "function") {
+				this.#cleanups.unshift(res.bind(this));
+			} else if (res != null) {
+				_log("warn", "post-render", `"${res}" is not a function`);
 			}
 		});
-		// reset temp object and render if needed
-		this.#tmp_obj = {};
-		if (need_render) {
-			this._$$_render();
+
+		// 0. FINISH
+		this.#render_step = 0;
+	}
+
+	/**
+	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
+	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+	 */
+	async #_$$_render() {
+		// the case when the component disconnects
+		if (this.#render_step === 0) {
+			try {
+				await this.#render();
+				if (this.#queue_render) {
+					this.#queue_render = false;
+					this.#_$$_render();
+				}
+			} catch (e) {
+				_log("error", "rendering", e);
+				await this.#replace_fallback();
+			}
+		} else if (this.#render_step > 2) {
+			// if not batching or cleaning up, queue a re-render
+			this.#queue_render = true;
+		}
+	}
+
+	/**
+	 * Find a parent of component having a fallback and run and replace the component with it.
+	 *
+	 * If no such parent is found, remove the component itself.
+	 */
+	async #replace_fallback() {
+		let boundary = find_shared_node(this, "_$$_on_fail");
+		let fallback = null;
+		if (boundary) {
+			try {
+				fallback = SHARED.get(boundary)._$$_on_fail();
+				if (_$.is_promise(fallback)) {
+					fallback = await fallback;
+				}
+			} catch (e) {
+				_log("error", "error-fallback", e);
+				fallback = null;
+			}
+		} else {
+			_log("warn", "error-fallback", "error boundary not found");
+			boundary = this;
+		}
+		// replacing with fallback if it exists
+		_log("debug", "error-fallback", "unmounting component", boundary);
+		if (fallback != null) {
+			boundary.replaceWith(fallback);
+		} else {
+			boundary.remove();
 		}
 	}
 
@@ -504,40 +534,27 @@ class State extends _$$ {
 	 * @param {Symbol | string} key property key, such as symbol or string
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
-	_$$_find_shared(key) {
-		const node = find_shared_node(this._$$_component.parentNode, key);
+	#_$$_find_shared(key) {
+		const node = find_shared_node(this.parentNode, key);
 		return SHARED.get(node)[key];
 	}
 
 	/**
-	 * Resiter a function to post render actions
+	 * Register a function to post render actions
 	 *
 	 * @param {function()} fun
 	 */
-	set _$$_post_render(fun) {
-		if (this.#internal.render_step === 4) {
-			throw new Error("Cannot register post render during post render");
+	#_$$_post_render(fun) {
+		if (this.#render_step !== 3) {
+			throw new Error("Can register post render only during rendering");
 		}
 		if (typeof fun !== "function") {
-			throw new Error("post render needs to be a function");
+			throw new Error("Post render needs to be a function");
 		}
 		this.#post_renders.push(fun);
 	}
-
-	/**
-	 * Return the state of the component rendering.
-	 * - 0 (falsy) not rendering
-	 * - 1 (truthy) batching
-	 * - 2 (truthy) clean up
-	 * - 3 (truthy) rendering
-	 * - 4 (truthy) post render
-	 *
-	 * @returns {number}
-	 */
-	get _$$_is_rendering() {
-		return this.#internal.render_step;
-	}
 }
+customElements.define("jsplus-component", jsPlusComponent);
 
 // SHARED STATES
 
@@ -551,46 +568,11 @@ const SHARED = new WeakMap();
  */
 function find_shared_node(node, key) {
 	while (node) {
-		if (
-			node instanceof jsPlusComponent &&
-			Object.hasOwn(SHARED.get(node), key)
-		) {
+		if (node instanceof jsPlusComponent && key in SHARED.get(node)) {
 			return node;
 		}
 		node = node.parentNode;
 	}
-}
-
-/**
- * Find a parent of component having a fallback and run and replace the component with it.
- *
- * If no such parent is found, remove the component itself.
- *
- * @param {Node} component
- */
-async function replace_fallback(component) {
-	const parent = find_shared_node(component, "_$$_on_fail");
-	if (!parent) {
-		_log(
-			"warn",
-			"error-fallback",
-			"error boundary not found, unmounting component",
-		);
-		component.remove();
-		return;
-	}
-	let fallback;
-	try {
-		fallback = SHARED.get(parent)._$$_on_fail();
-		if (_$.is_promise(fallback)) {
-			fallback = await fallback;
-		}
-	} catch (e) {
-		_log("error", "error-fallback", parent, e);
-		fallback = null;
-	}
-	assert_connected(parent);
-	parent.replaceWith(...null_array(fallback));
 }
 
 ////////////////////////////////////////////////// ROUTER
@@ -647,18 +629,8 @@ function _log(type, source, ...messages) {
 
 function noop() {}
 
-function null_array(elem) {
-	return elem != null ? [elem] : [];
-}
-
-function assert_connected(node) {
-	if (!node.isConnected) {
-		throw new Error("Component is not connected");
-	}
-}
-
 const INFO = {
-	VERSION: 7,
+	VERSION: 8,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "router"],
 	PROPERTIES: ["_$$.state", "_$.templates", "_$.is_promise"],
