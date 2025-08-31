@@ -248,7 +248,7 @@ _$.templates = [];
  * - `_$$_render`: render the new state;
  * - `_$$_find_shared`: find a shared property in a parent element, for example a symbol;
  * - `_$$_post_render`: run with a callback that will be executed after the rendering phase;
- * - `_$$_is_rendering`: return the rendering phase (it's truthy for rendering);
+ * - `_$$_render_step`: return the current rendering phase;
  * - `_$$_stale`: stale object, can attach any property and access at any time;
  * - `_$$_react`: reactive wrapper around `_$$_stale`, modify and if after batching modification the stale state has changed, trigger a re-render;
  * -` _$$_shared`: state visible from other components (via `_$$_find_shared`);
@@ -313,16 +313,22 @@ function _$$(fun) {
 /**
  * Create a stale and reactive state. Reactive states are a proxy of stales but update the stale one lazily.
  *
- * @param {function(): void} render rendering function
+ * @param {function(): void} render render the new component
  * @returns {{stale: Object, react: Proxy}} stale object and react proxy
  */
 function create_states(render) {
 	const stale = {};
 	let tmp_obj = {};
+	let scheduled = false;
+
 	const react = new Proxy(stale, {
 		set: function (stale, key, value) {
 			tmp_obj[key] = value;
-			resolve_state();
+			if (!scheduled) {
+				scheduled = true;
+				// queue changes via microtask
+				queueMicrotask(resolve_state);
+			}
 			return true;
 		},
 		get: function (stale, key) {
@@ -334,10 +340,9 @@ function create_states(render) {
 		},
 	});
 
-	async function resolve_state() {
-		// batching
-		await Promise.resolve();
+	// MAYBE DO SOMETHING SMARTER, LIKE AN EXTRA VARIABLE SO ONLY ATTACH IT FROM TIME TO TIME
 
+	function resolve_state() {
 		// update
 		let changed = false;
 		for (const key in tmp_obj) {
@@ -350,8 +355,8 @@ function create_states(render) {
 				stale[key] = value;
 			}
 		}
-
-		tmp_obj = {}; // reset temporary object
+		tmp_obj = {};
+		scheduled = false;
 		if (changed) render();
 	}
 
@@ -368,8 +373,8 @@ class jsPlusComponent extends HTMLElement {
 	// render internals
 	#cleanups = [];
 	#post_renders = [];
-	#render_step = 0;
-	#queue_render = false;
+	#render_step = "free";
+	#render_flow = Promise.resolve();
 
 	constructor(fun, args) {
 		super();
@@ -381,13 +386,15 @@ class jsPlusComponent extends HTMLElement {
 		// STATES
 		const shared = {};
 		SHARED.set(this, shared);
+
+		// queue render
 		const { stale, react } = create_states(() => this.#_$$_render());
 
 		const state = Object.freeze(Object.setPrototypeOf({
 			_$$_render: () => this.#_$$_render(),
 			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_post_render: (fun) => this.#_$$_post_render(fun),
-			_$$_is_rendering: () => this.#render_step,
+			_$$_render_step: () => this.#render_step,
 			_$$_stale: stale,
 			_$$_react: react,
 			_$$_shared: shared,
@@ -435,64 +442,44 @@ class jsPlusComponent extends HTMLElement {
 	}
 
 	async #render() {
-		// 1. BATCH RENDER REQUESTS
-		this.#render_step = 1;
-		await Promise.resolve();
+		try {
+			// 1. RUN CLEANUPS
+			this.#render_step = "cleanup";
+			this.#run_cleanup();
 
-		// 2. RUN CLEANUPS
-		this.#render_step = 2;
-		this.#run_cleanup();
-
-		// 3. RENDER
-		this.#render_step = 3;
-		let exec_time = performance.now();
-		let new_render = this.#fun();
-		if (_$.is_promise(new_render)) {
-			new_render = await new_render; // ONLY AWAIT POINT!
-		}
-		exec_time = performance.now() - exec_time;
-		if (new_render != null) {
-			this.replaceChildren(new_render);
-		} else {
-			this.replaceChildren();
-		}
-		DEBUG_send(this, "update", { exec_time });
-
-		// 4. RUN POST RENDERS
-		this.#render_step = 4;
-		this.#post_renders.forEach((tear_up) => {
-			const res = tear_up.call(this);
-			if (typeof res === "function") {
-				this.#cleanups.unshift(res.bind(this));
-			} else if (res != null) {
-				_log("warn", "post-render", `"${res}" is not a function`);
+			// 2. RENDER
+			this.#render_step = "render";
+			let exec_time = performance.now();
+			let new_render = this.#fun();
+			if (_$.is_promise(new_render)) {
+				new_render = await new_render; // ONLY AWAIT POINT!
 			}
-		});
+			exec_time = performance.now() - exec_time;
+			if (new_render != null) {
+				this.replaceChildren(new_render);
+			} else {
+				this.replaceChildren();
+			}
+			DEBUG_send(this, "update", { exec_time });
 
-		// 0. FINISH
-		this.#render_step = 0;
-	}
-
-	/**
-	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
-	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
-	 */
-	async #_$$_render() {
-		// the case when the component disconnects
-		if (this.#render_step === 0) {
-			try {
-				await this.#render();
-				if (this.#queue_render) {
-					this.#queue_render = false;
-					this.#_$$_render();
+			// 3. RUN POST RENDERS
+			this.#render_step = "post render";
+			this.#post_renders.forEach((tear_up) => {
+				const res = tear_up.call(this);
+				if (typeof res === "function") {
+					this.#cleanups.unshift(res.bind(this));
+				} else if (res != null) {
+					_log("warn", "post-render", `"${res}" is not a function`);
 				}
-			} catch (e) {
-				_log("error", "rendering", e);
-				await this.#replace_fallback();
-			}
-		} else if (this.#render_step > 2) {
-			// if not batching or cleaning up, queue a re-render
-			this.#queue_render = true;
+			});
+
+			// 0. FINISH
+			this.#render_step = "free";
+		} catch (e) {
+			// -1. FAILED
+			this.#render_step = "failed";
+			_log("error", "rendering", e);
+			await this.#replace_fallback();
 		}
 	}
 
@@ -528,6 +515,14 @@ class jsPlusComponent extends HTMLElement {
 	}
 
 	/**
+	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
+	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+	 */
+	#_$$_render() {
+		this.#render_flow = this.#render_flow.then(() => this.#render());
+	}
+
+	/**
 	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
 	 * This can be used to communicate with other objects outside of jsPlus.
 	 *
@@ -545,7 +540,7 @@ class jsPlusComponent extends HTMLElement {
 	 * @param {function()} fun
 	 */
 	#_$$_post_render(fun) {
-		if (this.#render_step !== 3) {
+		if (this.#render_step !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
 		if (typeof fun !== "function") {

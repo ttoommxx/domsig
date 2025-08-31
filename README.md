@@ -173,13 +173,8 @@ States come with a few hooks:
 
   Post renders are reset between renders, and so are cleanups;
 
-- `_$$_is_rendering`: return the rendering phase, which is one of the following
-  value:
-  - `0`: nothing
-  - `1`: batching state updates
-  - `2`: running cleanups
-  - `3`: rendering
-  - `4`: running post renders;
+- `_$$_render_step`: return the current rendering phase (the return value is
+  self explanatory);
 
 - `_$$_stale`: stale object, can attach any property and access at any time;
 
