@@ -173,6 +173,26 @@ States come with a few hooks:
 
   Post renders are reset between renders, and so are cleanups;
 
+  An important note about post renders and cleanups and how to use them
+  effectively:
+
+  - _Cleanups_ are run asynchronously, all at the same time, and as soon as one
+    fails the component looks for a fallback.
+
+  - _Post renders_ are also run asynchronously, though if they are synchronous
+    the order is preserved. A promise is made that is only resolved (or
+    rejected) once they are all terminated, in whichever state. This enables for
+    some powerful strategy: for instance, say you want to anymate an object and
+    want to make the animation part of the life cycle. Then
+
+    ```
+    this._$$_post_renders(() => {
+      return new Promise((resolve) => {
+        requestAnimationFrame(resolve);
+      })
+    })
+    ```
+
 - `_$$_render_step`: return the current rendering phase (the return value is
   self explanatory);
 
@@ -186,8 +206,9 @@ States come with a few hooks:
 - `_$$_shared`: state visible from other components (via `_$$_find_shared`);
 
 - `_$$_shared._$$_on_fail`: error boundary. When a component fails, the
-  component looks for a parent that has this property and runs it. If it returns
-  a node, replace the parent component with it, otherwise removes the parent.
+  component looks for a parent that has this property and runs it, passing it
+  the error. If it returns a node, replace the parent component with it,
+  otherwise removes the parent.
 
   If not such parent is found, the failed component is simply removed.
 

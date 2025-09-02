@@ -13,7 +13,13 @@ let _DEBUG_COUNT = 0;
 function DEBUG_send(node, action, extra) {
 	if (_IS_DEBUG_OPEN) {
 		const metadata = METADATA.get(node);
-		metadata.id ??= _DEBUG_COUNT++;
+		// if first time setting it up, add id and number of renders
+		if (!("id" in metadata)) {
+			metadata.id = _DEBUG_COUNT++;
+			metadata.num_renders = 0;
+		} else {
+			metadata.num_renders++;
+		}
 		Object.assign(metadata, extra);
 
 		const origin_node = action === "remove" ? document : node;
@@ -133,12 +139,10 @@ function _$(strings, ...values) {
 class _$_proc_node {
 	queue = [];
 	is(value) {
-		return value instanceof Node || _$.is_promise(value);
+		return value instanceof Node || is_promise(value);
 	}
 	read(value) {
-		const new_node = _$.is_promise(value)
-			? new jsPlusPromise(value)
-			: value;
+		const new_node = is_promise(value) ? new jsPlusPromise(value) : value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
 	}
@@ -310,65 +314,13 @@ function _$$(fun) {
 	};
 }
 
-/**
- * Create a stale and reactive state. Reactive states are a proxy of stales but update the stale one lazily.
- *
- * @param {function(): void} render render the new component
- * @returns {{stale: Object, react: Proxy}} stale object and react proxy
- */
-function create_states(render) {
-	const stale = {};
-	let tmp_obj = {};
-	let scheduled = false;
-
-	const react = new Proxy(stale, {
-		set: function (stale, key, value) {
-			tmp_obj[key] = value;
-			if (!scheduled) {
-				scheduled = true;
-				// queue changes via microtask
-				queueMicrotask(resolve_state);
-			}
-			return true;
-		},
-		get: function (stale, key) {
-			return key in tmp_obj ? tmp_obj[key] : stale[key];
-		},
-		deleteProperty: function (stale, key) {
-			delete tmp_obj[key];
-			return true;
-		},
-	});
-
-	// MAYBE DO SOMETHING SMARTER, LIKE AN EXTRA VARIABLE SO ONLY ATTACH IT FROM TIME TO TIME
-
-	function resolve_state() {
-		// update
-		let changed = false;
-		for (const key in tmp_obj) {
-			const value = tmp_obj[key];
-			if (!Object.is(value, stale[key])) {
-				// if it's the first time setting it, we don't render
-				if (key in stale) {
-					changed = true;
-				}
-				stale[key] = value;
-			}
-		}
-		tmp_obj = {};
-		scheduled = false;
-		if (changed) render();
-	}
-
-	return { stale, react };
-}
-
 class jsPlusComponent extends HTMLElement {
 	#onconnect;
 	#ondisconnect;
 
 	// render
 	#fun;
+	#state;
 
 	// render internals
 	#cleanups = [];
@@ -384,13 +336,11 @@ class jsPlusComponent extends HTMLElement {
 		METADATA.set(this, { node_type: "component", name: fun.name });
 
 		// STATES
+		const { stale, react } = this.#get_states();
 		const shared = {};
 		SHARED.set(this, shared);
 
-		// queue render
-		const { stale, react } = create_states(() => this.#_$$_render());
-
-		const state = Object.freeze(Object.setPrototypeOf({
+		this.#state = Object.freeze(Object.setPrototypeOf({
 			_$$_render: () => this.#_$$_render(),
 			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_post_render: (fun) => this.#_$$_post_render(fun),
@@ -402,7 +352,7 @@ class jsPlusComponent extends HTMLElement {
 		}, _$$.prototype));
 		// state is frozen and is an instance of _$$
 
-		this.#fun = fun.bind(state, ...args);
+		this.#fun = fun.bind(this.#state, ...args);
 
 		this.#onconnect = function () {
 			this.#onconnect = noop;
@@ -420,81 +370,85 @@ class jsPlusComponent extends HTMLElement {
 		this.#run_cleanup();
 	}
 
-	// RENDERING CYCLE
+	/////////////////////////////////// RENDERING CYCLE
+
+	#add_flow(...funs) {
+		if (this.#render_step === "failed") {
+			throw new Error("Interacting with jsPlus after a failure");
+		}
+		funs.forEach((fun) => {
+			this.#render_flow = this.#render_flow.then(fun);
+		});
+		// always attach fallback
+		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
+	}
 
 	#run_cleanup() {
+		this.#render_step = "cleanup";
+
+		const cleanup = this.#cleanups.reverse().map(async_wrap);
 		this.#post_renders = [];
-
-		let is_err = false;
-		this.#cleanups.forEach((tear_down) => {
-			try {
-				tear_down();
-			} catch (e) {
-				_log("error", "cleanup", e);
-				is_err = true;
-			}
-		});
-
 		this.#cleanups = [];
-		if (is_err) {
-			throw new Error("Cleanup failed");
-		}
+
+		return Promise.all(cleanup);
 	}
 
 	async #render() {
-		try {
-			// 1. RUN CLEANUPS
-			this.#render_step = "cleanup";
-			this.#run_cleanup();
+		// RENDER PHASE
+		this.#render_step = "render";
 
-			// 2. RENDER
-			this.#render_step = "render";
-			let exec_time = performance.now();
-			let new_render = this.#fun();
-			if (_$.is_promise(new_render)) {
-				new_render = await new_render; // ONLY AWAIT POINT!
-			}
-			exec_time = performance.now() - exec_time;
-			if (new_render != null) {
-				this.replaceChildren(new_render);
-			} else {
-				this.replaceChildren();
-			}
-			DEBUG_send(this, "update", { exec_time });
-
-			// 3. RUN POST RENDERS
-			this.#render_step = "post render";
-			this.#post_renders.forEach((tear_up) => {
-				const res = tear_up.call(this);
-				if (typeof res === "function") {
-					this.#cleanups.unshift(res.bind(this));
-				} else if (res != null) {
-					_log("warn", "post-render", `"${res}" is not a function`);
-				}
-			});
-
-			// 0. FINISH
-			this.#render_step = "free";
-		} catch (e) {
-			// -1. FAILED
-			this.#render_step = "failed";
-			_log("error", "rendering", e);
-			await this.#replace_fallback();
+		let exec_time = performance.now();
+		let new_render = this.#fun();
+		if (is_promise(new_render)) {
+			new_render = await new_render;
 		}
+		exec_time = performance.now() - exec_time;
+		if (new_render != null) {
+			this.replaceChildren(new_render);
+		} else {
+			this.replaceChildren();
+		}
+		DEBUG_send(this, "update", { exec_time });
+
+		// POST RENDER PHASE
+		this.#render_step = "post render";
+
+		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
+		const pr = await Promise.allSettled(this.#post_renders.map(async_wrap));
+		let err;
+		pr.forEach(({ status, reason, value }) => {
+			if (status === "rejected") {
+				err = reason;
+			} else if (typeof value === "function") {
+				this.#cleanups.push(value.bind(this.#state));
+			} else if (value != null) {
+				_log("warn", "post-render", `"${value}" is not a function`);
+			}
+		});
+		return err ? Promise.reject(err) : Promise.resolve();
 	}
 
 	/**
 	 * Find a parent of component having a fallback and run and replace the component with it.
 	 *
 	 * If no such parent is found, remove the component itself.
+	 *
+	 * Returns a rejected promise so to block the flow.
+	 *
+	 * @param {Error} err
+	 * @returns {Promise<Error>}
 	 */
-	async #replace_fallback() {
+	async #fallback(err) {
+		_log("error", this.#render_step, err);
+		this.#render_step = "failed";
+
 		let boundary = find_shared_node(this, "_$$_on_fail");
-		let fallback = null;
+		let fallback;
 		if (boundary) {
 			try {
-				fallback = SHARED.get(boundary)._$$_on_fail();
-				if (_$.is_promise(fallback)) {
+				const on_fail = SHARED.get(boundary)._$$_on_fail;
+				fallback = on_fail.call(this.#state, err);
+				if (is_promise(fallback)) {
 					fallback = await fallback;
 				}
 			} catch (e) {
@@ -512,6 +466,7 @@ class jsPlusComponent extends HTMLElement {
 		} else {
 			boundary.remove();
 		}
+		return Promise.reject(err);
 	}
 
 	/**
@@ -519,19 +474,11 @@ class jsPlusComponent extends HTMLElement {
 	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
 	 */
 	#_$$_render() {
-		this.#render_flow = this.#render_flow.then(() => this.#render());
-	}
-
-	/**
-	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
-	 * This can be used to communicate with other objects outside of jsPlus.
-	 *
-	 * @param {Symbol | string} key property key, such as symbol or string
-	 * @returns {any} the property of the state if found otherwise undefined
-	 */
-	#_$$_find_shared(key) {
-		const node = find_shared_node(this.parentNode, key);
-		return SHARED.get(node)[key];
+		this.#add_flow(
+			() => this.#run_cleanup(),
+			() => this.#render(),
+			() => this.#render_step = "free", // if all is well
+		);
 	}
 
 	/**
@@ -546,7 +493,74 @@ class jsPlusComponent extends HTMLElement {
 		if (typeof fun !== "function") {
 			throw new Error("Post render needs to be a function");
 		}
-		this.#post_renders.push(fun);
+		this.#post_renders.push(fun.bind(this.#state));
+	}
+
+	/////////////////////////////////// STATES
+
+	/**
+	 * Reactive states are proxies over stale that schedule re-renders when the state is going to change.
+	 *
+	 * @returns {{stale: Object, react: ProxyConstructor}} the proxy reactive state
+	 */
+	#get_states() {
+		const stale = {};
+		let tmp_obj = {};
+		let scheduled = false;
+
+		const resolve_and_render = () => {
+			this.#render_step = "state resolution";
+
+			// resolve
+			let changed = false;
+			for (const key in tmp_obj) {
+				const value = tmp_obj[key];
+				if (key in stale && !Object.is(value, stale[key])) {
+					changed = true;
+				}
+				stale[key] = value;
+			}
+
+			// clear and re-render
+			tmp_obj = {};
+			scheduled = false;
+			if (changed) {
+				this.#_$$_render();
+			}
+		};
+
+		return {
+			stale,
+			react: new Proxy(stale, {
+				set: (stale, key, value) => {
+					tmp_obj[key] = value;
+					if (!scheduled) {
+						scheduled = true;
+						this.#add_flow(resolve_and_render);
+					}
+					return true;
+				},
+				get: (stale, key) => {
+					return key in tmp_obj ? tmp_obj[key] : stale[key];
+				},
+				deleteProperty: (stale, key) => {
+					delete tmp_obj[key];
+					return true;
+				},
+			}),
+		};
+	}
+
+	/**
+	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+	 * This can be used to communicate with other objects outside of jsPlus.
+	 *
+	 * @param {Symbol | string} key property key, such as symbol or string
+	 * @returns {any} the property of the state if found otherwise undefined
+	 */
+	#_$$_find_shared(key) {
+		const node = find_shared_node(this.parentNode, key);
+		return SHARED.get(node)[key];
 	}
 }
 customElements.define("jsplus-component", jsPlusComponent);
@@ -614,9 +628,13 @@ function router({
 
 ////////////////////////////////////////////////// MISC
 
-_$.is_promise = function (obj) {
-	return obj instanceof Promise;
-};
+async function async_wrap(f, ...args) {
+	return f(...args);
+}
+
+function is_promise(obj) {
+	return typeof obj?.then === "function";
+}
 
 function _log(type, source, ...messages) {
 	console[type](`jsPlus ${source}:`, ...messages);
@@ -628,7 +646,7 @@ const INFO = {
 	VERSION: 8,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "router"],
-	PROPERTIES: ["_$$.state", "_$.templates", "_$.is_promise"],
+	PROPERTIES: ["_$$.state", "_$.templates"],
 };
 
 // EXPORT
