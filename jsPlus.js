@@ -347,9 +347,9 @@ class jsPlusComponent extends HTMLElement {
 
 		this.#state = Object.freeze(Object.setPrototypeOf({
 			_$$_render: () => this.#_$$_render(),
-			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_post_render: (fun) => this.#_$$_post_render(fun),
 			_$$_render_step: () => this.#render_step,
+			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_stale: stale,
 			_$$_react: react,
 			_$$_shared: shared,

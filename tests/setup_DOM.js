@@ -62,10 +62,16 @@ afterAll(function restoreGlobals() {
 	jsPlus = null;
 });
 
+// exports
+
+export function delay(ms = 0) {
+	return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export default function itd(fun) {
 	const wrap = Object.defineProperty(
 		function () {
-			fun(this);
+			return fun(this);
 		},
 		"name",
 		{ value: fun.name },
