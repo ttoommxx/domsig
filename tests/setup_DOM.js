@@ -62,13 +62,13 @@ afterAll(function restoreGlobals() {
 	jsPlus = null;
 });
 
-export default function test(test) {
+export default function itd(fun) {
 	const wrap = Object.defineProperty(
 		function () {
-			test(this);
+			fun(this);
 		},
 		"name",
-		{ value: test.name },
+		{ value: fun.name },
 	);
 	it(wrap);
 }
