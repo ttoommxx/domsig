@@ -4,6 +4,7 @@ import {
 	afterEach,
 	beforeAll,
 	beforeEach,
+	it,
 } from "jsr:@std/testing/bdd";
 
 // MOCK THE GLOBALS
@@ -60,3 +61,14 @@ afterAll(function restoreGlobals() {
 	_PREV_GLOB = null;
 	jsPlus = null;
 });
+
+export default function test(test) {
+	const wrap = Object.defineProperty(
+		function () {
+			test(this);
+		},
+		"name",
+		{ value: test.name },
+	);
+	it(wrap);
+}
