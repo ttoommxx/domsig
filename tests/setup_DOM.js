@@ -1,8 +1,19 @@
 import { parseHTML } from "npm:linkedom";
+import {
+	afterAll,
+	afterEach,
+	beforeAll,
+	beforeEach,
+} from "jsr:@std/testing/bdd";
 
+// MOCK THE GLOBALS
+
+let jsPlus = null;
 let _PREV_GLOB = null;
 
-export function setupGlobals() {
+// DOM SETUP
+
+beforeAll(async function setupGlobals() {
 	if (_PREV_GLOB) {
 		throw new Error("Globals already set!");
 	}
@@ -28,10 +39,24 @@ export function setupGlobals() {
 	globalThis.customElements = customElements;
 	globalThis.HTMLElement = HTMLElement;
 	globalThis.Node = Node;
-}
 
-export function restoreGlobals() {
+	jsPlus = await import("../jsPlus.js");
+});
+
+beforeEach(function () {
+	// so that can access jsPlus via this keyword
+	Object.assign(this, jsPlus);
+});
+
+afterEach(function () {
+	document.head.replaceChildren();
+	document.body.replaceChildren();
+	jsPlus._$.templates = [];
+});
+
+afterAll(function restoreGlobals() {
 	Object.assign(globalThis, _PREV_GLOB);
 
 	_PREV_GLOB = null;
-}
+	jsPlus = null;
+});
