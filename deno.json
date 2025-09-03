@@ -1,5 +1,11 @@
 {
-  "imports": {
-    "@std/testing": "jsr:@std/testing@^1.0.15"
-  }
+	"fmt": {
+		"options": {
+			"useTabs": true,
+			"indentWidth": 4
+		}
+	},
+	"imports": {
+		"@std/testing": "jsr:@std/testing@^1.0.15"
+	}
 }
