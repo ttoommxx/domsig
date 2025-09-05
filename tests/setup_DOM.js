@@ -62,7 +62,9 @@ afterAll(function restoreGlobals() {
 	jsPlus = null;
 });
 
-// exports
+// exports and utils
+
+function noop() {}
 
 export function delay(ms = 0) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
@@ -77,4 +79,23 @@ export default function itd(fun) {
 		{ value: fun.name },
 	);
 	it(wrap);
+}
+
+export async function floating_err(fun) {
+	let message = null;
+	const handler = (event) => {
+		message = event.reason.message;
+		event.preventDefault();
+	};
+
+	const old_debug = console.debug;
+	console.debug = noop;
+	globalThis.addEventListener("unhandledrejection", handler);
+
+	try {
+		await fun(() => message);
+	} finally {
+		console.debug = old_debug;
+		globalThis.removeEventListener("unhandledrejection", handler);
+	}
 }
