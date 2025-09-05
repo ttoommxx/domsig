@@ -66,6 +66,14 @@ afterAll(function restoreGlobals() {
 
 function noop() {}
 
+export function async_jump(n = 1) {
+	let res = Promise.resolve();
+	for (let i = 1; i < n; i++) {
+		res = res.then();
+	}
+	return res;
+}
+
 export function delay(ms = 0) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
