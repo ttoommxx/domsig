@@ -96,14 +96,10 @@ export async function floating_err(fun) {
 		event.preventDefault();
 	};
 
-	const old_debug = console.debug;
-	console.debug = noop;
-	globalThis.addEventListener("unhandledrejection", handler);
-
 	try {
+		globalThis.addEventListener("unhandledrejection", handler);
 		await fun(() => message);
 	} finally {
-		console.debug = old_debug;
 		globalThis.removeEventListener("unhandledrejection", handler);
 	}
 }
