@@ -93,7 +93,12 @@ customElements.define("jsplus-promise", jsPlusPromise);
 
 /**
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
- * You can also pass promises, these will be rendered using this template once the element is attached to the DOM.
+ * You can pass different object to the template:
+ * - Node elements, they will be inserted as is,
+ * - css objects via `_$css=${{display: "none"}}`,
+ * - events via `_$on=${{click: my_function}}`,
+ * - references via `const ref = {}; _$ref=${ref}`,
+ * - promises, which will be attached and templated after the element is attached to the DOM `<p>${fetch("some_text").then(r => r.json())}</p>`.
  *
  * @param {Array<string>} strings
  * @param  {...any} values
@@ -342,9 +347,9 @@ class jsPlusComponent extends HTMLElement {
 
 		this.#state = Object.freeze(Object.setPrototypeOf({
 			_$$_render: () => this.#_$$_render(),
-			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_post_render: (fun) => this.#_$$_post_render(fun),
 			_$$_render_step: () => this.#render_step,
+			_$$_find_shared: (key) => this.#_$$_find_shared(key),
 			_$$_stale: stale,
 			_$$_react: react,
 			_$$_shared: shared,
@@ -386,7 +391,7 @@ class jsPlusComponent extends HTMLElement {
 	#run_cleanup() {
 		this.#render_step = "cleanup";
 
-		const cleanup = this.#cleanups.reverse().map(async_wrap);
+		const cleanup = this.#cleanups.reverse().map(promise_wrap);
 		this.#post_renders = [];
 		this.#cleanups = [];
 
@@ -414,7 +419,9 @@ class jsPlusComponent extends HTMLElement {
 		this.#render_step = "post render";
 
 		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
-		const pr = await Promise.allSettled(this.#post_renders.map(async_wrap));
+		const pr = await Promise.allSettled(
+			this.#post_renders.map(promise_wrap),
+		);
 		let err;
 		pr.forEach(({ status, reason, value }) => {
 			if (status === "rejected") {
@@ -532,7 +539,7 @@ class jsPlusComponent extends HTMLElement {
 		return {
 			stale,
 			react: new Proxy(stale, {
-				set: (stale, key, value) => {
+				set: (_stale, key, value) => {
 					tmp_obj[key] = value;
 					if (!scheduled) {
 						scheduled = true;
@@ -543,7 +550,7 @@ class jsPlusComponent extends HTMLElement {
 				get: (stale, key) => {
 					return key in tmp_obj ? tmp_obj[key] : stale[key];
 				},
-				deleteProperty: (stale, key) => {
+				deleteProperty: (_stale, key) => {
 					delete tmp_obj[key];
 					return true;
 				},
@@ -628,8 +635,12 @@ function router({
 
 ////////////////////////////////////////////////// MISC
 
-async function async_wrap(f, ...args) {
-	return f(...args);
+function promise_wrap(fun, ...args) {
+	try {
+		return Promise.resolve(fun.call(this, ...args));
+	} catch (e) {
+		return Promise.reject(e);
+	}
 }
 
 function is_promise(obj) {
@@ -646,7 +657,7 @@ const INFO = {
 	VERSION: 8,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "router"],
-	PROPERTIES: ["_$$.state", "_$.templates"],
+	PROPERTIES: ["_$.templates"],
 };
 
 // EXPORT

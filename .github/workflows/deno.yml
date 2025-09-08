@@ -10,12 +10,20 @@ permissions:
   contents: read
 
 jobs:
+<<<<<<< HEAD
   build:
+=======
+  test:
+>>>>>>> unit-test
     runs-on: ubuntu-latest
 
     steps:
       - name: Setup repo
+<<<<<<< HEAD
         uses: actions/checkout@v4
+=======
+        uses: actions/checkout@v5
+>>>>>>> unit-test
 
       - name: Setup Deno
         uses: denoland/setup-deno@v2
@@ -29,8 +37,12 @@ jobs:
         run: deno lint
 
       - name: Run tests
+<<<<<<< HEAD
         run: deno test --quiet
   
       # - name: Minify
       #   run: deno bundle --platform=browser --format=esm --minify --output /app/jsPlus.min.js /app/jsPlus.js
 
+=======
+        run: deno test --quiets
+>>>>>>> unit-test

@@ -1,5 +1,16 @@
 {
-  "imports": {
-    "@std/testing": "jsr:@std/testing@^1.0.15"
-  }
+	"fmt": {
+		"options": {
+			"useTabs": true,
+			"indentWidth": 4
+		},
+		"include": ["**/*.js", "**/*.json"],
+		"exclude": ["*.min.js"]
+	},
+	"lint": {
+		"exclude": ["*.min.js"]
+	},
+	"imports": {
+		"@std/testing": "jsr:@std/testing@^1.0.15"
+	}
 }
