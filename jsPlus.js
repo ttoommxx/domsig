@@ -391,7 +391,7 @@ class jsPlusComponent extends HTMLElement {
 	#run_cleanup() {
 		this.#render_step = "cleanup";
 
-		const cleanup = this.#cleanups.reverse().map(async_wrap);
+		const cleanup = this.#cleanups.reverse().map(promise_wrap);
 		this.#post_renders = [];
 		this.#cleanups = [];
 
@@ -419,7 +419,9 @@ class jsPlusComponent extends HTMLElement {
 		this.#render_step = "post render";
 
 		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
-		const pr = await Promise.allSettled(this.#post_renders.map(async_wrap));
+		const pr = await Promise.allSettled(
+			this.#post_renders.map(promise_wrap),
+		);
 		let err;
 		pr.forEach(({ status, reason, value }) => {
 			if (status === "rejected") {
@@ -537,7 +539,7 @@ class jsPlusComponent extends HTMLElement {
 		return {
 			stale,
 			react: new Proxy(stale, {
-				set: (stale, key, value) => {
+				set: (_stale, key, value) => {
 					tmp_obj[key] = value;
 					if (!scheduled) {
 						scheduled = true;
@@ -548,7 +550,7 @@ class jsPlusComponent extends HTMLElement {
 				get: (stale, key) => {
 					return key in tmp_obj ? tmp_obj[key] : stale[key];
 				},
-				deleteProperty: (stale, key) => {
+				deleteProperty: (_stale, key) => {
 					delete tmp_obj[key];
 					return true;
 				},
@@ -633,8 +635,12 @@ function router({
 
 ////////////////////////////////////////////////// MISC
 
-async function async_wrap(f, ...args) {
-	return f(...args);
+function promise_wrap(fun, ...args) {
+	try {
+		return Promise.resolve(fun.call(this, ...args));
+	} catch (e) {
+		return Promise.reject(e);
+	}
 }
 
 function is_promise(obj) {

@@ -64,8 +64,6 @@ afterAll(function restoreGlobals() {
 
 // exports and utils
 
-function noop() {}
-
 export function async_jump(n = 1) {
 	let res = Promise.resolve();
 	for (let i = 1; i < n; i++) {

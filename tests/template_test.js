@@ -163,7 +163,7 @@ itd(function to_string({ _$ }) {
 
 itd(function custom_template({ _$ }) {
 	class test {
-		is(value, prev_t) {
+		is(_value, prev_t) {
 			return prev_t.endsWith("foo");
 		}
 		read(value) {
