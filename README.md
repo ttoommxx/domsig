@@ -114,7 +114,7 @@ have, which was a fully embeddable framework. So I just changed my framework to
 use a custom element, with `connectedCallback` and `disconnectedCallback`
 properties and place everything in it instead. Setting `display: contents` makes
 it effectively invisible, so that the user does not necessarily know this
-element exists at all. Pretty simple!
+element exists at all. Pretty simple! Yes, if it wasn't that this would prevent scaling. After thinking, and thinking, and thinking, I arrived at the conclusion that the two comment nodes where perfect, with a (not so tiny) change.
 
 `_$$` decorates the "reactive" function, async or not. Here is a summary of what
 it can do:
@@ -136,6 +136,18 @@ const StatefulFun = _$$(function(init_count) {
     this._$$_react.count ??= init_count;
     return _$`<p>${"" + this._$$_react.count}</p>`;
 })
+```
+
+- to prevent leaks and allow for proper clean up, run `_$$_remove` on a top node/each one of a component including the comment delimiters:
+```
+const Fun = _$$(function Toys() {
+    return _$`<p>Car</p><p>Dog</p>`;
+})
+
+const d = document.createElement("div");
+d.append(Fun());
+document.body.append(d);
+_$$_remove(d);
 ```
 
 ### Hooks
@@ -212,8 +224,6 @@ States come with a few hooks:
 
   If not such parent is found, the failed component is simply removed.
 
-- `_$$_component`: actual custom html element holding the result of renders;
-
 Here is an example:
 
 ```
@@ -271,9 +281,7 @@ done lazily, so if you don't click the extension icon nothing really happens.
 Given its flexibility and modularity, it is in general safe to use jsPlus along
 with other libraries, such as jQuery or React.
 
-DOM manipulation should work must fine and can also target custom nodes
-(`jsplus-promise` and `jsplus-component`) directly, as well as nodes inside of
-them. Needless to say, styling custom nodes would create unpredictable boxing.
+DOM manipulation should work must fine as far as you don't target comment nodes directly!
 
 This approach makes jsPlus truly an embeddable framework, it can be loaded when
 necessary and used to create a component at the developer's convenience.
