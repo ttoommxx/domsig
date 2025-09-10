@@ -19,6 +19,36 @@ itd(async function find_shared({ _$$, _$ }) {
 	assert(success);
 });
 
+// below is like this:
+// true => {false, * => origin, false}
+itd(async function find_shared_complex({ _$$, _$ }) {
+	const sym = Symbol();
+	let success = false;
+	const sub_com_1 = _$$(function () {
+		this._$$_shared[sym] = () => success = false;
+	})();
+	const sub_com_2 = _$$(function () {
+		// fake shared state, with string rather than symbol
+		this._$$_shared["sym"] = () => success = false;
+		return _$`<div>${sub_sub_com}</div>`;
+	})();
+	const sub_sub_com = _$$(function () {
+		this._$$_find_shared(sym)();
+	})();
+	const sub_com_3 = _$$(function () {
+		this._$$_shared[sym] = () => success = false;
+	})();
+
+	const com = _$$(function () {
+		this._$$_shared[sym] = () => success = true;
+		return _$`<div>${sub_com_1}${sub_com_2}${sub_com_3}</div>`;
+	})();
+	document.body.append(com);
+	await delay();
+
+	assert(success);
+});
+
 itd(async function error_boundary({ _$$, _$ }) {
 	let err;
 	const sub_com = _$$(function () {
