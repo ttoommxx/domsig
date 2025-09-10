@@ -1,4 +1,4 @@
-import { parseHTML } from "npm:linkedom";
+import { NodeFilter, parseHTML } from "npm:linkedom";
 import {
 	afterAll,
 	afterEach,
@@ -25,6 +25,7 @@ beforeAll(async function setupGlobals() {
 		customElements: globalThis.customlements,
 		HTMLElement: globalThis.HTMLElement,
 		Node: globalThis.Node,
+		NodeFilter: globalThis.NodeFilter,
 	};
 
 	const {
@@ -40,6 +41,7 @@ beforeAll(async function setupGlobals() {
 	globalThis.customElements = customElements;
 	globalThis.HTMLElement = HTMLElement;
 	globalThis.Node = Node;
+	globalThis.NodeFilter = NodeFilter;
 
 	jsPlus = await import("../jsPlus.js");
 });
@@ -87,17 +89,17 @@ export default function itd(fun) {
 	it(wrap);
 }
 
-export async function floating_err(fun) {
-	let message = null;
-	const handler = (event) => {
-		message = event.reason.message;
-		event.preventDefault();
-	};
+// export async function floating_err(fun) {
+// 	let message = null;
+// 	const handler = (event) => {
+// 		message = event.reason.message;
+// 		event.preventDefault();
+// 	};
 
-	try {
-		globalThis.addEventListener("unhandledrejection", handler);
-		await fun(() => message);
-	} finally {
-		globalThis.removeEventListener("unhandledrejection", handler);
-	}
-}
+// 	try {
+// 		globalThis.addEventListener("unhandledrejection", handler);
+// 		await fun(() => message);
+// 	} finally {
+// 		globalThis.removeEventListener("unhandledrejection", handler);
+// 	}
+// }

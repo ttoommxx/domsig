@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "jsr:@std/assert";
-import itd, { delay, floating_err } from "./setup_DOM.js";
+import itd, { delay } from "./setup_DOM.js";
 
 // SHARED
 
@@ -20,37 +20,31 @@ itd(async function find_shared({ _$$, _$ }) {
 });
 
 itd(async function error_boundary({ _$$, _$ }) {
-	await floating_err(async (get_err) => {
-		let err;
-		const sub_com = _$$(function () {
-			throw new Error("err");
-		})();
-		const com = _$$(function () {
-			this._$$_shared._$$_on_fail = (e) => {
-				err = e.message;
-			};
-			return _$`<div>${sub_com}</div>`;
-		})();
-		document.body.append(com);
-		await delay();
-
-		assertEquals(err, "err");
-		assertEquals(get_err(), "err");
-	});
-});
-
-// COMPONENT
-
-itd(async function component({ _$$, _$ }) {
-	let component;
+	let err;
+	const sub_com = _$$(function () {
+		throw new Error("err");
+	})();
 	const com = _$$(function () {
-		component = this._$$_component;
+		this._$$_shared._$$_on_fail = (e) => {
+			err = e.message;
+		};
+		return _$`<div>${sub_com}</div>`;
 	})();
 	document.body.append(com);
 	await delay();
 
-	const node = document.body.firstChild;
-	assertEquals(node, component);
+	assertEquals(err, "err");
+});
+
+// DELIMITERS
+
+itd(async function component({ _$$, _$ }) {
+	const com = _$$(function () {})();
+	document.body.append(com);
+	await delay();
+
+	const node = [...document.body.childNodes];
+	assertEquals(node.length, 2);
 });
 
 // STALE
@@ -59,7 +53,7 @@ itd(async function stale_state({ _$$, _$ }) {
 	let render;
 	let count;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		this._$$_stale.count ??= 1;
 		this._$$_post_render(() => {
 			count = ++this._$$_stale.count;
@@ -129,7 +123,7 @@ itd(async function queue_renders({ _$, _$$ }) {
 	let render;
 	let renders = 0;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		renders++;
 		this._$$_stale.count ??= 0;
 		this._$$_post_render(() => {

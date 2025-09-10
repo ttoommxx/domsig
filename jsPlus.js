@@ -8,20 +8,16 @@ let _DEBUG_COUNT = 0;
  *
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
- * @param {Object} extra extra dictionary to unwrap
+ * @param {number} exec_time execution time for the render
  */
-function DEBUG_send(node, action, extra) {
-	if (_IS_DEBUG_OPEN) {
-		const metadata = METADATA.get(node);
-		// if first time setting it up, add id and number of renders
-		if (!("id" in metadata)) {
-			metadata.id = _DEBUG_COUNT++;
-			metadata.num_renders = 0;
-		} else {
-			metadata.num_renders++;
-		}
-		Object.assign(metadata, extra);
+function DEBUG_send(node, action, exec_time) {
+	const metadata = METADATA.get(node);
+	if (action === "update") {
+		metadata.renders++;
+		metadata.exec_time = exec_time;
+	}
 
+	if (_IS_DEBUG_OPEN) {
 		const origin_node = action === "remove" ? document : node;
 		origin_node.dispatchEvent(
 			new CustomEvent("_$_dom_info", {
@@ -36,17 +32,20 @@ function DEBUG_send(node, action, extra) {
 // when receiving a request from the extension, send over every node present
 document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	if (action === "exists") {
-		_log("log", "debug", "Handshake from extension received");
+		log("log", "debug", "Handshake from extension received");
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
-		METADATA.set(document, { node_type: "setup" });
+		METADATA.set(document, { type: "setup" });
 		DEBUG_send(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
-		_log("debug", "debug", "Opening debug");
+		log("debug", "debug", "Opening debug");
 		// send a snapshot of the current DOM if the debugging is still closed
 		_IS_DEBUG_OPEN = true;
-		const node_iterator = document.createNodeIterator(document);
+		const node_iterator = document.createNodeIterator(
+			document,
+			NodeFilter.SHOW_COMMENT,
+		);
 		let node = node_iterator.nextNode(); // skip document
 		while ((node = node_iterator.nextNode())) {
 			if (METADATA.has(node)) {
@@ -57,39 +56,32 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 	}
 });
 
-////////////////////////////////////////////////// TEMPLATING FUNCTION
+////////////////////////////////////////////////// CONNECT CALLBACK ELEMENT
 
-class jsPlusPromise extends HTMLElement {
+class jsPlusConnect extends HTMLElement {
 	#onconnect;
 
-	constructor(promise) {
+	/**
+	 * @param {function(): void} onconnect function to run after connecting, "this" context will be passed to it
+	 */
+	constructor(onconnect) {
 		super();
 		this.style.setProperty("display", "none", "important");
 		this.setAttribute("role", "none");
 
-		METADATA.set(this, { node_type: "promise" });
-		this.#onconnect = async function () {
+		this.#onconnect = function () {
 			this.#onconnect = noop;
-			try {
-				const res = await promise;
-				this.replaceWith(res instanceof Node ? res : _$`${res}`);
-			} catch (e) {
-				_log("error", "promise", e);
-				this.remove();
-			}
+			onconnect.call(this);
 		};
 	}
 
 	connectedCallback() {
-		DEBUG_send(this, "add");
 		this.#onconnect();
 	}
-
-	disconnectedCallback() {
-		DEBUG_send(this, "remove");
-	}
 }
-customElements.define("jsplus-promise", jsPlusPromise);
+customElements.define("jsplus-connect", jsPlusConnect);
+
+////////////////////////////////////////////////// TEMPLATING FUNCTION
 
 /**
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
@@ -141,13 +133,27 @@ function _$(strings, ...values) {
 
 // templating types
 
+function fun_promise(promise) {
+	return async function () {
+		try {
+			const res = await promise;
+			this.replaceWith(res instanceof Node ? res : _$`${res}`);
+		} catch (e) {
+			log("error", "promise", e);
+			this.remove();
+		}
+	};
+}
+
 class _$_proc_node {
 	queue = [];
 	is(value) {
 		return value instanceof Node || is_promise(value);
 	}
 	read(value) {
-		const new_node = is_promise(value) ? new jsPlusPromise(value) : value;
+		const new_node = is_promise(value)
+			? new jsPlusConnect(fun_promise(value))
+			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
 	}
@@ -262,7 +268,6 @@ _$.templates = [];
  * - `_$$_react`: reactive wrapper around `_$$_stale`, modify and if after batching modification the stale state has changed, trigger a re-render;
  * -` _$$_shared`: state visible from other components (via `_$$_find_shared`);
  * - `_$$_shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
- * - `_$$_component`: actual component element;
  *
  * @example
  * 	const Counter = _$$(function () {
@@ -315,17 +320,72 @@ function _$$(fun) {
 	}
 
 	return function (...args) {
-		return new jsPlusComponent(fun, args);
+		const delim_start = document.createComment("");
+		const delim_end = document.createComment("");
+		const state = new State(fun, args, delim_start, delim_end);
+
+		const frag = document.createDocumentFragment();
+		frag.append(
+			delim_start,
+			new jsPlusConnect(function () {
+				DEBUG_send(delim_start, "add");
+				DEBUG_send(delim_end, "add");
+				state._$$_render();
+			}),
+			delim_end,
+		);
+		return frag;
 	};
 }
 
-class jsPlusComponent extends HTMLElement {
-	#onconnect;
-	#ondisconnect;
+const COMP = new WeakMap();
+
+/**
+ * Disconnect a node with jsPlus component in it.
+ *
+ * It will trigger the necessary cleanups and then remove the component.
+ *
+ * @param {Node} node any document node
+ */
+function _$$_remove(node) {
+	const iter = document.createNodeIterator(
+		node,
+		NodeFilter.SHOW_COMMENT,
+	);
+	let cur_node;
+	while ((cur_node = iter.nextNode())) {
+		if (COMP.has(cur_node)) {
+			COMP.get(cur_node).disconnect();
+		}
+		if (METADATA.has(cur_node)) {
+			DEBUG_send(cur_node, "remove");
+		}
+	}
+	node.remove();
+}
+
+function getBetweenNodes(delim_start) {
+	let node = delim_start;
+	const { end } = COMP.get(delim_start);
+	const nodes = [];
+	while ((node = node.nextSibling) !== end) {
+		if (!node) {
+			throw new Error("End delimiter not found");
+		}
+		nodes.push(node);
+	}
+	return nodes;
+}
+
+class State {
+	// states
+	#stale;
+	#react;
+	#shared = {};
 
 	// render
 	#fun;
-	#state;
+	#delim_start;
 
 	// render internals
 	#cleanups = [];
@@ -333,59 +393,44 @@ class jsPlusComponent extends HTMLElement {
 	#render_step = "free";
 	#render_flow = Promise.resolve();
 
-	constructor(fun, args) {
-		super();
-		this.style.setProperty("display", "contents", "important");
-		this.setAttribute("role", "none");
+	constructor(fun, args, delim_start, delim_end) {
+		METADATA.set(delim_start, {
+			type: "delim_start",
+			name: fun.name,
+			id: _DEBUG_COUNT++,
+			renders: 0,
+			exec_time: 0,
+		});
+		METADATA.set(delim_end, { type: "delim_end", id: _DEBUG_COUNT++ });
 
-		METADATA.set(this, { node_type: "component", name: fun.name });
+		this.#fun = fun.bind(this, ...args);
+		this.#delim_start = delim_start;
 
 		// STATES
 		const { stale, react } = this.#get_states();
-		const shared = {};
-		SHARED.set(this, shared);
+		this.#stale = stale;
+		this.#react = react;
 
-		this.#state = Object.freeze(Object.setPrototypeOf({
-			_$$_render: () => this.#_$$_render(),
-			_$$_post_render: (fun) => this.#_$$_post_render(fun),
-			_$$_render_step: () => this.#render_step,
-			_$$_find_shared: (key) => this.#_$$_find_shared(key),
-			_$$_stale: stale,
-			_$$_react: react,
-			_$$_shared: shared,
-			_$$_component: this,
-		}, _$$.prototype));
-		// state is frozen and is an instance of _$$
-
-		this.#fun = fun.bind(this.#state, ...args);
-
-		this.#onconnect = function () {
-			this.#onconnect = noop;
-			this.#_$$_render();
-		};
-	}
-
-	connectedCallback() {
-		DEBUG_send(this, "add");
-		this.#onconnect();
-	}
-
-	disconnectedCallback() {
-		DEBUG_send(this, "remove");
-		this.#run_cleanup();
+		COMP.set(delim_start, {
+			shared: this.#shared,
+			disconnect: () => this.#run_cleanup(),
+			end: delim_end,
+		});
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
 
 	#add_flow(...funs) {
 		if (this.#render_step === "failed") {
-			throw new Error("Interacting with jsPlus after a failure");
+			throw new Error("Interacting with state after a failure");
 		}
+
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
-		// always attach fallback
 		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
+
+		return this.#render_flow;
 	}
 
 	#run_cleanup() {
@@ -408,12 +453,13 @@ class jsPlusComponent extends HTMLElement {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
-		if (new_render != null) {
-			this.replaceChildren(new_render);
-		} else {
-			this.replaceChildren();
+
+		// REPLACE OLD WITH NEW RENDER
+		getBetweenNodes(this.#delim_start).forEach(_$$_remove);
+		if (new_render) {
+			this.#delim_start.after(new_render);
 		}
-		DEBUG_send(this, "update", { exec_time });
+		DEBUG_send(this.#delim_start, "update", exec_time);
 
 		// POST RENDER PHASE
 		this.#render_step = "post render";
@@ -427,9 +473,9 @@ class jsPlusComponent extends HTMLElement {
 			if (status === "rejected") {
 				err = reason;
 			} else if (typeof value === "function") {
-				this.#cleanups.push(value.bind(this.#state));
+				this.#cleanups.push(value.bind(this));
 			} else if (value != null) {
-				_log("warn", "post-render", `"${value}" is not a function`);
+				log("warn", "post-render", `"${value}" is not a function`);
 			}
 		});
 		return err ? Promise.reject(err) : Promise.resolve();
@@ -446,61 +492,71 @@ class jsPlusComponent extends HTMLElement {
 	 * @returns {Promise<Error>}
 	 */
 	async #fallback(err) {
-		_log("error", this.#render_step, err);
+		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
-		let boundary = find_shared_node(this, "_$$_on_fail");
+		let boundary = find_shared_node(this.#delim_start, "_$$_on_fail");
 		let fallback;
 		if (boundary) {
 			try {
-				const on_fail = SHARED.get(boundary)._$$_on_fail;
-				fallback = on_fail.call(this.#state, err);
+				const on_fail = COMP.get(boundary).shared._$$_on_fail;
+				fallback = on_fail.call(this, err);
 				if (is_promise(fallback)) {
 					fallback = await fallback;
 				}
 			} catch (e) {
-				_log("error", "error-fallback", e);
+				log("error", "error-fallback", e);
 				fallback = null;
 			}
 		} else {
-			_log("warn", "error-fallback", "error boundary not found");
-			boundary = this;
+			log("warn", "error-fallback", "error boundary not found");
+			boundary = this.#delim_start;
 		}
 		// replacing with fallback if it exists
-		_log("debug", "error-fallback", "unmounting component", boundary);
+		log("debug", "error-fallback", "unmounting component");
 		if (fallback != null) {
-			boundary.replaceWith(fallback);
-		} else {
-			boundary.remove();
+			boundary.before(fallback);
 		}
-		return Promise.reject(err);
+		getBetweenNodes(boundary).concat(boundary, COMP.get(boundary).end)
+			.forEach(_$$_remove);
+
+		// add a final catch to get the error!
+		this.#render_flow = this.#render_flow.catch(() => {}); // prevent error from leaking to global
+		return Promise.reject();
 	}
 
 	/**
 	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
 	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
+	 *
+	 * @returns {Promise} a promise that fullfills when the rendering stage has finished
 	 */
-	#_$$_render() {
-		this.#add_flow(
+	_$$_render() {
+		return this.#add_flow(
 			() => this.#run_cleanup(),
 			() => this.#render(),
-			() => this.#render_step = "free", // if all is well
+			() => this.#render_step = "free",
 		);
 	}
 
 	/**
 	 * Register a function to post render actions
 	 *
-	 * @param {function()} fun
+	 * @param {function(): any} fun
 	 */
-	#_$$_post_render(fun) {
+	_$$_post_render(fun) {
 		if (this.#render_step !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
 		if (typeof fun !== "function") {
 			throw new Error("Post render needs to be a function");
 		}
-		this.#post_renders.push(fun.bind(this.#state));
+
+		this.#post_renders.push(fun.bind(this));
+	}
+
+	get _$$_render_step() {
+		return this.#render_step;
 	}
 
 	/////////////////////////////////// STATES
@@ -532,7 +588,7 @@ class jsPlusComponent extends HTMLElement {
 			tmp_obj = {};
 			scheduled = false;
 			if (changed) {
-				this.#_$$_render();
+				this._$$_render();
 			}
 		};
 
@@ -565,16 +621,30 @@ class jsPlusComponent extends HTMLElement {
 	 * @param {Symbol | string} key property key, such as symbol or string
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
-	#_$$_find_shared(key) {
-		const node = find_shared_node(this.parentNode, key);
-		return SHARED.get(node)[key];
+
+	_$$_find_shared(key) {
+		const node = find_shared_node(this.#delim_start.parentNode, key);
+		return COMP.get(node).shared[key];
+	}
+
+	get _$$_shared() {
+		return this.#shared;
+	}
+
+	get _$$_stale() {
+		return this.#stale;
+	}
+
+	get _$$_react() {
+		return this.#react;
 	}
 }
-customElements.define("jsplus-component", jsPlusComponent);
+
+Object.setPrototypeOf(State.prototype, _$$.prototype);
+Object.freeze(State.prototype); // freeze public methods
 
 // SHARED STATES
 
-const SHARED = new WeakMap();
 /**
  * Find a node having a shared state with a certain key.
  *
@@ -583,11 +653,31 @@ const SHARED = new WeakMap();
  * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
  */
 function find_shared_node(node, key) {
-	while (node) {
-		if (node instanceof jsPlusComponent && key in SHARED.get(node)) {
-			return node;
+	for (const parent of iter_parents(node)) {
+		if (COMP.has(parent) && key in COMP.get(parent).shared) {
+			return parent;
 		}
-		node = node.parentNode;
+	}
+}
+
+/**
+ * To find a parent, following this algorithm: iterate through previous siblings.
+ *
+ * @param {Node} node can be any node
+ */
+function* iter_parents(node) {
+	const comments = new Set();
+	while (node) {
+		if (METADATA.has(node)) { // both delim_start and delim_end have metadata
+			comments.add(node);
+			// If delim_start and have not met its delim_end, then it's a parent.
+			const end = COMP.get(node)?.end;
+			if (end && !comments.has(end)) {
+				yield node;
+			}
+		}
+		// previous sibling, and if not found then parent
+		node = node.previousSibling ?? node.parentNode;
 	}
 }
 
@@ -611,7 +701,7 @@ function router({
 	get_page = () => globalThis.location.pathname,
 	put_page = (page) => [{}, page],
 }) {
-	_log("debug", "router", "Using jsPlus router");
+	log("debug", "router", "Using jsPlus router");
 
 	globalThis.addEventListener("popstate", (event) => {
 		serve_page(get_page(event));
@@ -647,19 +737,19 @@ function is_promise(obj) {
 	return typeof obj?.then === "function";
 }
 
-function _log(type, source, ...messages) {
+function log(type, source, ...messages) {
 	console[type](`jsPlus ${source}:`, ...messages);
 }
 
 function noop() {}
 
 const INFO = {
-	VERSION: 8,
+	VERSION: 9,
 	START_TIME: new Date(),
-	FUNCTIONS: ["_$", "_$$", "router"],
+	FUNCTIONS: ["_$", "_$$", "router", "_$$_remove"],
 	PROPERTIES: ["_$.templates"],
 };
 
 // EXPORT
 
-export { _$, _$$, INFO, router };
+export { _$, _$$, _$$_remove, INFO, router };

@@ -1,12 +1,12 @@
 import { assert, assertEquals, assertNotEquals } from "jsr:@std/assert";
-import itd, { async_jump, delay, floating_err } from "./setup_DOM.js";
+import itd, { async_jump, delay } from "./setup_DOM.js";
 
 // RENDERING
 
 itd(async function render({ _$$, _$ }) {
 	let render;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		return _$`<p>ciao</p>`;
 	})();
 	document.body.append(com);
@@ -65,7 +65,7 @@ itd(async function cleanup({ _$$, _$ }) {
 	let cleaned = false;
 	let render;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		this._$$_post_render(() => () => cleaned = true);
 	})();
 	document.body.append(com);
@@ -81,7 +81,7 @@ itd(async function multi_cleanup({ _$$, _$ }) {
 	let cleaned = 0;
 	let render;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		this._$$_post_render(() => () => {
 			if (cleaned == 1) {
 				cleaned = 2;
@@ -109,7 +109,7 @@ itd(async function post_render_delay({ _$$, _$ }) {
 	let count = 0;
 	let is_count_1 = false;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		is_count_1 = count == 1;
 		this._$$_post_render(() => delay().then(() => count += 1));
 	})();
@@ -129,7 +129,7 @@ itd(async function cleanup_async({ _$$, _$ }) {
 	let count = 0;
 	let is_count_1 = false;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		is_count_1 = count == 1;
 		this._$$_post_render(() => () => async_jump(5).then(() => count += 1));
 	})();
@@ -146,60 +146,45 @@ itd(async function cleanup_async({ _$$, _$ }) {
 // FAILURES
 
 itd(async function fail_render({ _$, _$$ }) {
-	await floating_err(async (get_err) => {
-		const com = _$$(function () {
-			throw new Error("err");
-		})();
-		document.body.append(com);
-		await delay();
+	const com = _$$(function () {
+		throw new Error("err");
+	})();
+	document.body.append(com);
+	await delay();
 
-		const msg = get_err();
-		assertEquals(msg, "err");
-
-		const node = document.body.querySelector("jsplus-component");
-		assertEquals(node, null);
-	});
+	const nodes = [...document.body.childNodes];
+	assertEquals(nodes.length, 0);
 });
 
 itd(async function fail_post_render({ _$, _$$ }) {
-	await floating_err(async (get_err) => {
-		const com = _$$(function () {
-			this._$$_post_render(() => {
-				throw new Error("err");
-			});
-		})();
-		document.body.append(com);
-		await delay();
+	const com = _$$(function () {
+		this._$$_post_render(() => {
+			throw new Error("err");
+		});
+	})();
+	document.body.append(com);
+	await delay();
 
-		const msg = get_err();
-		assertEquals(msg, "err");
-
-		const node = document.body.querySelector("jsplus-component");
-		assertEquals(node, null);
-	});
+	const nodes = [...document.body.childNodes];
+	assertEquals(nodes.length, 0);
 });
 
 itd(async function fail_cleanup({ _$, _$$ }) {
-	await floating_err(async (get_err) => {
-		let render;
-		const com = _$$(function () {
-			render = this._$$_render;
-			this._$$_post_render(() => () => {
-				throw new Error("err");
-			});
-		})();
-		document.body.append(com);
-		await delay();
+	let render;
+	const com = _$$(function () {
+		render = () => this._$$_render();
+		this._$$_post_render(() => () => {
+			throw new Error("err");
+		});
+	})();
+	document.body.append(com);
+	await delay();
 
-		render();
-		await delay();
+	render();
+	await delay();
 
-		const msg = get_err();
-		assertEquals(msg, "err");
-
-		const node = document.body.querySelector("jsplus-component");
-		assertEquals(node, null);
-	});
+	const nodes = [...document.body.childNodes];
+	assertEquals(nodes.length, 0);
 });
 
 // RENDER STEP
@@ -208,18 +193,18 @@ itd(async function render_steps({ _$, _$$ }) {
 	let render;
 	let ref;
 	const com = _$$(function () {
-		render = this._$$_render;
-		assertEquals(this._$$_render_step(), "render");
+		render = () => this._$$_render();
+		assertEquals(this._$$_render_step, "render");
 
 		this._$$_post_render(() => {
-			assertEquals(this._$$_render_step(), "post render");
+			assertEquals(this._$$_render_step, "post render");
 			return () => {
-				assertEquals(this._$$_render_step(), "cleanup");
+				assertEquals(this._$$_render_step, "cleanup");
 			};
 		});
 
 		ref = () => {
-			assertEquals(this._$$_render_step(), "free");
+			assertEquals(this._$$_render_step, "free");
 		};
 	})();
 	document.body.append(com);
@@ -235,7 +220,7 @@ itd(async function queue_renders({ _$, _$$ }) {
 	let render;
 	let renders = 0;
 	const com = _$$(function () {
-		render = this._$$_render;
+		render = () => this._$$_render();
 		renders++;
 	})();
 	document.body.append(com);
