@@ -1,4 +1,4 @@
-import { NodeFilter, parseHTML } from "npm:linkedom";
+import { NodeFilter, parseHTML } from "linkedom";
 
 // MOCK THE GLOBALS
 

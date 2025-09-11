@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertNotEquals } from "jsr:@std/assert";
+import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import jsPlus, { async_jump, delay } from "./setup_DOM.js";
 
 // RENDERING

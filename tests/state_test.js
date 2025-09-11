@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertThrows } from "jsr:@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import jsPlus, { delay } from "./setup_DOM.js";
 
 // TYPE CHECKS

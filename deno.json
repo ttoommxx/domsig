@@ -1,9 +1,7 @@
 {
 	"fmt": {
-		"options": {
-			"useTabs": true,
-			"indentWidth": 4
-		},
+		"useTabs": true,
+		"indentWidth": 4,
 		"include": ["**/*.js", "**/*.json"],
 		"exclude": ["*.min.js"]
 	},
