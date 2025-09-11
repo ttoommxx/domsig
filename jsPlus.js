@@ -757,7 +757,7 @@ function noop() {}
 const INFO = {
 	VERSION: 9,
 	START_TIME: new Date(),
-	FUNCTIONS: ["_$", "_$$", "router", "_$$_remove"],
+	FUNCTIONS: ["_$", "_$$", "_$$_remove", "router"],
 	PROPERTIES: ["_$.templates"],
 };
 
