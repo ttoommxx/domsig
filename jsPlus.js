@@ -40,14 +40,14 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
 		log("debug", "debug", "Opening debug");
-		// send a snapshot of the current DOM if the debugging is still closed
 		_IS_DEBUG_OPEN = true;
-		const node_iterator = document.createNodeIterator(
+		// send a snapshot of the current DOM if the debugging is still closed
+		const iter = document.createNodeIterator(
 			document,
 			NodeFilter.SHOW_COMMENT,
 		);
-		let node = node_iterator.nextNode(); // skip document
-		while ((node = node_iterator.nextNode())) {
+		let node;
+		while ((node = iter.nextNode())) { // skip document
 			if (METADATA.has(node)) {
 				DEBUG_send(node, "add");
 			}
@@ -345,7 +345,7 @@ function _$$(fun) {
 const COMP = new WeakMap();
 
 /**
- * Disconnect a node with jsPlus component in it.
+ * cleanup a node with jsPlus component in it.
  *
  * It will trigger the necessary cleanups and then remove the component.
  *
@@ -356,14 +356,15 @@ function _$$_remove(node) {
 		node,
 		NodeFilter.SHOW_COMMENT,
 	);
-	let cur_node;
-	while ((cur_node = iter.nextNode())) {
+	let cur_node = node;
+	while (cur_node) {
 		if (COMP.has(cur_node)) {
-			COMP.get(cur_node).disconnect();
+			COMP.get(cur_node).cleanup();
 		}
 		if (METADATA.has(cur_node)) {
 			DEBUG_send(cur_node, "remove");
 		}
+		cur_node = iter.nextNode();
 	}
 	node.remove();
 }
@@ -423,7 +424,7 @@ class State {
 
 		COMP.set(delim_start, {
 			shared: this.#shared,
-			disconnect: () => this.#run_cleanup(),
+			cleanup: () => this.#run_cleanup(),
 			end: delim_end,
 		});
 

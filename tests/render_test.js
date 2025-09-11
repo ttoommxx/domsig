@@ -61,6 +61,8 @@ itd(async function multi_ordered_post_render({ _$$, _$ }) {
 	assertEquals(post_render, 2);
 });
 
+// CLEANUP
+
 itd(async function cleanup({ _$$, _$ }) {
 	let cleaned = false;
 	let render;
@@ -100,6 +102,20 @@ itd(async function multi_cleanup({ _$$, _$ }) {
 	await delay();
 
 	assertEquals(cleaned, 2);
+});
+
+itd(async function remove({ _$$, _$, _$$_remove }) {
+	let cleaned = false;
+	const com = _$$(function () {
+		this._$$_post_render(() => () => cleaned = true);
+	})();
+	document.body.append(com);
+	await delay();
+
+	[...document.body.childNodes].forEach(_$$_remove);
+	await delay();
+
+	assert(cleaned);
 });
 
 // ASYNC RENDER

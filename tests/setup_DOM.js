@@ -6,6 +6,7 @@ import {
 	beforeEach,
 	it,
 } from "jsr:@std/testing/bdd";
+import { assert } from "jsr:@std/assert";
 
 // MOCK THE GLOBALS
 
@@ -49,6 +50,7 @@ beforeAll(async function setupGlobals() {
 beforeEach(function () {
 	// so that can access jsPlus via this keyword
 	Object.assign(this, jsPlus);
+	assert(document.body); // check that the body is still there!
 });
 
 afterEach(function () {
