@@ -1,9 +1,11 @@
 import { assert, assertEquals, assertNotEquals } from "jsr:@std/assert";
-import itd, { async_jump, delay } from "./setup_DOM.js";
+import jsPlus, { async_jump, delay } from "./setup_DOM.js";
 
 // RENDERING
 
-itd(async function render({ _$$, _$ }) {
+Deno.test(async function render() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	const com = _$$(function () {
 		render = () => this._$$_render();
@@ -28,7 +30,9 @@ itd(async function render({ _$$, _$ }) {
 	assertNotEquals(pre_node, post_node);
 });
 
-itd(async function post_render({ _$$, _$ }) {
+Deno.test(async function post_render() {
+	const { _$, _$$ } = jsPlus;
+
 	let post_render = false;
 	const com = _$$(function () {
 		this._$$_post_render(() => {
@@ -41,7 +45,9 @@ itd(async function post_render({ _$$, _$ }) {
 	assert(post_render);
 });
 
-itd(async function multi_ordered_post_render({ _$$, _$ }) {
+Deno.test(async function multi_ordered_post_render() {
+	const { _$, _$$ } = jsPlus;
+
 	let post_render = 0;
 	const com = _$$(function () {
 		this._$$_post_render(() => {
@@ -63,7 +69,9 @@ itd(async function multi_ordered_post_render({ _$$, _$ }) {
 
 // CLEANUP
 
-itd(async function cleanup({ _$$, _$ }) {
+Deno.test(async function cleanup() {
+	const { _$, _$$ } = jsPlus;
+
 	let cleaned = false;
 	let render;
 	const com = _$$(function () {
@@ -79,7 +87,9 @@ itd(async function cleanup({ _$$, _$ }) {
 	assert(cleaned);
 });
 
-itd(async function multi_cleanup({ _$$, _$ }) {
+Deno.test(async function multi_cleanup() {
+	const { _$, _$$ } = jsPlus;
+
 	let cleaned = 0;
 	let render;
 	const com = _$$(function () {
@@ -104,7 +114,9 @@ itd(async function multi_cleanup({ _$$, _$ }) {
 	assertEquals(cleaned, 2);
 });
 
-itd(async function remove({ _$$, _$, _$$_remove }) {
+Deno.test(async function remove() {
+	const { _$, _$$, _$$_remove } = jsPlus;
+
 	let cleaned = false;
 	const com = _$$(function () {
 		this._$$_post_render(() => () => cleaned = true);
@@ -120,7 +132,9 @@ itd(async function remove({ _$$, _$, _$$_remove }) {
 
 // ASYNC RENDER
 
-itd(async function post_render_delay({ _$$, _$ }) {
+Deno.test(async function post_render_delay() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	let count = 0;
 	let is_count_1 = false;
@@ -140,7 +154,9 @@ itd(async function post_render_delay({ _$$, _$ }) {
 });
 
 // just add an extra function as return of post render, same as the previous unit test
-itd(async function cleanup_async({ _$$, _$ }) {
+Deno.test(async function cleanup_async() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	let count = 0;
 	let is_count_1 = false;
@@ -161,7 +177,9 @@ itd(async function cleanup_async({ _$$, _$ }) {
 
 // FAILURES
 
-itd(async function fail_render({ _$, _$$ }) {
+Deno.test(async function fail_render() {
+	const { _$, _$$ } = jsPlus;
+
 	const com = _$$(function () {
 		throw new Error("err");
 	})();
@@ -172,7 +190,9 @@ itd(async function fail_render({ _$, _$$ }) {
 	assertEquals(nodes.length, 0);
 });
 
-itd(async function fail_post_render({ _$, _$$ }) {
+Deno.test(async function fail_post_render() {
+	const { _$, _$$ } = jsPlus;
+
 	const com = _$$(function () {
 		this._$$_post_render(() => {
 			throw new Error("err");
@@ -185,7 +205,9 @@ itd(async function fail_post_render({ _$, _$$ }) {
 	assertEquals(nodes.length, 0);
 });
 
-itd(async function fail_cleanup({ _$, _$$ }) {
+Deno.test(async function fail_cleanup() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	const com = _$$(function () {
 		render = () => this._$$_render();
@@ -205,7 +227,9 @@ itd(async function fail_cleanup({ _$, _$$ }) {
 
 // RENDER STEP
 
-itd(async function render_steps({ _$, _$$ }) {
+Deno.test(async function render_steps() {
+	const { _$, _$$ } = jsPlus;
+
 	let step_render = false;
 	let step_post_render = false;
 	let step_cleanup = false;
@@ -237,7 +261,9 @@ itd(async function render_steps({ _$, _$$ }) {
 	ref();
 });
 
-itd(async function queue_renders({ _$, _$$ }) {
+Deno.test(async function queue_renders() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	let renders = 0;
 	const com = _$$(function () {

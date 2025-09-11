@@ -1,9 +1,11 @@
 import { assert, assertEquals, assertThrows } from "jsr:@std/assert";
-import itd, { delay } from "./setup_DOM.js";
+import jsPlus, { delay } from "./setup_DOM.js";
 
 // TYPE CHECKS
 
-itd(async function this_checks({ _$$, _$ }) {
+Deno.test(async function this_checks() {
+	const { _$, _$$ } = jsPlus;
+
 	let context;
 
 	const com = _$$(function () {
@@ -22,7 +24,9 @@ itd(async function this_checks({ _$$, _$ }) {
 
 // SHARED
 
-itd(async function find_shared({ _$$, _$ }) {
+Deno.test(async function find_shared() {
+	const { _$, _$$ } = jsPlus;
+
 	const sym = Symbol();
 	let success = false;
 	const sub_com = _$$(function () {
@@ -40,7 +44,9 @@ itd(async function find_shared({ _$$, _$ }) {
 
 // below is like this:
 // true => {false, * => origin, false}
-itd(async function find_shared_complex({ _$$, _$ }) {
+Deno.test(async function find_shared_complex() {
+	const { _$, _$$ } = jsPlus;
+
 	const sym = Symbol();
 	let success = false;
 	const sub_com_1 = _$$(function () {
@@ -68,7 +74,9 @@ itd(async function find_shared_complex({ _$$, _$ }) {
 	assert(success);
 });
 
-itd(async function error_boundary({ _$$, _$ }) {
+Deno.test(async function error_boundary() {
+	const { _$, _$$ } = jsPlus;
+
 	let err;
 	const sub_com = _$$(function () {
 		throw new Error("err");
@@ -87,7 +95,9 @@ itd(async function error_boundary({ _$$, _$ }) {
 
 // DELIMITERS
 
-itd(async function component({ _$$, _$ }) {
+Deno.test(async function component() {
+	const { _$, _$$ } = jsPlus;
+
 	const com = _$$(function () {})();
 	document.body.append(com);
 	await delay();
@@ -98,7 +108,9 @@ itd(async function component({ _$$, _$ }) {
 
 // STALE
 
-itd(async function stale_state({ _$$, _$ }) {
+Deno.test(async function stale_state() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	let count;
 	const com = _$$(function () {
@@ -120,7 +132,9 @@ itd(async function stale_state({ _$$, _$ }) {
 
 // REACT
 
-itd(async function react_stale({ _$$, _$ }) {
+Deno.test(async function react_stale() {
+	const { _$, _$$ } = jsPlus;
+
 	let count;
 	const com = _$$(function () {
 		this._$$_stale.count ??= 1;
@@ -138,7 +152,9 @@ itd(async function react_stale({ _$$, _$ }) {
 	assertEquals(count, 2);
 });
 
-itd(async function define_react({ _$$, _$ }) {
+Deno.test(async function define_react() {
+	const { _$, _$$ } = jsPlus;
+
 	let ret;
 	const com = _$$(function () {
 		this._$$_react.count ??= 2;
@@ -151,7 +167,9 @@ itd(async function define_react({ _$$, _$ }) {
 	assertEquals(ret(), 2);
 });
 
-itd(async function no_react({ _$$, _$ }) {
+Deno.test(async function no_react() {
+	const { _$, _$$ } = jsPlus;
+
 	let renders = 0;
 	const com = _$$(function () {
 		this._$$_stale.count ??= 1;
@@ -168,7 +186,9 @@ itd(async function no_react({ _$$, _$ }) {
 	assertEquals(renders, 1);
 });
 
-itd(async function queue_renders({ _$, _$$ }) {
+Deno.test(async function queue_renders() {
+	const { _$, _$$ } = jsPlus;
+
 	let render;
 	let renders = 0;
 	const com = _$$(function () {

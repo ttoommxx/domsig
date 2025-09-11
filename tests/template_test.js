@@ -1,20 +1,26 @@
-import itd from "./setup_DOM.js";
+import jsPlus from "./setup_DOM.js";
 import { assert, assertEquals } from "jsr:@std/assert";
 
 // HTML TEMPLATING
 
-itd(function node({ _$ }) {
+Deno.test(function node() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<p>text</p>`;
 	const p = [...frag.childNodes][0];
 	assertEquals(p.textContent, "text");
 });
 
-itd(function nest_node({ _$ }) {
+Deno.test(function nest_node() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<div><p>text</p></div>`.querySelector("p");
 	assertEquals(frag.textContent, "text");
 });
 
-itd(function list_nodes({ _$ }) {
+Deno.test(function list_nodes() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<div>node1</div><p>node2</p>`;
 	// remember, it's a fragment
 	const nodes = [...frag.childNodes].map((n) => n.tagName);
@@ -23,14 +29,18 @@ itd(function list_nodes({ _$ }) {
 
 // PASSING NODES
 
-itd(function add_node_solo({ _$ }) {
+Deno.test(function add_node_solo() {
+	const { _$ } = jsPlus;
+
 	const node = document.createElement("div");
 	const frag = _$`${node}`;
 	const nodes = [...frag.childNodes];
 	assertEquals(nodes, [node]);
 });
 
-itd(function add_node_flat({ _$ }) {
+Deno.test(function add_node_flat() {
+	const { _$ } = jsPlus;
+
 	const node = document.createElement("div");
 	const frag = _$`${node}<p>text</p>`;
 	// there might be text nodes, filter them out
@@ -38,7 +48,9 @@ itd(function add_node_flat({ _$ }) {
 	assertEquals(nodes[0], node);
 });
 
-itd(function add_node_nested({ _$ }) {
+Deno.test(function add_node_nested() {
+	const { _$ } = jsPlus;
+
 	const node = document.createElement("p");
 	const frag = _$`<div>${node}</div>`;
 	const div = [...frag.childNodes][0];
@@ -47,7 +59,9 @@ itd(function add_node_nested({ _$ }) {
 
 // PASSING CSS
 
-itd(function css_single({ _$ }) {
+Deno.test(function css_single() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<div _$css=${{
 		display: "none",
 		visibility: "hidden",
@@ -57,13 +71,17 @@ itd(function css_single({ _$ }) {
 	assertEquals(div.style.visibility, "hidden");
 });
 
-itd(function css_empty({ _$ }) {
+Deno.test(function css_empty() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<div _$css=${{}}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.length, 0);
 });
 
-itd(function css_spaces({ _$ }) {
+Deno.test(function css_spaces() {
+	const { _$ } = jsPlus;
+
 	const frag = _$`<div _$css   = ${{ display: "none" }}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.display, "none");
@@ -71,7 +89,9 @@ itd(function css_spaces({ _$ }) {
 
 // PASSING EVENTS
 
-itd(function event_single({ _$ }) {
+Deno.test(function event_single() {
+	const { _$ } = jsPlus;
+
 	let is_clicked = false;
 	const frag = _$`<div _$on=${{ click: () => is_clicked = true }}></div>`;
 	const node = [...frag.childNodes][0];
@@ -79,7 +99,9 @@ itd(function event_single({ _$ }) {
 	assert(is_clicked);
 });
 
-itd(function event_multi({ _$ }) {
+Deno.test(function event_multi() {
+	const { _$ } = jsPlus;
+
 	let ev = 0;
 	const events = { click: () => ev++, focus: () => ev++ };
 	const frag = _$`<form _$on=${events}></form>`;
@@ -89,7 +111,9 @@ itd(function event_multi({ _$ }) {
 	assertEquals(ev, 2);
 });
 
-itd(function event_spaces({ _$ }) {
+Deno.test(function event_spaces() {
+	const { _$ } = jsPlus;
+
 	let is_clicked = false;
 	const frag = _$`<div _$on   =  ${{
 		click: () => is_clicked = true,
@@ -101,13 +125,17 @@ itd(function event_spaces({ _$ }) {
 
 // PASSING REFERENCE
 
-itd(function ref({ _$ }) {
+Deno.test(function ref() {
+	const { _$ } = jsPlus;
+
 	const ref = {};
 	_$`<div _$ref=${ref}></div>`;
 	assertEquals(ref.get.tagName, "DIV");
 });
 
-itd(function ref_spaces({ _$ }) {
+Deno.test(function ref_spaces() {
+	const { _$ } = jsPlus;
+
 	const ref = {};
 	_$`<div _$ref  =   ${ref}></div>`;
 	assertEquals(ref.get.tagName, "DIV");
@@ -115,7 +143,9 @@ itd(function ref_spaces({ _$ }) {
 
 // PASSING PROMISES
 
-itd(async function promise_simple({ _$ }) {
+Deno.test(async function promise_simple() {
+	const { _$ } = jsPlus;
+
 	const p = Promise.resolve("ciao");
 	const frag = _$`${p}`;
 	document.body.append(frag);
@@ -124,7 +154,9 @@ itd(async function promise_simple({ _$ }) {
 	assertEquals(node.textContent, "ciao");
 });
 
-itd(async function promise_template({ _$ }) {
+Deno.test(async function promise_template() {
+	const { _$ } = jsPlus;
+
 	const p = Promise.resolve(["<p>ciao</p>", "<div>hello</div>"]);
 	const frag = _$`${p}`;
 	document.body.append(frag);
@@ -133,7 +165,9 @@ itd(async function promise_template({ _$ }) {
 	assertEquals(nodes, ["P", "DIV"]);
 });
 
-itd(async function promise_node({ _$ }) {
+Deno.test(async function promise_node() {
+	const { _$ } = jsPlus;
+
 	const p = Promise.resolve(document.createElement("p"));
 	const frag = _$`${p}`;
 	document.body.append(frag);
@@ -142,7 +176,9 @@ itd(async function promise_node({ _$ }) {
 	assertEquals(node, ["P"]);
 });
 
-itd(async function promise_fail({ _$ }) {
+Deno.test(async function promise_fail() {
+	const { _$ } = jsPlus;
+
 	const p = Promise.reject();
 	const frag = _$`${p}`;
 	document.body.append(frag);
@@ -153,7 +189,9 @@ itd(async function promise_fail({ _$ }) {
 
 // TEMPLATING
 
-itd(function to_string({ _$ }) {
+Deno.test(function to_string() {
+	const { _$ } = jsPlus;
+
 	const obj = { toString: () => "ciao" };
 
 	const frag = _$`<p>${obj}</p>`;
@@ -161,7 +199,9 @@ itd(function to_string({ _$ }) {
 	assertEquals(node.textContent, "ciao");
 });
 
-itd(function custom_template({ _$ }) {
+Deno.test(function custom_template() {
+	const { _$ } = jsPlus;
+
 	class test {
 		is(_value, prev_t) {
 			return prev_t.endsWith("foo");

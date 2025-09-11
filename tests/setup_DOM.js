@@ -1,21 +1,13 @@
 import { NodeFilter, parseHTML } from "npm:linkedom";
-import {
-	afterAll,
-	afterEach,
-	beforeAll,
-	beforeEach,
-	it,
-} from "jsr:@std/testing/bdd";
-import { assert } from "jsr:@std/assert";
 
 // MOCK THE GLOBALS
 
-let jsPlus = null;
+let jsPlus = {};
 let _PREV_GLOB = null;
 
 // DOM SETUP
 
-beforeAll(async function setupGlobals() {
+Deno.test.beforeAll(async function setupGlobals() {
 	if (_PREV_GLOB) {
 		throw new Error("Globals already set!");
 	}
@@ -44,26 +36,20 @@ beforeAll(async function setupGlobals() {
 	globalThis.Node = Node;
 	globalThis.NodeFilter = NodeFilter;
 
-	jsPlus = await import("../jsPlus.js");
+	Object.assign(jsPlus, await import("../jsPlus.js"));
 });
 
-beforeEach(function () {
-	// so that can access jsPlus via this keyword
-	Object.assign(this, jsPlus);
-	assert(document.body); // check that the body is still there!
-});
-
-afterEach(function () {
+Deno.test.afterEach(function () {
 	document.head.replaceChildren();
 	document.body.replaceChildren();
 	jsPlus._$.templates = [];
 });
 
-afterAll(function restoreGlobals() {
+Deno.test.afterAll(function restoreGlobals() {
 	Object.assign(globalThis, _PREV_GLOB);
 
 	_PREV_GLOB = null;
-	jsPlus = null;
+	jsPlus = {};
 });
 
 // exports and utils
@@ -80,17 +66,6 @@ export function delay(ms = 0) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export default function itd(fun) {
-	const wrap = Object.defineProperty(
-		function () {
-			return fun(this);
-		},
-		"name",
-		{ value: fun.name },
-	);
-	it(wrap);
-}
-
 // export async function floating_err(fun) {
 // 	let message = null;
 // 	const handler = (event) => {
@@ -105,3 +80,5 @@ export default function itd(fun) {
 // 		globalThis.removeEventListener("unhandledrejection", handler);
 // 	}
 // }
+
+export default jsPlus;
