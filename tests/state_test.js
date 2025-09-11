@@ -12,9 +12,12 @@ itd(async function this_checks({ _$$, _$ }) {
 	document.body.append(com);
 	await delay();
 
+	// check inheritance
 	assert(context instanceof _$$);
 	// check that overriding public methods throws
 	assertThrows(() => (context._$$_render = () => {}));
+	// check that it is not extensible
+	assertThrows(() => (context[Symbol()] = "hello"));
 });
 
 // SHARED

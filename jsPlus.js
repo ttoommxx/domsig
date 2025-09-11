@@ -416,6 +416,8 @@ class State {
 			disconnect: () => this.#run_cleanup(),
 			end: delim_end,
 		});
+
+		Object.freeze(this); // private methods are untouched
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
@@ -639,6 +641,7 @@ class State {
 // set prototype to _$$ and freeze => immutable methods and this is instance of _$$
 Object.setPrototypeOf(State.prototype, _$$.prototype);
 Object.freeze(State.prototype);
+Object.freeze(State);
 
 // SHARED STATES
 
