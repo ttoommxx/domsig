@@ -364,7 +364,7 @@ function _$$_remove(node) {
 	node.remove();
 }
 
-function getBetweenNodes(delim_start) {
+function getBetweenComment(delim_start) {
 	let node = delim_start;
 	const { end } = COMP.get(delim_start);
 	const nodes = [];
@@ -393,6 +393,12 @@ class State {
 	#render_step = "free";
 	#render_flow = Promise.resolve();
 
+	/**
+	 * @param {function(...any)} fun
+	 * @param {Array<any>} args
+	 * @param {Node} delim_start
+	 * @param {Node} delim_end
+	 */
 	constructor(fun, args, delim_start, delim_end) {
 		METADATA.set(delim_start, {
 			type: "delim_start",
@@ -422,6 +428,11 @@ class State {
 
 	/////////////////////////////////// RENDERING CYCLE
 
+	/**
+	 * Add functions to the workflow
+	 *
+	 * @param {...function()} funs
+	 */
 	#add_flow(...funs) {
 		if (this.#render_step === "failed") {
 			throw new Error("Interacting with state after a failure");
@@ -455,7 +466,7 @@ class State {
 		exec_time = performance.now() - exec_time;
 
 		// REPLACE OLD WITH NEW RENDER
-		getBetweenNodes(this.#delim_start).forEach(_$$_remove);
+		getBetweenComment(this.#delim_start).forEach(_$$_remove);
 		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}
@@ -489,7 +500,7 @@ class State {
 	 * Returns a rejected promise so to block the flow.
 	 *
 	 * @param {Error} err
-	 * @returns {Promise<Error>}
+	 * @returns {Promise}
 	 */
 	async #fallback(err) {
 		log("error", this.#render_step, err);
@@ -517,7 +528,7 @@ class State {
 		if (fallback != null) {
 			boundary.before(fallback);
 		}
-		getBetweenNodes(boundary).concat(boundary, COMP.get(boundary).end)
+		getBetweenComment(boundary).concat(boundary, COMP.get(boundary).end)
 			.forEach(_$$_remove);
 
 		return new Promise(noop); // pending promise, stop the chain
@@ -526,8 +537,6 @@ class State {
 	/**
 	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
 	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
-	 *
-	 * @returns {Promise} a promise that fullfills when the rendering stage has finished
 	 */
 	_$$_render() {
 		this.#add_flow(
