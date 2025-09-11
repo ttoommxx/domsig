@@ -190,17 +190,19 @@ itd(async function fail_cleanup({ _$, _$$ }) {
 // RENDER STEP
 
 itd(async function render_steps({ _$, _$$ }) {
+	let step_render = false;
+	let step_post_render = false;
+	let step_cleanup = false;
+
 	let render;
 	let ref;
 	const com = _$$(function () {
 		render = () => this._$$_render();
-		assertEquals(this._$$_render_step, "render");
+		step_render = this._$$_render_step === "render";
 
 		this._$$_post_render(() => {
-			assertEquals(this._$$_render_step, "post render");
-			return () => {
-				assertEquals(this._$$_render_step, "cleanup");
-			};
+			step_post_render = this._$$_render_step === "post render";
+			return () => (step_cleanup = this._$$_render_step === "cleanup");
 		});
 
 		ref = () => {
@@ -213,6 +215,9 @@ itd(async function render_steps({ _$, _$$ }) {
 	render();
 	await delay();
 
+	assert(step_render);
+	assert(step_post_render);
+	assert(step_cleanup);
 	ref();
 });
 

@@ -429,8 +429,6 @@ class State {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
 		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
-
-		return this.#render_flow;
 	}
 
 	#run_cleanup() {
@@ -456,7 +454,7 @@ class State {
 
 		// REPLACE OLD WITH NEW RENDER
 		getBetweenNodes(this.#delim_start).forEach(_$$_remove);
-		if (new_render) {
+		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}
 		DEBUG_send(this.#delim_start, "update", exec_time);
@@ -520,9 +518,7 @@ class State {
 		getBetweenNodes(boundary).concat(boundary, COMP.get(boundary).end)
 			.forEach(_$$_remove);
 
-		// add a final catch to get the error!
-		this.#render_flow = this.#render_flow.catch(() => {}); // prevent error from leaking to global
-		return Promise.reject();
+		return new Promise(noop); // pending promise, stop the chain
 	}
 
 	/**
@@ -532,7 +528,7 @@ class State {
 	 * @returns {Promise} a promise that fullfills when the rendering stage has finished
 	 */
 	_$$_render() {
-		return this.#add_flow(
+		this.#add_flow(
 			() => this.#run_cleanup(),
 			() => this.#render(),
 			() => this.#render_step = "free",
@@ -640,8 +636,9 @@ class State {
 	}
 }
 
+// set prototype to _$$ and freeze => immutable methods and this is instance of _$$
 Object.setPrototypeOf(State.prototype, _$$.prototype);
-Object.freeze(State.prototype); // freeze public methods
+Object.freeze(State.prototype);
 
 // SHARED STATES
 

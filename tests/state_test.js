@@ -1,5 +1,21 @@
-import { assert, assertEquals } from "jsr:@std/assert";
+import { assert, assertEquals, assertThrows } from "jsr:@std/assert";
 import itd, { delay } from "./setup_DOM.js";
+
+// TYPE CHECKS
+
+itd(async function this_checks({ _$$, _$ }) {
+	let context;
+
+	const com = _$$(function () {
+		context = this;
+	})();
+	document.body.append(com);
+	await delay();
+
+	assert(context instanceof _$$);
+	// check that overriding public methods throws
+	assertThrows(() => (context._$$_render = () => {}));
+});
 
 // SHARED
 
