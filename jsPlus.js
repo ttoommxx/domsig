@@ -133,6 +133,10 @@ function _$(strings, ...values) {
 
 // templating types
 
+/**
+ * @param {Promise<any>} promise
+ * @returns {Promise<undefined>}
+ */
 function fun_promise(promise) {
 	return async function () {
 		try {
@@ -437,7 +441,6 @@ class State {
 		if (this.#render_step === "failed") {
 			throw new Error("Interacting with state after a failure");
 		}
-
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
@@ -558,7 +561,6 @@ class State {
 		if (typeof fun !== "function") {
 			throw new Error("Post render needs to be a function");
 		}
-
 		this.#post_renders.push(fun.bind(this));
 	}
 
@@ -679,7 +681,7 @@ function* iter_parents(node) {
 	while (node) {
 		if (METADATA.has(node)) { // both delim_start and delim_end have metadata
 			comments.add(node);
-			// If delim_start and have not met its delim_end, then it's a parent.
+			// If delim_start and have not met its delim_end, then it's a parent because it's in between
 			const end = COMP.get(node)?.end;
 			if (end && !comments.has(end)) {
 				yield node;
