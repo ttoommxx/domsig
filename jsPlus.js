@@ -326,6 +326,7 @@ function _$$(fun) {
 	return function (...args) {
 		const delim_start = document.createComment("");
 		const delim_end = document.createComment("");
+
 		const state = new State(fun, args, delim_start, delim_end);
 
 		const frag = document.createDocumentFragment();
@@ -456,6 +457,7 @@ class State {
 	#shared = {};
 
 	// render
+	#args;
 	#fun;
 	#delim_start;
 
@@ -467,7 +469,6 @@ class State {
 
 	/**
 	 * @param {function(...any)} fun
-	 * @param {Array<any>} args
 	 * @param {Node} delim_start
 	 * @param {Node} delim_end
 	 */
@@ -481,8 +482,22 @@ class State {
 		});
 		METADATA.set(delim_end, { type: "delim_end", id: _DEBUG_COUNT++ });
 
-		this.#fun = fun.bind(this, ...args);
+		// since we do not bind, we can actually change args at runtime!
+		this.#args = args.map((s) => s instanceof Signal ? s.get : s);
+		this.#fun = () => fun.call(this, ...this.#args);
 		this.#delim_start = delim_start;
+
+		// create signal for capturing changes in arguments
+		const idx = [];
+		args.forEach((s, i) => (s instanceof Signal) && idx.push(i));
+		if (idx.length) {
+			new Signal((...s_vals) => {
+				this.#add_flow(() =>
+					s_vals.forEach((v, i) => this.#args[idx[i]] = v)
+				);
+				this._$$_render();
+			}, ...idx.map((i) => args[i]));
+		}
 
 		// STATES
 		const { stale, react } = this.#get_states();
