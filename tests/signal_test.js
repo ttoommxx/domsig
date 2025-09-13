@@ -114,3 +114,67 @@ Deno.test(async function long_wait() {
 
 	assertEquals(await sig_dep.get, 6);
 });
+
+// JSPLUS COMPONENT
+
+Deno.test(async function args_simple() {
+	const { Signal, _$$, _$ } = jsPlus;
+
+	const com = _$$(function () {
+		const text = new Signal(() => "ciao");
+		return _$`<p>${sub_com(text)}</p>`;
+	})();
+
+	const sub_com = _$$(function (text) {
+		return text;
+	});
+
+	document.body.append(com);
+	await delay();
+
+	assertEquals(document.querySelector("p").textContent, "ciao");
+});
+
+Deno.test(async function args_multi() {
+	const { Signal, _$$, _$ } = jsPlus;
+
+	const com = _$$(function () {
+		const text = new Signal(() => "ciao");
+		const num = new Signal(() => 11);
+		return _$`<p>${sub_com(text, "-", num)}</p>`;
+	})();
+
+	const sub_com = _$$(function (text, inbetween, num) {
+		return `${text}${inbetween}${num}`;
+	});
+
+	document.body.append(com);
+	await delay();
+
+	assertEquals(document.querySelector("p").textContent, "ciao-11");
+});
+
+Deno.test(async function args_simple_react() {
+	const { Signal, _$$, _$ } = jsPlus;
+
+	const text = new Signal(() => "ciao");
+	const com = _$$(function () {
+		return _$`<p>${sub_com(text)}</p>`;
+	})();
+
+	const sub_com = _$$(function (text) {
+		return text;
+	});
+
+	document.body.append(com);
+	await delay();
+
+	const node = document.querySelector("p");
+
+	text.set(() => "hello");
+	await delay();
+
+	// check that the text has changed but the node is intact
+	assertEquals(node.textContent, "hello");
+	assertEquals(node, document.querySelector("p"));
+});

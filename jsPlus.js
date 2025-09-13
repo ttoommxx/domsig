@@ -399,6 +399,10 @@ class Signal {
 	#signals;
 	#val;
 
+	/**
+	 * @param {function(...any): any} fun
+	 * @param {...Signal} signals
+	 */
 	constructor(fun, ...signals) {
 		if (typeof fun !== "function") {
 			throw new Error("Can only pass a function");
