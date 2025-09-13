@@ -418,8 +418,7 @@ class Signal {
 	#eval() {
 		const gets = this.#signals.map((s) => s.get());
 		return gets.some(is_promise)
-			? Promise.all(gets)
-				.then((args) => this.#fun.call(this, ...args))
+			? Promise.all(gets).then((args) => this.#fun.call(this, ...args))
 			: this.#fun.call(this, ...gets);
 	}
 
@@ -429,6 +428,10 @@ class Signal {
 
 	async set(fun) {
 		const len = this.#signals.length;
+		if (len > 0 && fun != null) {
+			throw new Error("Dependent signals can only be re-evaluated");
+		}
+
 		// batching
 		if (len > 1) await async_jump(len);
 
@@ -437,6 +440,7 @@ class Signal {
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
+		// propagate if changes
 		if (!Object.is(this.#val, new_val)) {
 			this.#val = new_val;
 			DERIVED.get(this).map((d) => d.set());
