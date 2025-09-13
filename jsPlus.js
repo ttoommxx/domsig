@@ -380,8 +380,68 @@ function getBetweenComment(delim_start, include = false) {
 		}
 		nodes.push(node);
 	}
-	if (include) node.push(end);
+	if (include) nodes.push(end);
 	return nodes;
+}
+
+function async_jump(n = 1) {
+	let res = Promise.resolve();
+	for (let i = 1; i < n; i++) {
+		res = res.then();
+	}
+	return res;
+}
+
+const DERIVED = new WeakMap();
+class Signal {
+	#fun;
+	#signals;
+	#val;
+
+	constructor(fun, ...signals) {
+		if (typeof fun !== "function") {
+			throw new Error("Can only pass a function");
+		}
+		if (signals.some((s) => !(s instanceof Signal))) {
+			throw new Error("Signals can only depend on other signals");
+		}
+		this.#fun = fun;
+		this.#signals = signals;
+
+		signals.forEach((s) => DERIVED.get(s).push(this));
+		DERIVED.set(this, []);
+
+		// evaluate!
+		this.set();
+	}
+
+	#eval() {
+		const gets = this.#signals.map((s) => s.get());
+		return gets.some(is_promise)
+			? Promise.all(gets)
+				.then((args) => this.#fun.call(this, ...args))
+			: this.#fun.call(this, ...gets);
+	}
+
+	get() {
+		return this.#val;
+	}
+
+	async set(fun) {
+		const len = this.#signals.length;
+		// batching
+		if (len > 1) await async_jump(len);
+
+		// if dependency or fun is nullish, re-evaluate
+		let new_val = (len > 0 || fun == null) ? this.#eval() : fun.call(this);
+		if (is_promise(new_val)) {
+			new_val = await new_val;
+		}
+		if (!Object.is(this.#val, new_val)) {
+			this.#val = new_val;
+			DERIVED.get(this).map((d) => d.set());
+		}
+	}
 }
 
 class State {
@@ -534,7 +594,7 @@ class State {
 		if (fallback != null) {
 			boundary.before(fallback);
 		}
-		getBetweenComment(boundary, include = true).forEach(_$$_remove);
+		getBetweenComment(boundary, true).forEach(_$$_remove);
 
 		return new Promise(noop); // pending promise, stop the chain
 	}
@@ -766,4 +826,4 @@ const INFO = {
 
 // EXPORT
 
-export { _$, _$$, _$$_remove, INFO, router };
+export { _$, _$$, _$$_remove, INFO, router, Signal };
