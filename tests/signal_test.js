@@ -12,18 +12,17 @@ Deno.test(function dependency_diamond() {
 
 // CREATE
 
-Deno.test(async function dependency_simple() {
+Deno.test(function dependency_simple() {
 	const { Signal } = jsPlus;
 
 	const sig_root = new Signal(() => 1);
 	const sig_der_1 = new Signal((s) => s + 1, sig_root);
 	const sig_der_2 = new Signal((s) => s + 1, sig_der_1);
 
-	await delay();
-
 	assertEquals(sig_der_2.get, 3);
 });
 
+// remember, for more than 1 variable we batch in microqueue!
 Deno.test(async function dependency_diamond() {
 	const { Signal } = jsPlus;
 
@@ -37,7 +36,25 @@ Deno.test(async function dependency_diamond() {
 	assertEquals(sig_der_2.get, 6);
 });
 
-// // UPDATES
+// DEPENDENCY
+
+Deno.test(function self_dependency() {
+	const { Signal } = jsPlus;
+
+	const sig = new Signal(() => 1);
+	sig.set((cur) => ++cur);
+
+	assertEquals(sig.get, 2);
+});
+
+Deno.test(function self_dependency2() {
+	const { Signal } = jsPlus;
+
+	const sig = new Signal((cur) => (cur ?? 0) + 1);
+	sig.set();
+
+	assertEquals(sig.get, 2);
+});
 
 Deno.test(async function dependency_simple() {
 	const { Signal } = jsPlus;
@@ -108,7 +125,10 @@ Deno.test(async function long_wait() {
 	const { Signal } = jsPlus;
 
 	const sig_root = new Signal(() => async_jump(2).then(() => 5));
-	const sig_dep = new Signal((s) => s + 1, sig_root);
+	const sig_dep = new Signal(
+		(s) => async_jump(2).then(() => s + 1),
+		sig_root,
+	);
 
 	await delay();
 

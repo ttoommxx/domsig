@@ -421,7 +421,8 @@ class Signal {
 	}
 
 	#eval() {
-		const gets = this.#signals.map((s) => s.get);
+		// when the Signal is primitive, we pass it's previous value to it
+		const gets = this.len ? this.#signals.map((s) => s.get) : [this.#val];
 		return gets.some(is_promise)
 			? Promise.all(gets).then((args) => this.#fun.call(this, ...args))
 			: this.#fun.call(this, ...gets);
@@ -431,17 +432,24 @@ class Signal {
 		return this.#val;
 	}
 
+	get len() {
+		return this.#signals.length;
+	}
+
 	async set(fun) {
-		const len = this.#signals.length;
-		if (len > 0 && fun != null) {
+		if (this.len > 0 && fun != null) {
 			throw new Error("Dependent signals can only be re-evaluated");
 		}
 
-		// batching
-		if (len > 1) await async_jump(len);
+		// batching only when we depend on multiple signals
+		if (this.len > 1) {
+			await async_jump(this.len);
+		}
 
 		// if dependency or fun is nullish, re-evaluate
-		let new_val = (len > 0 || fun == null) ? this.#eval() : fun.call(this);
+		let new_val = (this.len > 0 || fun == null)
+			? this.#eval()
+			: fun.call(this, this.#val);
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
@@ -453,6 +461,8 @@ class Signal {
 		}
 	}
 }
+
+// TODO: freeze prototype
 
 class State {
 	// states
