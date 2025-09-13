@@ -21,7 +21,7 @@ Deno.test(async function dependency_simple() {
 
 	await delay();
 
-	assertEquals(sig_der_2.get(), 3);
+	assertEquals(sig_der_2.get, 3);
 });
 
 Deno.test(async function dependency_diamond() {
@@ -34,7 +34,7 @@ Deno.test(async function dependency_diamond() {
 
 	await delay();
 
-	assertEquals(sig_der_2.get(), 6);
+	assertEquals(sig_der_2.get, 6);
 });
 
 // // UPDATES
@@ -49,7 +49,7 @@ Deno.test(async function dependency_simple() {
 
 	await delay();
 
-	assertEquals(sig_der_1.get(), 3);
+	assertEquals(sig_der_1.get, 3);
 });
 
 Deno.test(async function dependency_multi() {
@@ -63,7 +63,7 @@ Deno.test(async function dependency_multi() {
 
 	await delay();
 
-	assertEquals(sig_der_1.get(), 5);
+	assertEquals(sig_der_1.get, 5);
 });
 
 Deno.test(async function dependency_multi_no_change() {
@@ -101,7 +101,7 @@ Deno.test(async function long_wait() {
 
 	await delay();
 
-	assertEquals(sig_dep.get(), 6);
+	assertEquals(sig_dep.get, 6);
 });
 
 Deno.test(async function long_wait() {
@@ -112,5 +112,5 @@ Deno.test(async function long_wait() {
 
 	await delay();
 
-	assertEquals(sig_dep.get(), 6);
+	assertEquals(await sig_dep.get, 6);
 });

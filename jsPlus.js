@@ -416,13 +416,13 @@ class Signal {
 	}
 
 	#eval() {
-		const gets = this.#signals.map((s) => s.get());
+		const gets = this.#signals.map((s) => s.get);
 		return gets.some(is_promise)
 			? Promise.all(gets).then((args) => this.#fun.call(this, ...args))
 			: this.#fun.call(this, ...gets);
 	}
 
-	get() {
+	get get() {
 		return this.#val;
 	}
 
@@ -440,6 +440,7 @@ class Signal {
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
+
 		// propagate if changes
 		if (!Object.is(this.#val, new_val)) {
 			this.#val = new_val;
