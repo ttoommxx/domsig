@@ -462,7 +462,8 @@ class Signal {
 	}
 }
 
-// TODO: freeze prototype
+Object.freeze(Signal.prototype);
+Object.freeze(Signal);
 
 class State {
 	// states

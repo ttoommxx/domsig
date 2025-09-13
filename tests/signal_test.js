@@ -110,7 +110,7 @@ Deno.test(async function dependency_multi_no_change() {
 
 // ASYNC
 
-Deno.test(async function long_wait() {
+Deno.test(async function one_async() {
 	const { Signal } = jsPlus;
 
 	const sig_root = new Signal(() => async_jump(2).then(() => 5));
@@ -121,7 +121,7 @@ Deno.test(async function long_wait() {
 	assertEquals(sig_dep.get, 6);
 });
 
-Deno.test(async function long_wait() {
+Deno.test(async function two_async() {
 	const { Signal } = jsPlus;
 
 	const sig_root = new Signal(() => async_jump(2).then(() => 5));
