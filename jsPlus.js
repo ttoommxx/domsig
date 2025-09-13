@@ -369,16 +369,18 @@ function _$$_remove(node) {
 	node.remove();
 }
 
-function getBetweenComment(delim_start) {
-	let node = delim_start;
+function getBetweenComment(delim_start, include = false) {
 	const { end } = COMP.get(delim_start);
-	const nodes = [];
+
+	const nodes = include ? [delim_start] : [];
+	let node = delim_start;
 	while ((node = node.nextSibling) !== end) {
 		if (!node) {
 			throw new Error("End delimiter not found");
 		}
 		nodes.push(node);
 	}
+	if (include) node.push(end);
 	return nodes;
 }
 
@@ -532,8 +534,7 @@ class State {
 		if (fallback != null) {
 			boundary.before(fallback);
 		}
-		getBetweenComment(boundary).concat(boundary, COMP.get(boundary).end)
-			.forEach(_$$_remove);
+		getBetweenComment(boundary, include = true).forEach(_$$_remove);
 
 		return new Promise(noop); // pending promise, stop the chain
 	}
@@ -676,6 +677,7 @@ function find_shared_node(node, key) {
  * To find a parent, following this algorithm: iterate through previous siblings.
  *
  * @param {Node} node can be any node
+ * @returns {Iterable<Node>}
  */
 function* iter_parents(node) {
 	const comments = new Set();
