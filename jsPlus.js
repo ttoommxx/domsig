@@ -400,16 +400,17 @@ class Signal {
 	#val;
 
 	/**
-	 * @param {function(...any): any} fun
+	 * @param {{fun: function(...any): any, init: any}}
 	 * @param {...Signal} signals
 	 */
-	constructor(fun, ...signals) {
+	constructor({ fun, init }, ...signals) {
 		if (typeof fun !== "function") {
 			throw new Error("Can only pass a function");
 		}
 		if (signals.some((s) => !(s instanceof Signal))) {
 			throw new Error("Signals can only depend on other signals");
 		}
+		this.#val = init;
 		this.#fun = fun;
 		this.#signals = signals;
 
@@ -506,11 +507,13 @@ class State {
 		const idx = [];
 		args.forEach((s, i) => (s instanceof Signal) && idx.push(i));
 		if (idx.length) {
-			new Signal((...s_vals) => {
-				this.#add_flow(() =>
-					s_vals.forEach((v, i) => this.#args[idx[i]] = v)
-				);
-				this._$$_render();
+			new Signal({
+				fun: (...s_vals) => {
+					this.#add_flow(() =>
+						s_vals.forEach((v, i) => this.#args[idx[i]] = v)
+					);
+					this._$$_render();
+				},
 			}, ...idx.map((i) => args[i]));
 		}
 
