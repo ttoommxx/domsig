@@ -396,22 +396,27 @@ function async_jump(n = 1) {
 const DERIVED = new WeakMap();
 class Signal {
 	#fun;
+	#equal;
 	#signals;
 	#val;
 
 	/**
-	 * @param {{fun: function(...any): any, init: any}}
+	 * @param {{fun: function(...any): any, init: any, equal: function(a, b): boolean}}
 	 * @param {...Signal} signals
 	 */
-	constructor({ fun, init }, ...signals) {
+	constructor({ fun, init, equal = (a, b) => Object.is(a, b) }, ...signals) {
 		if (typeof fun !== "function") {
 			throw new Error("Can only pass a function");
 		}
 		if (signals.some((s) => !(s instanceof Signal))) {
 			throw new Error("Signals can only depend on other signals");
 		}
-		this.#val = init;
+		if (is_promise(init)) {
+			throw new Error("Initial value cannot be a promise");
+		}
 		this.#fun = fun;
+		this.#val = init;
+		this.#equal = equal;
 		this.#signals = signals;
 
 		signals.forEach((s) => DERIVED.get(s).push(this));
@@ -419,14 +424,6 @@ class Signal {
 
 		// evaluate!
 		this.set();
-	}
-
-	#eval() {
-		// when the Signal is primitive, we pass it's previous value to it
-		const gets = this.len ? this.#signals.map((s) => s.get) : [this.#val];
-		return gets.some(is_promise)
-			? Promise.all(gets).then((args) => this.#fun.call(this, ...args))
-			: this.#fun.call(this, ...gets);
 	}
 
 	get get() {
@@ -438,25 +435,28 @@ class Signal {
 	}
 
 	async set(fun) {
-		if (this.len > 0 && fun != null) {
-			throw new Error("Dependent signals can only be re-evaluated");
+		let new_val;
+		if (this.len) {
+			// dependent signals
+			if (fun) {
+				throw new Error("Dependent signals can only be re-evaluated");
+			}
+			// batching only when we depend on multiple signals
+			if (this.len > 1) {
+				await async_jump(this.len);
+			}
+			new_val = this.#fun.call(this, ...this.#signals.map((s) => s.get));
+		} else {
+			// root signals
+			new_val = (fun ?? this.#fun).call(this, this.#val);
 		}
 
-		// batching only when we depend on multiple signals
-		if (this.len > 1) {
-			await async_jump(this.len);
-		}
-
-		// if dependency or fun is nullish, re-evaluate
-		let new_val = (this.len > 0 || fun == null)
-			? this.#eval()
-			: fun.call(this, this.#val);
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
 
 		// propagate if changes
-		if (!Object.is(this.#val, new_val)) {
+		if (!this.#equal(this.#val, new_val)) {
 			this.#val = new_val;
 			DERIVED.get(this).map((d) => d.set());
 		}
@@ -514,6 +514,7 @@ class State {
 					);
 					this._$$_render();
 				},
+				equal: array_equal,
 			}, ...idx.map((i) => args[i]));
 		}
 
@@ -843,6 +844,16 @@ function promise_wrap(fun, ...args) {
 	} catch (e) {
 		return Promise.reject(e);
 	}
+}
+
+function array_equal(a, b) {
+	if (!Array.isArray(a) || !Array.isArray(b) || (a.length !== b.length)) {
+		return false;
+	}
+	for (let i = 0; i < a.length; i++) {
+		if (!Object.is(a[i], b[i])) return false;
+	}
+	return true;
 }
 
 function is_promise(obj) {
