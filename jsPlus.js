@@ -346,13 +346,14 @@ function _$$(fun) {
 const COMP = new WeakMap();
 
 /**
- * cleanup a node with jsPlus component in it.
+ * Cleanup a node with jsPlus component in it.
  *
- * It will trigger the necessary cleanups and then remove the component.
+ * It will remove the component and then trigger the necessary cleanups.
  *
  * @param {Node} node any document node
  */
 function _$$_remove(node) {
+	node.remove();
 	const iter = document.createNodeIterator(
 		node,
 		NodeFilter.SHOW_COMMENT,
@@ -367,7 +368,6 @@ function _$$_remove(node) {
 		}
 		cur_node = iter.nextNode();
 	}
-	node.remove();
 }
 
 function getBetweenComment(delim_start, include = false) {
@@ -514,7 +514,6 @@ class State {
 					);
 					this._$$_render();
 				},
-				equal: array_equal,
 			}, ...idx.map((i) => args[i]));
 		}
 
@@ -844,16 +843,6 @@ function promise_wrap(fun, ...args) {
 	} catch (e) {
 		return Promise.reject(e);
 	}
-}
-
-function array_equal(a, b) {
-	if (!Array.isArray(a) || !Array.isArray(b) || (a.length !== b.length)) {
-		return false;
-	}
-	for (let i = 0; i < a.length; i++) {
-		if (!Object.is(a[i], b[i])) return false;
-	}
-	return true;
 }
 
 function is_promise(obj) {
