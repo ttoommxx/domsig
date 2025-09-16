@@ -292,10 +292,10 @@ _$.templates = [];
  * 		<p>${DisplayCount(count)}</p>
  * 		`;
  * 	}
- *
- * @param {function(...any)} fun any function (even async).
+ * @template {function(...any): any} F
+ * @param {F} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
- * @returns {function(...any)} the function decorated to enable states.
+ * @returns {F} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
@@ -363,14 +363,6 @@ function getBetweenComment(delim_start, include = false) {
 	}
 	if (include) nodes.push(end);
 	return nodes;
-}
-
-function async_jump(n = 1) {
-	let res = Promise.resolve();
-	for (let i = 1; i < n; i++) {
-		res = res.then();
-	}
-	return res;
 }
 
 const DERIVED = new WeakMap();
