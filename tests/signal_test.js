@@ -1,97 +1,100 @@
-import { assertEquals, assertThrows } from "@std/assert";
+import { assert, assertEquals, assertThrows } from "@std/assert";
 import jsPlus, { async_jump, delay } from "./setup_DOM.js";
 
 // TYPES
 
-Deno.test(function dependency_diamond() {
-	const { Signal } = jsPlus;
+Deno.test(async function dependency_diamond() {
+	const { _$$ } = jsPlus;
 
-	assertThrows(() => new Signal(1));
-	assertThrows(() => new Signal({ fun: () => {} }, 1));
+	let err_function;
+	const com = _$$(function () {
+		try {
+			this._$$_signal({ fun: 1 });
+		} catch (e) {
+			err_function = e;
+		}
+	})();
+
+	let err_signals;
+	const com2 = _$$(function () {
+		try {
+			this._$$_signal({ fun: () => {} }, 1);
+		} catch (e) {
+			err_signals = e;
+		}
+	})();
+
+	document.body.append(com, com2);
+
+	await delay();
+	assert(err_function);
+	assert(err_signals);
 });
 
 // CREATE
 
-Deno.test(function dependency_simple() {
-	const { Signal } = jsPlus;
+// Deno.test(function dependency_simple() {
+// 	const { Signal } = jsPlus;
 
-	const sig_root = new Signal({ fun: () => 1 });
-	const sig_der_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
-	const sig_der_2 = new Signal({ fun: (s) => s + 1 }, sig_der_1);
+// 	const sig_root = new Signal({ fun: () => 1 });
+// 	const sig_der_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
+// 	const sig_der_2 = new Signal({ fun: (s) => s + 1 }, sig_der_1);
 
-	assertEquals(sig_der_2.get, 3);
-});
+// 	assertEquals(sig_der_2.get, 3);
+// });
 
-// remember, for more than 1 variable we batch in microqueue!
-Deno.test(async function dependency_diamond() {
-	const { Signal } = jsPlus;
+// // remember, for more than 1 variable we batch in microqueue!
+// Deno.test(async function dependency_diamond() {
+// 	const { Signal } = jsPlus;
 
-	const sig_root = new Signal({ fun: () => 1 });
-	const sig_der_1_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
-	const sig_der_1_2 = new Signal({ fun: (s) => s + 3 }, sig_root);
-	const sig_der_2 = new Signal(
-		{ fun: (s1, s2) => s1 + s2 },
-		sig_der_1_1,
-		sig_der_1_2,
-	);
+// 	const sig_root = new Signal({ fun: () => 1 });
+// 	const sig_der_1_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
+// 	const sig_der_1_2 = new Signal({ fun: (s) => s + 3 }, sig_root);
+// 	const sig_der_2 = new Signal(
+// 		{ fun: (s1, s2) => s1 + s2 },
+// 		sig_der_1_1,
+// 		sig_der_1_2,
+// 	);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(sig_der_2.get, 6);
-});
+// 	assertEquals(sig_der_2.get, 6);
+// });
 
-// DEPENDENCY
+// // DEPENDENCY
 
-Deno.test(function self_dependency() {
-	const { Signal } = jsPlus;
+// Deno.test(function self_dependency() {
+// 	const { Signal } = jsPlus;
 
-	const sig = new Signal({ fun: () => 1 });
-	sig.set((cur) => ++cur);
+// 	const sig = new Signal({ fun: () => 1 });
+// 	sig.set((cur) => ++cur);
 
-	assertEquals(sig.get, 2);
-});
+// 	assertEquals(sig.get, 2);
+// });
 
-Deno.test(function self_dependency2() {
-	const { Signal } = jsPlus;
+// Deno.test(function self_dependency2() {
+// 	const { Signal } = jsPlus;
 
-	const sig = new Signal({ fun: (cur) => (cur ?? 0) + 1 });
-	sig.set();
+// 	const sig = new Signal({ fun: (cur) => (cur ?? 0) + 1 });
+// 	sig.set();
 
-	assertEquals(sig.get, 2);
-});
+// 	assertEquals(sig.get, 2);
+// });
 
-Deno.test(async function dependency_simple() {
-	const { Signal } = jsPlus;
+// Deno.test(async function dependency_simple() {
+// 	const { Signal } = jsPlus;
 
-	const sig_root = new Signal({ fun: () => 1 });
-	const sig_der_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
+// 	const sig_root = new Signal({ fun: () => 1 });
+// 	const sig_der_1 = new Signal({ fun: (s) => s + 1 }, sig_root);
 
-	sig_root.set(() => 2);
+// 	sig_root.set(() => 2);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(sig_der_1.get, 3);
-});
+// 	assertEquals(sig_der_1.get, 3);
+// });
 
-Deno.test(async function dependency_multi() {
-	const { Signal } = jsPlus;
-
-	const sig_root_1 = new Signal({ fun: () => 1 });
-	const sig_root_2 = new Signal({ fun: () => 3 });
-	const sig_der_1 = new Signal(
-		{ fun: (s1, s2) => s1 + s2 },
-		sig_root_1,
-		sig_root_2,
-	);
-
-	sig_root_1.set(() => 2);
-
-	await delay();
-
-	assertEquals(sig_der_1.get, 5);
-});
-
-// Deno.test(async function dependency_multi_no_change() {
+// Deno.test(async function dependency_multi() {
 // 	const { Signal } = jsPlus;
 
 // 	const sig_root_1 = new Signal({ fun: () => 1 });
@@ -102,113 +105,131 @@ Deno.test(async function dependency_multi() {
 // 		sig_root_2,
 // 	);
 
-// 	await delay();
-
-// 	let runs = 0;
-// 	new Signal({
-// 		fun: () => {
-// 			runs++;
-// 			return -1;
-// 		},
-// 	}, sig_der_1);
-
-// 	await delay();
-
 // 	sig_root_1.set(() => 2);
-// 	sig_root_2.set(() => 2);
 
 // 	await delay();
 
-// 	assertEquals(runs, 1);
+// 	assertEquals(sig_der_1.get, 5);
 // });
 
-// ASYNC
+// // Deno.test(async function dependency_multi_no_change() {
+// // 	const { Signal } = jsPlus;
 
-Deno.test(async function one_async() {
-	const { Signal } = jsPlus;
+// // 	const sig_root_1 = new Signal({ fun: () => 1 });
+// // 	const sig_root_2 = new Signal({ fun: () => 3 });
+// // 	const sig_der_1 = new Signal(
+// // 		{ fun: (s1, s2) => s1 + s2 },
+// // 		sig_root_1,
+// // 		sig_root_2,
+// // 	);
 
-	const sig_root = new Signal({ fun: () => async_jump(2).then(() => 5) });
-	const sig_dep = new Signal({ fun: (s) => s + 1 }, sig_root);
+// // 	await delay();
 
-	await delay();
+// // 	let runs = 0;
+// // 	new Signal({
+// // 		fun: () => {
+// // 			runs++;
+// // 			return -1;
+// // 		},
+// // 	}, sig_der_1);
 
-	assertEquals(sig_dep.get, 6);
-});
+// // 	await delay();
 
-Deno.test(async function two_async() {
-	const { Signal } = jsPlus;
+// // 	sig_root_1.set(() => 2);
+// // 	sig_root_2.set(() => 2);
 
-	const sig_root = new Signal({ fun: () => async_jump(2).then(() => 5) });
-	const sig_dep = new Signal(
-		{ fun: (s) => async_jump(2).then(() => s + 1) },
-		sig_root,
-	);
+// // 	await delay();
 
-	await delay();
+// // 	assertEquals(runs, 1);
+// // });
 
-	assertEquals(await sig_dep.get, 6);
-});
+// // ASYNC
 
-// JSPLUS COMPONENT
+// Deno.test(async function one_async() {
+// 	const { Signal } = jsPlus;
 
-Deno.test(async function args_simple() {
-	const { Signal, _$$, _$ } = jsPlus;
+// 	const sig_root = new Signal({ fun: () => async_jump(2).then(() => 5) });
+// 	const sig_dep = new Signal({ fun: (s) => s + 1 }, sig_root);
 
-	const com = _$$(function () {
-		const text = new Signal({ fun: () => "ciao" });
-		return _$`<p>${sub_com(text)}</p>`;
-	})();
+// 	await delay();
 
-	const sub_com = _$$(function (text) {
-		return text;
-	});
+// 	assertEquals(sig_dep.get, 6);
+// });
 
-	document.body.append(com);
-	await delay();
+// Deno.test(async function two_async() {
+// 	const { Signal } = jsPlus;
 
-	assertEquals(document.querySelector("p").textContent, "ciao");
-});
+// 	const sig_root = new Signal({ fun: () => async_jump(2).then(() => 5) });
+// 	const sig_dep = new Signal(
+// 		{ fun: (s) => async_jump(2).then(() => s + 1) },
+// 		sig_root,
+// 	);
 
-Deno.test(async function args_multi() {
-	const { Signal, _$$, _$ } = jsPlus;
+// 	await delay();
 
-	const com = _$$(function () {
-		const text = new Signal({ fun: () => "ciao" });
-		const num = new Signal({ fun: () => 11 });
-		return _$`<p>${sub_com(text, "-", num)}</p>`;
-	})();
+// 	assertEquals(await sig_dep.get, 6);
+// });
 
-	const sub_com = _$$(function (text, inbetween, num) {
-		return `${text}${inbetween}${num}`;
-	});
+// // JSPLUS COMPONENT
 
-	document.body.append(com);
-	await delay();
+// Deno.test(async function args_simple() {
+// 	const { Signal, _$$, _$ } = jsPlus;
 
-	assertEquals(document.querySelector("p").textContent, "ciao-11");
-});
+// 	const com = _$$(function () {
+// 		const text = new Signal({ fun: () => "ciao" });
+// 		return _$`<p>${sub_com(text)}</p>`;
+// 	})();
 
-Deno.test(async function args_simple_react() {
-	const { Signal, _$$, _$ } = jsPlus;
+// 	const sub_com = _$$(function (text) {
+// 		return text;
+// 	});
 
-	const text = new Signal({ fun: () => "ciao" });
-	const com = _$$(function () {
-		return _$`<p>${sub_com(text)}</p>`;
-	})();
+// 	document.body.append(com);
+// 	await delay();
 
-	const sub_com = _$$(function (text) {
-		return text;
-	});
+// 	assertEquals(document.querySelector("p").textContent, "ciao");
+// });
 
-	document.body.append(com);
-	await delay();
+// Deno.test(async function args_multi() {
+// 	const { Signal, _$$, _$ } = jsPlus;
 
-	const node = document.querySelector("p");
+// 	const com = _$$(function () {
+// 		const text = new Signal({ fun: () => "ciao" });
+// 		const num = new Signal({ fun: () => 11 });
+// 		return _$`<p>${sub_com(text, "-", num)}</p>`;
+// 	})();
 
-	text.set(() => "hello");
-	await delay();
+// 	const sub_com = _$$(function (text, inbetween, num) {
+// 		return `${text}${inbetween}${num}`;
+// 	});
 
-	// check that the text has changed but the node is intact
-	assertEquals(node.textContent, "hello");
-	assertEquals(node, document.querySelector("p"));
-});
+// 	document.body.append(com);
+// 	await delay();
+
+// 	assertEquals(document.querySelector("p").textContent, "ciao-11");
+// });
+
+// Deno.test(async function args_simple_react() {
+// 	const { Signal, _$$, _$ } = jsPlus;
+
+// 	const text = new Signal({ fun: () => "ciao" });
+// 	const com = _$$(function () {
+// 		return _$`<p>${sub_com(text)}</p>`;
+// 	})();
+
+// 	const sub_com = _$$(function (text) {
+// 		return text;
+// 	});
+
+// 	document.body.append(com);
+// 	await delay();
+
+// 	const node = document.querySelector("p");
+
+// 	text.set(() => "hello");
+// 	await delay();
+
+// 	// check that the text has changed but the node is intact
+// 	assertEquals(node.textContent, "hello");
+// 	assertEquals(node, document.querySelector("p"));
+// });

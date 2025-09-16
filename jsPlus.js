@@ -292,6 +292,8 @@ _$.templates = [];
  * 		<p>${DisplayCount(count)}</p>
  * 		`;
  * 	}
+ *
+ * @this {State}
  * @template {function(...any): any} F
  * @param {F} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
@@ -372,11 +374,16 @@ class Signal {
 	#signals;
 	#val;
 
+	#add_flow;
+
 	/**
 	 * @param {{fun: function(...any): any, init: any, equal: function(a, b): boolean}}
 	 * @param {...Signal} signals
 	 */
-	constructor({ fun, init, equal = (a, b) => Object.is(a, b) }, ...signals) {
+	constructor(
+		{ fun, init, equal = (a, b) => Object.is(a, b), add_flow },
+		...signals
+	) {
 		if (typeof fun !== "function") {
 			throw new Error("Can only pass a function");
 		}
@@ -390,6 +397,8 @@ class Signal {
 		this.#val = init;
 		this.#equal = equal;
 		this.#signals = signals;
+
+		this.#add_flow = add_flow;
 
 		signals.forEach((s) => DERIVED.get(s).push(this));
 		DERIVED.set(this, []);
@@ -406,7 +415,11 @@ class Signal {
 		return this.#signals.length;
 	}
 
-	async set(fun) {
+	set(fun) {
+		this.#add_flow(() => this.#set(fun));
+	}
+
+	async #set(fun) {
 		let new_val;
 		if (this.len) {
 			// dependent signals
@@ -630,6 +643,9 @@ class State {
 		this.#post_renders.push(fun.bind(this));
 	}
 
+	/**
+	 * @returns {string} rendering step
+	 */
 	get _$$_render_step() {
 		return this.#render_step;
 	}
@@ -649,12 +665,35 @@ class State {
 		return COMP.get(node).shared[key];
 	}
 
+	/**
+	 * @returns {object} shared object - can be reached by children component
+	 */
 	get _$$_shared() {
 		return this.#shared;
 	}
 
+	/**
+	 * @returns {object} stale object - persist between renders
+	 */
 	get _$$_stale() {
 		return this.#stale;
+	}
+
+	/**
+	 * @param {object} props
+	 * @param {function(...any): any} props.fun function to run when signal is received or set
+	 * @param {any} props.init initial value
+	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
+	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
+	 * @returns {Signal} signal
+	 */
+	_$$_signal({ fun, init, equal }, ...signals) {
+		return new Signal({
+			fun,
+			init,
+			equal,
+			add_flow: (p) => this.#add_flow(p),
+		}, ...signals);
 	}
 }
 

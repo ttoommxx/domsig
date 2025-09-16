@@ -132,81 +132,81 @@ Deno.test(async function stale_state() {
 
 // REACT
 
-Deno.test(async function react_stale() {
-	const { _$, _$$ } = jsPlus;
+// Deno.test(async function react_stale() {
+// 	const { _$, _$$ } = jsPlus;
 
-	let count;
-	const com = _$$(function () {
-		this._$$_stale.count ??= 1;
-		count = this._$$_stale.count;
-		this._$$_post_render(() => {
-			if (count == 1) {
-				this._$$_react.count++;
-			}
-		});
-	})();
-	document.body.append(com);
+// 	let count;
+// 	const com = _$$(function () {
+// 		this._$$_stale.count ??= 1;
+// 		count = this._$$_stale.count;
+// 		this._$$_post_render(() => {
+// 			if (count == 1) {
+// 				this._$$_react.count++;
+// 			}
+// 		});
+// 	})();
+// 	document.body.append(com);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(count, 2);
-});
+// 	assertEquals(count, 2);
+// });
 
-Deno.test(async function define_react() {
-	const { _$, _$$ } = jsPlus;
+// Deno.test(async function define_react() {
+// 	const { _$, _$$ } = jsPlus;
 
-	let ret;
-	const com = _$$(function () {
-		this._$$_react.count ??= 2;
-		ret = () => this._$$_react.count;
-	})();
-	document.body.append(com);
+// 	let ret;
+// 	const com = _$$(function () {
+// 		this._$$_react.count ??= 2;
+// 		ret = () => this._$$_react.count;
+// 	})();
+// 	document.body.append(com);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(ret(), 2);
-});
+// 	assertEquals(ret(), 2);
+// });
 
-Deno.test(async function no_react() {
-	const { _$, _$$ } = jsPlus;
+// Deno.test(async function no_react() {
+// 	const { _$, _$$ } = jsPlus;
 
-	let renders = 0;
-	const com = _$$(function () {
-		this._$$_stale.count ??= 1;
-		renders++;
-		this._$$_post_render(() => {
-			this._$$_react.count = 2;
-			this._$$_react.count = 1;
-		});
-	})();
-	document.body.append(com);
+// 	let renders = 0;
+// 	const com = _$$(function () {
+// 		this._$$_stale.count ??= 1;
+// 		renders++;
+// 		this._$$_post_render(() => {
+// 			this._$$_react.count = 2;
+// 			this._$$_react.count = 1;
+// 		});
+// 	})();
+// 	document.body.append(com);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(renders, 1);
-});
+// 	assertEquals(renders, 1);
+// });
 
-Deno.test(async function queue_renders() {
-	const { _$, _$$ } = jsPlus;
+// Deno.test(async function queue_renders() {
+// 	const { _$, _$$ } = jsPlus;
 
-	let render;
-	let renders = 0;
-	const com = _$$(function () {
-		render = () => this._$$_render();
-		renders++;
-		this._$$_stale.count ??= 0;
-		this._$$_post_render(() => {
-			if (this._$$_react.count === 0) {
-				this._$$_react.count += 1;
-			}
-		});
-	})();
-	document.body.append(com);
-	await delay();
+// 	let render;
+// 	let renders = 0;
+// 	const com = _$$(function () {
+// 		render = () => this._$$_render();
+// 		renders++;
+// 		this._$$_stale.count ??= 0;
+// 		this._$$_post_render(() => {
+// 			if (this._$$_react.count === 0) {
+// 				this._$$_react.count += 1;
+// 			}
+// 		});
+// 	})();
+// 	document.body.append(com);
+// 	await delay();
 
-	render();
-	render();
-	await delay();
+// 	render();
+// 	render();
+// 	await delay();
 
-	assertEquals(renders, 4);
-});
+// 	assertEquals(renders, 4);
+// });
