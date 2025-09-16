@@ -441,14 +441,13 @@ class Signal {
 			if (fun) {
 				throw new Error("Dependent signals can only be re-evaluated");
 			}
-			// batching only when we depend on multiple signals
-			if (this.len > 1) {
-				await async_jump(this.len);
-			}
 			new_val = this.#fun.call(this, ...this.#signals.map((s) => s.get));
 		} else {
+			if (fun) {
+				this.#fun = fun;
+			}
 			// root signals
-			new_val = (fun ?? this.#fun).call(this, this.#val);
+			new_val = this.#fun.call(this, this.#val);
 		}
 
 		if (is_promise(new_val)) {

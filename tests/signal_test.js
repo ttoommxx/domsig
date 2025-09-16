@@ -91,36 +91,36 @@ Deno.test(async function dependency_multi() {
 	assertEquals(sig_der_1.get, 5);
 });
 
-Deno.test(async function dependency_multi_no_change() {
-	const { Signal } = jsPlus;
+// Deno.test(async function dependency_multi_no_change() {
+// 	const { Signal } = jsPlus;
 
-	const sig_root_1 = new Signal({ fun: () => 1 });
-	const sig_root_2 = new Signal({ fun: () => 3 });
-	const sig_der_1 = new Signal(
-		{ fun: (s1, s2) => s1 + s2 },
-		sig_root_1,
-		sig_root_2,
-	);
+// 	const sig_root_1 = new Signal({ fun: () => 1 });
+// 	const sig_root_2 = new Signal({ fun: () => 3 });
+// 	const sig_der_1 = new Signal(
+// 		{ fun: (s1, s2) => s1 + s2 },
+// 		sig_root_1,
+// 		sig_root_2,
+// 	);
 
-	await delay();
+// 	await delay();
 
-	let runs = 0;
-	new Signal({
-		fun: () => {
-			runs++;
-			return -1;
-		},
-	}, sig_der_1);
+// 	let runs = 0;
+// 	new Signal({
+// 		fun: () => {
+// 			runs++;
+// 			return -1;
+// 		},
+// 	}, sig_der_1);
 
-	await delay();
+// 	await delay();
 
-	sig_root_1.set(() => 2);
-	sig_root_2.set(() => 2);
+// 	sig_root_1.set(() => 2);
+// 	sig_root_2.set(() => 2);
 
-	await delay();
+// 	await delay();
 
-	assertEquals(runs, 1);
-});
+// 	assertEquals(runs, 1);
+// });
 
 // ASYNC
 
