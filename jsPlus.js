@@ -269,47 +269,27 @@ _$.templates = [];
  * - `_$$_post_render`: run with a callback that will be executed after the rendering phase;
  * - `_$$_render_step`: return the current rendering phase;
  * - `_$$_stale`: stale object, can attach any property and access at any time;
- * - `_$$_react`: reactive wrapper around `_$$_stale`, modify and if after batching modification the stale state has changed, trigger a re-render;
  * -` _$$_shared`: state visible from other components (via `_$$_find_shared`);
  * - `_$$_shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
  *
  * @example
- * 	const Counter = _$$(function () {
- * 		const react = this._$$_react;
- *
- * 		react.count ??= 0;
- * 		this._$$_post_render = () => alert("updated!");
-
-* 		return _$`
- * 		<p _$on=${{click: () => react.count++}}>
- * 			Click to increment
- * 		</p>
- * 		<p>${"" + react.count}</p>
- * 		`;
- * 	});
- *
- * @example
- * 	const DisplayCount = _$$(function(ref) {
- * 		const react = this._$$_react;
-
-* 		ref.react ??= react;
- * 		react.count ??= 1;
- *
+ * 	const DisplayCount = _$$(function(count) {
  * 		if (react.count === 10) {
  * 			throw new Error("number too high");
  * 		}
- * 		return _$`<p>${this.count}</p>`;
+ * 		return _$`${"" + count}`;
  * 	})
  *
  * 	function Counter() {
  * 		this._$$_shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
- * 		const ref = {};
+ *
+ * 		const count = new Signal({fun: (c) => c+1, init: 0});
  *
  * 		return _$`
- * 		<p _$on=${{click: () => ref.count++}}>
+ * 		<p _$on=${{click: count.set}}>
  * 			Click to increment
  * 		</p>
- * 		${DisplayCount(ref)}
+ * 		<p>${DisplayCount(count)}</p>
  * 		`;
  * 	}
  *
@@ -467,8 +447,7 @@ Object.freeze(Signal);
 
 class State {
 	// states
-	#stale;
-	#react;
+	#stale = {};
 	#shared = {};
 
 	// render
@@ -517,10 +496,6 @@ class State {
 		}
 
 		// STATES
-		const { stale, react } = this.#get_states();
-		this.#stale = stale;
-		this.#react = react;
-
 		COMP.set(delim_start, {
 			shared: this.#shared,
 			cleanup: () => this.#run_cleanup(),
@@ -670,59 +645,6 @@ class State {
 	/////////////////////////////////// STATES
 
 	/**
-	 * Reactive states are proxies over stale that schedule re-renders when the state is going to change.
-	 *
-	 * @returns {{stale: Object, react: ProxyConstructor}} the proxy reactive state
-	 */
-	#get_states() {
-		const stale = {};
-		let tmp_obj = {};
-		let scheduled = false;
-
-		const resolve_and_render = () => {
-			this.#render_step = "state resolution";
-
-			// resolve
-			let changed = false;
-			for (const key in tmp_obj) {
-				const value = tmp_obj[key];
-				if (key in stale && !Object.is(value, stale[key])) {
-					changed = true;
-				}
-				stale[key] = value;
-			}
-
-			// clear and re-render
-			tmp_obj = {};
-			scheduled = false;
-			if (changed) {
-				this._$$_render();
-			}
-		};
-
-		return {
-			stale,
-			react: new Proxy(stale, {
-				set: (_stale, key, value) => {
-					tmp_obj[key] = value;
-					if (!scheduled) {
-						scheduled = true;
-						this.#add_flow(resolve_and_render);
-					}
-					return true;
-				},
-				get: (stale, key) => {
-					return key in tmp_obj ? tmp_obj[key] : stale[key];
-				},
-				deleteProperty: (_stale, key) => {
-					delete tmp_obj[key];
-					return true;
-				},
-			}),
-		};
-	}
-
-	/**
 	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
 	 * This can be used to communicate with other objects outside of jsPlus.
 	 *
@@ -741,10 +663,6 @@ class State {
 
 	get _$$_stale() {
 		return this.#stale;
-	}
-
-	get _$$_react() {
-		return this.#react;
 	}
 }
 
