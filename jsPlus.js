@@ -377,11 +377,15 @@ class Signal {
 	#add_flow;
 
 	/**
-	 * @param {{fun: function(...any): any, init: any, equal: function(a, b): boolean}}
-	 * @param {...Signal} signals
+	 * @param {object} props
+	 * @param {function(...any): any} props.fun signal function
+	 * @param {any} props.init initial value
+	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
+	 * @param {function(function())} props.add_flow function used to add to the flow, defaults to f => f()
+	 * @param {...Signal} signals list of signals fun depends on
 	 */
 	constructor(
-		{ fun, init, equal = (a, b) => Object.is(a, b), add_flow },
+		{ fun, init, equal = (a, b) => Object.is(a, b), add_flow = (f) => f() },
 		...signals
 	) {
 		if (typeof fun !== "function") {
@@ -404,7 +408,7 @@ class Signal {
 		DERIVED.set(this, []);
 
 		// evaluate!
-		this.set();
+		this.#set();
 	}
 
 	get get() {
@@ -442,6 +446,7 @@ class Signal {
 		// propagate if changes
 		if (!this.#equal(this.#val, new_val)) {
 			this.#val = new_val;
+			// the first time this run (sync) there is no DERIVED signal!
 			DERIVED.get(this).map((d) => d.set());
 		}
 	}
@@ -688,12 +693,8 @@ class State {
 	 * @returns {Signal} signal
 	 */
 	_$$_signal({ fun, init, equal }, ...signals) {
-		return new Signal({
-			fun,
-			init,
-			equal,
-			add_flow: (p) => this.#add_flow(p),
-		}, ...signals);
+		const add_flow = (p) => this.#add_flow(p);
+		return new Signal({ fun, init, equal, add_flow }, ...signals);
 	}
 }
 
