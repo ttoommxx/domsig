@@ -275,17 +275,22 @@ Deno.test(async function args_simple_react() {
 
 // COMPONENT FAIL
 
-Deno.test(async function args_simple_react() {
+Deno.test(async function component_fail() {
 	const { _$$, _$ } = jsPlus;
 
-	const com = _$$(function () {
-		this._$$_signal({
+	let has_failed = false;
+	const com = _$$(async function () {
+		this._$$_shared._$$_on_fail = () => (has_failed = true);
+		await this._$$_signal({
 			fun: () => {
 				throw new Error("fail");
 			},
+			wait: true,
 		});
 	})();
 
 	document.body.append(com);
 	await delay();
+
+	assert(has_failed);
 });

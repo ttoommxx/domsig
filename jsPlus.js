@@ -283,7 +283,7 @@ _$.templates = [];
  * 	function Counter() {
  * 		this._$$_shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
  *
- * 		const count = new Signal({fun: (c) => c+1, init: 0});
+ * 		const count = this._$$_signal({fun: (c) => c+1, init: 0});
  *
  * 		return _$`
  * 		<p _$on=${{click: count.set}}>
@@ -306,8 +306,8 @@ function _$$(fun) {
 	}
 
 	return function (...args) {
-		const delim_start = document.createComment("");
-		const delim_end = document.createComment("");
+		const delim_start = document.createComment("{");
+		const delim_end = document.createComment("}");
 
 		const state = new State(fun, args, delim_start, delim_end);
 
@@ -367,14 +367,14 @@ function getBetweenComment(delim_start, include = false) {
 	return nodes;
 }
 
-const DERIVED = new WeakMap();
+const SIGNALS = new WeakMap();
 class Signal {
+	#add_flow;
 	#fun;
+
 	#equal;
 	#signals;
 	#val;
-
-	#add_flow;
 
 	/**
 	 * @param {object} props
@@ -382,12 +382,25 @@ class Signal {
 	 * @param {any} props.init initial value
 	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
 	 * @param {function(function())} props.add_flow function used to add to the flow, defaults to f => f()
+	 * @param {boolean} wait set to true to return a promise that resolves into the signal after running
 	 * @param {...Signal} signals list of signals fun depends on
 	 */
-	constructor(
-		{ fun, init, equal = (a, b) => Object.is(a, b), add_flow = (f) => f() },
+	static new(
+		{
+			fun,
+			init,
+			equal = (a, b) => Object.is(a, b),
+			add_flow = (f) => f(),
+			wait = false,
+		},
 		...signals
 	) {
+		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
+		const exec = signal.#set(); // run it!!
+		return wait ? exec.finally(() => signal) : signal;
+	}
+
+	constructor({ fun, init, equal, add_flow }, ...signals) {
 		if (typeof fun !== "function") {
 			throw new Error("Can only pass a function");
 		}
@@ -397,18 +410,15 @@ class Signal {
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
+		this.#add_flow = add_flow;
 		this.#fun = fun;
+
 		this.#val = init;
 		this.#equal = equal;
 		this.#signals = signals;
 
-		this.#add_flow = add_flow;
-
-		signals.forEach((s) => DERIVED.get(s).push(this));
-		DERIVED.set(this, []);
-
-		// evaluate!
-		this.#set();
+		signals.forEach((s) => SIGNALS.get(s).push(this));
+		SIGNALS.set(this, []);
 	}
 
 	get get() {
@@ -446,8 +456,8 @@ class Signal {
 		// propagate if changes
 		if (!this.#equal(this.#val, new_val)) {
 			this.#val = new_val;
-			// the first time this run (sync) there is no DERIVED signal!
-			DERIVED.get(this).map((d) => d.set());
+			// the first time this run (sync) there is no SIGNALS signal!
+			SIGNALS.get(this).map((d) => d.set());
 		}
 	}
 }
@@ -495,7 +505,7 @@ class State {
 		const idx = [];
 		args.forEach((s, i) => (s instanceof Signal) && idx.push(i));
 		if (idx.length) {
-			new Signal({
+			Signal.new({
 				fun: (...s_vals) => {
 					this.#add_flow(() =>
 						s_vals.forEach((v, i) => this.#args[idx[i]] = v)
@@ -689,12 +699,13 @@ class State {
 	 * @param {function(...any): any} props.fun function to run when signal is received or set
 	 * @param {any} props.init initial value
 	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
+	 * @param {boolean} props.wait set it to return a promise chaining the initial execution
 	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
 	 * @returns {Signal} signal
 	 */
-	_$$_signal({ fun, init, equal }, ...signals) {
+	_$$_signal({ fun, init, equal, wait }, ...signals) {
 		const add_flow = (p) => this.#add_flow(p);
-		return new Signal({ fun, init, equal, add_flow }, ...signals);
+		return Signal.new({ fun, init, equal, add_flow, wait }, ...signals);
 	}
 }
 
@@ -805,7 +816,7 @@ function log(type, source, ...messages) {
 function noop() {}
 
 const INFO = {
-	VERSION: 9,
+	VERSION: 10,
 	START_TIME: new Date(),
 	FUNCTIONS: ["_$", "_$$", "_$$_remove", "router"],
 	PROPERTIES: ["_$.templates"],
