@@ -36,7 +36,7 @@ Deno.test.beforeAll(async function setupGlobals() {
 	globalThis.Node = Node;
 	globalThis.NodeFilter = NodeFilter;
 
-	Object.assign(jsPlus, await import("../jsPlus.js"));
+	Object.assign(jsPlus, await import("../jsPlus/jsPlus.js"));
 });
 
 Deno.test.afterEach(function () {
