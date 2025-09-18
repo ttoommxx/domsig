@@ -92,12 +92,11 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * 		`;
  * 	}
  *
- * @this {State}
- * @template {function(...any): any} F
- * @param {F} fun any function (even async).
+ * @param {function(...any): any} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
- * @returns {F} the function decorated to enable states.
+ * @returns {function(...any): any} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
+ * @this {State} the current state
  */
 function _$$(fun) {
 	if (typeof fun !== "function") {
