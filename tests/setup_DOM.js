@@ -2,6 +2,18 @@ import { NodeFilter, parseHTML } from "linkedom";
 
 // MOCK THE GLOBALS
 
+/**
+ * @typedef {import("../jsPlus/jsPlus.js")} jsPlus
+ */
+
+/**
+ * @type {{
+ * 		_$: jsPlus["_$"],
+ * 		_$$: jsPlus["_$$"],
+ * 		_$$_remove: jsPlus["_$$_remove"],
+ * 		router: jsPlus["router"]
+ * }}
+ */
 let jsPlus = {};
 let _PREV_GLOB = null;
 

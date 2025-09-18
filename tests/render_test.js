@@ -8,7 +8,7 @@ Deno.test(async function render() {
 
 	let render;
 	const com = _$$(function () {
-		render = () => this._$$_render();
+		render = () => this.render();
 		return _$`<p>ciao</p>`;
 	})();
 	document.body.append(com);
@@ -35,7 +35,7 @@ Deno.test(async function post_render() {
 
 	let post_render = false;
 	const com = _$$(function () {
-		this._$$_post_render(() => {
+		this.post_render(() => {
 			post_render = true;
 		});
 	})();
@@ -50,12 +50,12 @@ Deno.test(async function multi_ordered_post_render() {
 
 	let post_render = 0;
 	const com = _$$(function () {
-		this._$$_post_render(() => {
+		this.post_render(() => {
 			if (post_render == 0) {
 				post_render = 1;
 			}
 		});
-		this._$$_post_render(() => {
+		this.post_render(() => {
 			if (post_render == 1) {
 				post_render = 2;
 			}
@@ -75,8 +75,8 @@ Deno.test(async function cleanup() {
 	let cleaned = false;
 	let render;
 	const com = _$$(function () {
-		render = () => this._$$_render();
-		this._$$_post_render(() => () => cleaned = true);
+		render = () => this.render();
+		this.post_render(() => () => cleaned = true);
 	})();
 	document.body.append(com);
 	await delay();
@@ -93,13 +93,13 @@ Deno.test(async function multi_cleanup() {
 	let cleaned = 0;
 	let render;
 	const com = _$$(function () {
-		render = () => this._$$_render();
-		this._$$_post_render(() => () => {
+		render = () => this.render();
+		this.post_render(() => () => {
 			if (cleaned == 1) {
 				cleaned = 2;
 			}
 		});
-		this._$$_post_render(() => () => {
+		this.post_render(() => () => {
 			if (cleaned == 0) {
 				cleaned = 1;
 			}
@@ -119,7 +119,7 @@ Deno.test(async function remove() {
 
 	let cleaned = false;
 	const com = _$$(function () {
-		this._$$_post_render(() => () => cleaned = true);
+		this.post_render(() => () => cleaned = true);
 	})();
 	document.body.append(com);
 	await delay();
@@ -139,9 +139,9 @@ Deno.test(async function post_render_delay() {
 	let count = 0;
 	let is_count_1 = false;
 	const com = _$$(function () {
-		render = () => this._$$_render();
+		render = () => this.render();
 		is_count_1 = count == 1;
-		this._$$_post_render(() => delay().then(() => count += 1));
+		this.post_render(() => delay().then(() => count += 1));
 	})();
 	document.body.append(com);
 	await delay();
@@ -161,9 +161,9 @@ Deno.test(async function cleanup_async() {
 	let count = 0;
 	let is_count_1 = false;
 	const com = _$$(function () {
-		render = () => this._$$_render();
+		render = () => this.render();
 		is_count_1 = count == 1;
-		this._$$_post_render(() => () => async_jump(5).then(() => count += 1));
+		this.post_render(() => () => async_jump(5).then(() => count += 1));
 	})();
 	document.body.append(com);
 	await delay();
@@ -194,7 +194,7 @@ Deno.test(async function fail_post_render() {
 	const { _$, _$$ } = jsPlus;
 
 	const com = _$$(function () {
-		this._$$_post_render(() => {
+		this.post_render(() => {
 			throw new Error("err");
 		});
 	})();
@@ -210,8 +210,8 @@ Deno.test(async function fail_cleanup() {
 
 	let render;
 	const com = _$$(function () {
-		render = () => this._$$_render();
-		this._$$_post_render(() => () => {
+		render = () => this.render();
+		this.post_render(() => () => {
 			throw new Error("err");
 		});
 	})();
@@ -237,16 +237,16 @@ Deno.test(async function render_steps() {
 	let render;
 	let ref;
 	const com = _$$(function () {
-		render = () => this._$$_render();
-		step_render = this._$$_render_step === "render";
+		render = () => this.render();
+		step_render = this.render_step === "render";
 
-		this._$$_post_render(() => {
-			step_post_render = this._$$_render_step === "post render";
-			return () => (step_cleanup = this._$$_render_step === "cleanup");
+		this.post_render(() => {
+			step_post_render = this.render_step === "post render";
+			return () => (step_cleanup = this.render_step === "cleanup");
 		});
 
 		ref = () => {
-			assertEquals(this._$$_render_step, "free");
+			assertEquals(this.render_step, "free");
 		};
 	})();
 	document.body.append(com);
@@ -267,7 +267,7 @@ Deno.test(async function queue_renders() {
 	let render;
 	let renders = 0;
 	const com = _$$(function () {
-		render = () => this._$$_render();
+		render = () => this.render();
 		renders++;
 	})();
 	document.body.append(com);

@@ -63,13 +63,14 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and its methods:
- * - `_$$_render`: render the new state;
- * - `_$$_find_shared`: find a shared property in a parent element, for example a symbol;
- * - `_$$_post_render`: run with a callback that will be executed after the rendering phase;
- * - `_$$_render_step`: return the current rendering phase;
- * - `_$$_stale`: stale object, can attach any property and access at any time;
- * -` _$$_shared`: state visible from other components (via `_$$_find_shared`);
- * - `_$$_shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
+ * - `render`: render the new state;
+ * - `find_shared`: find a shared property in a parent element, for example a symbol;
+ * - `post_render`: run with a callback that will be executed after the rendering phase;
+ * - `render_step`: return the current rendering phase;
+ * - `stale`: stale object, can attach any property and access at any time;
+ * -` shared`: state visible from other components (via `find_shared`);
+ * - `shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
+ * - `signal`: create a signal and run it immediately
  *
  * @example
  * 	const DisplayCount = _$$(function(count) {
@@ -80,9 +81,9 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * 	})
  *
  * 	function Counter() {
- * 		this._$$_shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
+ * 		this.shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
  *
- * 		const count = this._$$_signal({fun: (c) => c+1, init: 0});
+ * 		const count = this.signal({fun: (c) => c+1, init: 0});
  *
  * 		return _$`
  * 		<p _$on=${{click: count.set}}>
@@ -114,7 +115,7 @@ function _$$(fun) {
 			new jsPlusConnect(function () {
 				DEBUG_send(delim_start, "add");
 				DEBUG_send(delim_end, "add");
-				state._$$_render();
+				state.render();
 			}),
 			delim_end,
 		);
@@ -307,7 +308,7 @@ class State {
 					this.#add_flow(() =>
 						s_vals.forEach((v, i) => this.#args[idx[i]] = v)
 					);
-					this._$$_render();
+					this.render();
 				},
 			}, ...idx.map((i) => args[i]));
 		}
@@ -432,7 +433,7 @@ class State {
 	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
 	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
 	 */
-	_$$_render() {
+	render() {
 		this.#add_flow(
 			() => this.#run_cleanup(),
 			() => this.#render(),
@@ -445,7 +446,7 @@ class State {
 	 *
 	 * @param {function(): any} fun
 	 */
-	_$$_post_render(fun) {
+	post_render(fun) {
 		if (this.#render_step !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
@@ -458,7 +459,7 @@ class State {
 	/**
 	 * @returns {string} rendering step
 	 */
-	get _$$_render_step() {
+	get render_step() {
 		return this.#render_step;
 	}
 
@@ -472,7 +473,7 @@ class State {
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
 
-	_$$_find_shared(key) {
+	find_shared(key) {
 		const node = find_shared_node(this.#delim_start.parentNode, key);
 		return COMP.get(node).shared[key];
 	}
@@ -480,14 +481,14 @@ class State {
 	/**
 	 * @returns {object} shared object - can be reached by children component
 	 */
-	get _$$_shared() {
+	get shared() {
 		return this.#shared;
 	}
 
 	/**
 	 * @returns {object} stale object - persist between renders
 	 */
-	get _$$_stale() {
+	get stale() {
 		return this.#stale;
 	}
 
@@ -500,7 +501,7 @@ class State {
 	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
 	 * @returns {Signal} signal
 	 */
-	_$$_signal({ fun, init, equal, wait }, ...signals) {
+	signal({ fun, init, equal, wait }, ...signals) {
 		const add_flow = (p) => this.#add_flow(p);
 		return Signal.new({ fun, init, equal, add_flow, wait }, ...signals);
 	}
