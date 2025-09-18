@@ -1,12 +1,12 @@
-FROM denoland/deno:alpine-2.4.5 AS bundler
+FROM denoland/deno:alpine-2.5.1 AS bundler
 
 WORKDIR /app
 
-COPY /jsPlus.js /app/
+COPY /jsPlus /app/
 
 RUN deno bundle \
-    --platform=browser \
-    --format=esm \
-    --minify \
-    --output /app/jsPlus.min.js \
-    /app/jsPlus.js
+	--platform=browser \
+	--format=esm \
+	--minify \
+	--output /app/jsPlus.min.js \
+	/app/jsPlus.js
