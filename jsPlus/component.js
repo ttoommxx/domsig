@@ -194,7 +194,7 @@ class Signal {
 	) {
 		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
 		const exec = signal.#set(); // run it!!
-		return wait ? exec.finally(() => signal) : signal;
+		return wait ? exec.then(() => signal) : signal;
 	}
 
 	constructor({ fun, init, equal, add_flow }, ...signals) {
