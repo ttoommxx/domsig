@@ -474,8 +474,10 @@ class State {
 	 */
 
 	find_shared(key) {
-		const node = find_shared_node(this.#delim_start.parentNode, key);
-		return COMP.get(node).shared[key];
+		const immediate_parent = this.#delim_start.previousSibling ??
+			this.#delim_start.parentNode;
+		const node = find_shared_node(immediate_parent, key);
+		return COMP.get(node)?.shared[key];
 	}
 
 	/**
