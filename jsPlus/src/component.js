@@ -1,4 +1,10 @@
-import { is_promise, jsPlusConnect, log, noop, promise_wrap } from "./utils.js";
+import {
+	is_promise,
+	jsPlusConnect,
+	log,
+	noop,
+	promise_wrap,
+} from "../src/utils.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
 

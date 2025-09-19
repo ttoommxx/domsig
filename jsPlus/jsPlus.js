@@ -1,6 +1,6 @@
-import { _$ } from "./template.js";
-import { _$$, _$$_remove } from "./component.js";
-import { router } from "./utils.js";
+import { _$ } from "./src/template.js";
+import { _$$, _$$_remove } from "./src/component.js";
+import { router } from "./src/utils.js";
 
 const INFO = {
 	VERSION: 10,
