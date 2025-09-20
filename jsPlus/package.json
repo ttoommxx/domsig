@@ -1,0 +1,10 @@
+{
+	"name": "jsPlus",
+	"version": "0.9.0",
+	"description": "A nice micro framework.",
+	"main": "./jsPlus.js",
+	"type": "module",
+	"exports": {
+		".": "./jsPlus.js"
+	}
+}

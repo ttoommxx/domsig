@@ -223,6 +223,8 @@ class Signal {
 
 		signals.forEach((s) => SIGNALS.get(s).push(this));
 		SIGNALS.set(this, []);
+
+		Object.freeze(this);
 	}
 
 	get get() {
@@ -332,7 +334,9 @@ class State {
 	/////////////////////////////////// RENDERING CYCLE
 
 	/**
-	 * Add functions to the workflow
+	 * Add functions to the workflow.
+	 *
+	 * **WARNING**: to avoid async locks, NEVER return the promise render flow.
 	 *
 	 * @param {...function()} funs
 	 */
