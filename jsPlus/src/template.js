@@ -53,22 +53,6 @@ function _$(strings, ...values) {
 
 // templating types
 
-/**
- * @param {Promise<any>} promise
- * @returns {Promise<undefined>}
- */
-function fun_promise(promise) {
-	return async function () {
-		try {
-			const res = await promise;
-			this.replaceWith(res instanceof Node ? res : _$`${res}`);
-		} catch (e) {
-			log("error", "promise", e);
-			this.remove();
-		}
-	};
-}
-
 class _$_proc_node {
 	queue = [];
 	is(value) {
@@ -76,7 +60,7 @@ class _$_proc_node {
 	}
 	read(value) {
 		const new_node = is_promise(value)
-			? new jsPlusConnect(fun_promise(value))
+			? new jsPlusConnect(_$_proc_node.fun_promise(value))
 			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
@@ -88,6 +72,46 @@ class _$_proc_node {
 				.forEach((elem) => {
 					const n = elem.getAttribute("_$node");
 					elem.replaceWith(this.queue[n]);
+				});
+		}
+	}
+
+	/**
+	 * @param {Promise<any>} promise
+	 * @returns {Promise<undefined>}
+	 */
+	static fun_promise(promise) {
+		return async function () {
+			try {
+				const res = await promise;
+				this.replaceWith(res instanceof Node ? res : _$`${res}`);
+			} catch (e) {
+				log("error", "promise", e);
+				this.remove();
+			}
+		};
+	}
+}
+
+class _$_proc_ref {
+	queue = [];
+	is(value, prev_t) {
+		return typeof value === "object" &&
+			prev_t.match(/_\$ref\s*=\s*$/);
+	}
+	read(value) {
+		this.queue.push(value);
+		return `"${this.queue.length - 1}"`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$ref]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$ref");
+					const ref_obj = this.queue[n];
+					ref_obj.get = elem;
+					elem.removeAttribute("_$ref");
 				});
 		}
 	}
@@ -119,51 +143,14 @@ class _$_proc_events {
 	}
 }
 
-class _$_proc_style {
-	queue = [];
-	is(value, prev_t) {
-		return typeof value === "object" &&
-			prev_t.match(/_\$style\s*=\s*$/);
-	}
-	read(value) {
-		this.queue.push(value);
-		return `"${this.queue.length - 1}"`;
-	}
-	write(prop_root) {
-		if (this.queue.length) {
-			prop_root
-				.querySelectorAll("[_\\$style]")
-				.forEach((elem) => {
-					const n = elem.getAttribute("_$style");
-					const style_obj = this.queue[n];
-					if (style_obj instanceof Signal) {
-						Signal.new({
-							fun: (new_obj) =>
-								Object.assign(elem.style, new_obj),
-						}, style_obj);
-					} else {
-						Object.assign(elem.style, style_obj);
-					}
-					elem.removeAttribute(
-						"_$Object.assign(elem.style, style_obj);style",
-					);
-				});
-		}
-	}
-}
-
-// TODO: possible put style into this, as a special case. class it already good enough though cause you can set it via
-// abc.setAttribute("class", "hello world")
-// also check if
 class _$_proc_attr {
 	dict = {};
-	is(value, prev_t) {
-		return value instanceof Signal &&
-			prev_t.match(/_\$\S+\s*=\s*$/);
+	is(_value, prev_t) { // value can be anything really
+		return prev_t.match(/_\$a-\S+\s*=\s*$/);
 	}
 	read(value, prev_t) {
 		// here we save the attribute name and the value
-		const attr = prev_t.match(/_\$(\S+)\s*=\s*$/)[1];
+		const attr = prev_t.match(/_\$a-(\S+)\s*=\s*$/)[1];
 		this.dict[attr] ??= [];
 		this.dict[attr].push(value);
 		return `"${this.dict[attr].length - 1}"`;
@@ -171,48 +158,34 @@ class _$_proc_attr {
 	write(prop_root) {
 		for (const attr in this.dict) {
 			prop_root
-				.querySelectorAll(`[_\\$${attr}]`)
+				.querySelectorAll(`[_\\$a-${attr}]`)
 				.forEach((elem) => {
-					const n = elem.getAttribute(`_$${attr}`);
-					const signal = this.dict[attr][n];
-					Signal.new({
-						fun: (new_value) => elem.setAttribute(attr, new_value),
-						init: new_value,
-					}, signal);
-					elem.removeAttribute(`_$${attr}`);
+					const n = elem.getAttribute(`_$a-${attr}`);
+					const attr_obj = this.dict[attr][n];
+					const assign_fun = _$_proc_attr.assign_value(elem, attr);
+					if (attr_obj instanceof Signal) {
+						Signal.new(
+							{ fun: assign_fun, init: new_value },
+							attr_obj,
+						);
+					} else {
+						assign_fun(attr_obj);
+					}
+					elem.removeAttribute(`_$a-${attr}`);
 				});
 		}
 	}
-}
 
-class _$_proc_ref {
-	queue = [];
-	is(value, prev_t) {
-		return typeof value === "object" &&
-			prev_t.match(/_\$ref\s*=\s*$/);
-	}
-	read(value) {
-		this.queue.push(value);
-		return `"${this.queue.length - 1}"`;
-	}
-	write(prop_root) {
-		if (this.queue.length) {
-			prop_root
-				.querySelectorAll("[_\\$ref]")
-				.forEach((elem) => {
-					const n = elem.getAttribute("_$ref");
-					const ref_obj = this.queue[n];
-					ref_obj.get = elem;
-					elem.removeAttribute("_$ref");
-				});
-		}
+	static assign_value(elem, attr) {
+		return attr === "style"
+			? (new_value) => Object.assign(elem.style, new_value)
+			: (new_value) => elem.setAttribute(attr, new_value);
 	}
 }
 
 const TEMPLATES = [
 	_$_proc_node,
 	_$_proc_events,
-	_$_proc_style,
 	_$_proc_attr,
 	_$_proc_ref,
 ];
