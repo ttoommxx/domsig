@@ -62,7 +62,7 @@ Deno.test(function add_node_nested() {
 Deno.test(function css_single() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$a-style=${{
+	const frag = _$`<div _$style=${{
 		display: "none",
 		visibility: "hidden",
 	}}></div>`;
@@ -74,7 +74,7 @@ Deno.test(function css_single() {
 Deno.test(function css_empty() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$a-style=${{}}></div>`;
+	const frag = _$`<div _$style=${{}}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.length, 0);
 });
@@ -82,7 +82,7 @@ Deno.test(function css_empty() {
 Deno.test(function css_spaces() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$a-style   = ${{ display: "none" }}></div>`;
+	const frag = _$`<div _$style   = ${{ display: "none" }}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.display, "none");
 });
