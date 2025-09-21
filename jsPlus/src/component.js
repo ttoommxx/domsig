@@ -521,6 +521,13 @@ class State {
 	 * @returns {Signal} signal
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
+		// for (let i = 0; i < signals.length; i++) { // TODO: chagne this after merging with the website
+		// 	const val = signals[i]
+		// 	if (typeof val === "number") {
+		// 		const arg_sig = this.#args[val];
+		// 		signals[
+		// 	}
+		// }
 		const add_flow = (p) => this.#add_flow(p);
 		const { signal, exec } = Signal.new(
 			{ fun, init, equal, add_flow, wait, add_to: this.#signals },
