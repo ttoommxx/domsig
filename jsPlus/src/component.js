@@ -172,7 +172,7 @@ function getBetweenComment(delim_start, include = false) {
 }
 
 const SIGNALS = new WeakMap();
-class Signal {
+export class Signal {
 	#add_flow;
 	#fun;
 

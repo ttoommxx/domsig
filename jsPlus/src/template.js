@@ -1,4 +1,5 @@
 import { is_promise, jsPlusConnect, log } from "./utils.js";
+import { Signal } from "./component.js";
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
 
@@ -6,7 +7,7 @@ import { is_promise, jsPlusConnect, log } from "./utils.js";
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
  * You can pass different object to the template:
  * - Node elements, they will be inserted as is,
- * - css objects via `_$css=${{display: "none"}}`,
+ * - css objects via `_$style=${{display: "none"}}`,
  * - events via `_$on=${{click: my_function}}`,
  * - references via `const ref = {}; _$ref=${ref}`,
  * - promises, which will be attached and templated after the element is attached to the DOM `<p>${fetch("some_text").then(r => r.json())}</p>`.
@@ -96,7 +97,6 @@ class _$_proc_events {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
-			typeof prev_t === "string" &&
 			prev_t.match(/_\$on\s*=\s*$/);
 	}
 	read(value) {
@@ -119,12 +119,11 @@ class _$_proc_events {
 	}
 }
 
-class _$_proc_css {
+class _$_proc_style {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
-			typeof prev_t === "string" &&
-			prev_t.match(/_\$css\s*=\s*$/);
+			prev_t.match(/_\$style\s*=\s*$/);
 	}
 	read(value) {
 		this.queue.push(value);
@@ -133,12 +132,54 @@ class _$_proc_css {
 	write(prop_root) {
 		if (this.queue.length) {
 			prop_root
-				.querySelectorAll("[_\\$css]")
+				.querySelectorAll("[_\\$style]")
 				.forEach((elem) => {
-					const n = elem.getAttribute("_$css");
+					const n = elem.getAttribute("_$style");
 					const style_obj = this.queue[n];
-					Object.assign(elem.style, style_obj);
-					elem.removeAttribute("_$css");
+					if (style_obj instanceof Signal) {
+						Signal.new({
+							fun: (new_obj) =>
+								Object.assign(elem.style, new_obj),
+						}, style_obj);
+					} else {
+						Object.assign(elem.style, style_obj);
+					}
+					elem.removeAttribute(
+						"_$Object.assign(elem.style, style_obj);style",
+					);
+				});
+		}
+	}
+}
+
+// TODO: possible put style into this, as a special case. class it already good enough though cause you can set it via
+// abc.setAttribute("class", "hello world")
+// also check if
+class _$_proc_attr {
+	dict = {};
+	is(value, prev_t) {
+		return value instanceof Signal &&
+			prev_t.match(/_\$\S+\s*=\s*$/);
+	}
+	read(value, prev_t) {
+		// here we save the attribute name and the value
+		const attr = prev_t.match(/_\$(\S+)\s*=\s*$/)[1];
+		this.dict[attr] ??= [];
+		this.dict[attr].push(value);
+		return `"${this.dict[attr].length - 1}"`;
+	}
+	write(prop_root) {
+		for (const attr in this.dict) {
+			prop_root
+				.querySelectorAll(`[_\\$${attr}]`)
+				.forEach((elem) => {
+					const n = elem.getAttribute(`_$${attr}`);
+					const signal = this.dict[attr][n];
+					Signal.new({
+						fun: (new_value) => elem.setAttribute(attr, new_value),
+						init: new_value,
+					}, signal);
+					elem.removeAttribute(`_$${attr}`);
 				});
 		}
 	}
@@ -148,7 +189,6 @@ class _$_proc_ref {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" &&
-			typeof prev_t === "string" &&
 			prev_t.match(/_\$ref\s*=\s*$/);
 	}
 	read(value) {
@@ -172,7 +212,8 @@ class _$_proc_ref {
 const TEMPLATES = [
 	_$_proc_node,
 	_$_proc_events,
-	_$_proc_css,
+	_$_proc_style,
+	_$_proc_attr,
 	_$_proc_ref,
 ];
 

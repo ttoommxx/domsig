@@ -62,7 +62,7 @@ Deno.test(function add_node_nested() {
 Deno.test(function css_single() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$css=${{
+	const frag = _$`<div _$a-style=${{
 		display: "none",
 		visibility: "hidden",
 	}}></div>`;
@@ -74,7 +74,7 @@ Deno.test(function css_single() {
 Deno.test(function css_empty() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$css=${{}}></div>`;
+	const frag = _$`<div _$a-style=${{}}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.length, 0);
 });
@@ -82,9 +82,35 @@ Deno.test(function css_empty() {
 Deno.test(function css_spaces() {
 	const { _$ } = jsPlus;
 
-	const frag = _$`<div _$css   = ${{ display: "none" }}></div>`;
+	const frag = _$`<div _$a-style   = ${{ display: "none" }}></div>`;
 	const div = [...frag.childNodes][0];
 	assertEquals(div.style.display, "none");
+});
+
+// PASSING ATTRIBUTES
+
+Deno.test(function attribute_single() {
+	const { _$ } = jsPlus;
+
+	const frag = _$`<div _$a-class=${55}></div>`;
+	const div = [...frag.childNodes][0];
+	assertEquals(div.className, "55");
+});
+
+Deno.test(function attribute_empty() {
+	const { _$ } = jsPlus;
+
+	const frag = _$`<div _$a-rest=${""}></div>`;
+	const div = [...frag.childNodes][0];
+	assertEquals(div.getAttribute("rest"), null);
+});
+
+Deno.test(function attribute_space() {
+	const { _$ } = jsPlus;
+
+	const frag = _$`<div _$a-custom   = ${"works"}></div>`;
+	const div = [...frag.childNodes][0];
+	assertEquals(div.getAttribute("custom"), "works");
 });
 
 // PASSING EVENTS

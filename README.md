@@ -55,7 +55,7 @@ _$`<div>${node}</div>`
 - Objects for css styling
 
 ```
-_$`<p _$css=${{color: "blue"}}>Hello world</p>`
+_$`<p _$style=${{color: "blue"}}>Hello world</p>`
 ```
 
 - Objects for events
