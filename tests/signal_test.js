@@ -294,3 +294,37 @@ Deno.test(async function component_fail() {
 
 	assert(has_failed);
 });
+
+// COMPONENT CLEANUP
+
+Deno.test(async function cleanup() {
+	const { _$$, _$ } = jsPlus;
+
+	let parent_sig;
+	const com = _$$(function () {
+		let c = 0;
+		const signal = this.signal({ fun: () => ++c });
+		parent_sig = signal;
+		return _$`<div>${sub_com({ signal })}`;
+	})();
+
+	let render;
+	let global_count = 0;
+	const sub_com = _$$(function ({ signal }) {
+		this.signal({ fun: () => ++global_count }, signal);
+		render = () => this.render();
+	});
+
+	document.body.append(com);
+	await delay();
+	assertEquals(global_count, 1);
+
+	render();
+	await delay();
+	assertEquals(global_count, 2);
+
+	parent_sig.set();
+	await delay();
+	assertEquals(global_count, 3);
+	// if it did not cleanup, it would rerun BOTH signals resulting in 4, not 3
+});

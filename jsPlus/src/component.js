@@ -187,7 +187,9 @@ export class Signal {
 	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
 	 * @param {function(function())} props.add_flow function used to add to the flow, defaults to f => f()
 	 * @param {boolean} wait set to true to return a promise that resolves into the signal after running
+	 * @param {Array} add_to array to add the current signal to
 	 * @param {...Signal} signals list of signals fun depends on
+	 * @returns {{signal: Signal, exec: Promise<undefined>}} return signal and the promise that fullfils after run
 	 */
 	static new(
 		{
@@ -195,13 +197,12 @@ export class Signal {
 			init,
 			equal = (a, b) => Object.is(a, b),
 			add_flow = (f) => f(),
-			wait = false,
 		},
 		...signals
 	) {
 		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
 		const exec = signal.#set(); // run it!!
-		return wait ? exec.then(() => signal) : signal;
+		return { signal, exec };
 	}
 
 	constructor({ fun, init, equal, add_flow }, ...signals) {
@@ -221,8 +222,8 @@ export class Signal {
 		this.#equal = equal;
 		this.#signals = signals;
 
-		signals.forEach((s) => SIGNALS.get(s).push(this));
-		SIGNALS.set(this, []);
+		signals.forEach((s) => SIGNALS.get(s).add(this));
+		SIGNALS.set(this, new Set());
 
 		Object.freeze(this);
 	}
@@ -237,6 +238,10 @@ export class Signal {
 
 	set(fun) {
 		this.#add_flow(() => this.#set(fun));
+	}
+
+	del() {
+		this.#signals.forEach((s) => SIGNALS.get(s).delete(this));
 	}
 
 	async #set(fun) {
@@ -263,7 +268,7 @@ export class Signal {
 		if (!this.#equal(this.#val, new_val)) {
 			this.#val = new_val;
 			// the first time this run (sync) there is no SIGNALS signal!
-			SIGNALS.get(this).map((d) => d.set());
+			SIGNALS.get(this).forEach((d) => d.set());
 		}
 	}
 }
@@ -275,6 +280,7 @@ class State {
 	// states
 	#stale = {};
 	#shared = {};
+	#signals = [];
 
 	// render
 	#args;
@@ -354,6 +360,7 @@ class State {
 		this.#render_step = "cleanup";
 
 		const cleanup = this.#cleanups.reverse().map(promise_wrap);
+		this.#signals.forEach((s) => s.del());
 		this.#post_renders = [];
 		this.#cleanups = [];
 
@@ -515,7 +522,12 @@ class State {
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
 		const add_flow = (p) => this.#add_flow(p);
-		return Signal.new({ fun, init, equal, add_flow, wait }, ...signals);
+		const { signal, exec } = Signal.new(
+			{ fun, init, equal, add_flow, wait, add_to: this.#signals },
+			...signals,
+		);
+		this.#signals.push(signal);
+		return wait ? exec.then(() => signal) : signal;
 	}
 }
 
