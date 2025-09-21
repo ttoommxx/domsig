@@ -110,26 +110,27 @@ function _$$(fun) {
 	}
 
 	return function (...args) {
-		const delim_start = document.createComment("{");
-		const delim_end = document.createComment("}");
+		const start = document.createComment("{");
+		const end = document.createComment("}");
 
-		const state = new State(fun, args, delim_start, delim_end);
+		const { render } = State.new(fun, args, start, end);
 
 		const frag = document.createDocumentFragment();
 		frag.append(
-			delim_start,
+			start,
 			new jsPlusConnect(function () {
-				DEBUG_send(delim_start, "add");
-				DEBUG_send(delim_end, "add");
-				state.render();
+				DEBUG_send(start, "add");
+				DEBUG_send(end, "add");
+				render();
 			}),
-			delim_end,
+			end,
 		);
 		return frag;
 	};
 }
 
 const COMP = new WeakMap();
+const CLEANUP = new WeakMap();
 
 /**
  * Cleanup a node with jsPlus component in it.
@@ -146,8 +147,8 @@ function _$$_remove(node) {
 	);
 	let cur_node = node;
 	while (cur_node) {
-		if (COMP.has(cur_node)) {
-			COMP.get(cur_node).cleanup();
+		if (CLEANUP.has(cur_node)) {
+			CLEANUP.get(cur_node)();
 		}
 		if (METADATA.has(cur_node)) {
 			DEBUG_send(cur_node, "remove");
@@ -156,11 +157,9 @@ function _$$_remove(node) {
 	}
 }
 
-function getBetweenComment(delim_start, include = false) {
-	const { end } = COMP.get(delim_start);
-
-	const nodes = include ? [delim_start] : [];
-	let node = delim_start;
+function getBetweenComment(start, end, include = false) {
+	const nodes = include ? [start] : [];
+	let node = start;
 	while ((node = node.nextSibling) !== end) {
 		if (!node) {
 			throw new Error("End delimiter not found");
@@ -172,7 +171,7 @@ function getBetweenComment(delim_start, include = false) {
 }
 
 const SIGNALS = new WeakMap();
-export class Signal {
+class Signal {
 	#add_flow;
 	#fun;
 
@@ -278,7 +277,6 @@ Object.freeze(Signal);
 
 class State {
 	// states
-	#stale = {};
 	#shared = {};
 	#signals = [];
 
@@ -295,10 +293,28 @@ class State {
 
 	/**
 	 * @param {function(...any)} fun
+	 * @param {...any} arg
 	 * @param {Node} delim_start
 	 * @param {Node} delim_end
 	 */
+	static new(fun, args, delim_start, delim_end) {
+		const state = new State(fun, args, delim_start, delim_end);
+		const render = () =>
+			state.#add_flow(
+				() => state.#render(),
+				() => state.#render_step = "free",
+			);
+		return { state, render };
+	}
+
 	constructor(fun, args, delim_start, delim_end) {
+		this.#delim_start = delim_start;
+		COMP.set(delim_start, {
+			shared: this.#shared,
+			end: delim_end,
+		});
+		CLEANUP.set(delim_start, () => this.#run_cleanup());
+
 		METADATA.set(delim_start, {
 			type: "delim_start",
 			name: fun.name,
@@ -308,37 +324,13 @@ class State {
 		});
 		METADATA.set(delim_end, { type: "delim_end", id: _DEBUG_COUNT++ });
 
-		// since we do not bind, we can actually change args at runtime!
-		this.#args = args.map((s) => s instanceof Signal ? s.get : s);
-		this.#fun = () => fun.call(this, ...this.#args);
-		this.#delim_start = delim_start;
+		// create trivial arguments when they are not signals
+		this.#args = args.map((arg) =>
+			arg instanceof Signal ? arg : Signal.new({ fun: () => arg }).signal
+		);
+		this.#fun = () => fun.call(this, ...args.map((s) => s.get));
 
-		// create signal for capturing changes in arguments
-		let signal;
-		const idx = [];
-		args.forEach((s, i) => (s instanceof Signal) && idx.push(i));
-		if (idx.length) {
-			signal = Signal.new({
-				fun: (...s_vals) => {
-					this.#add_flow(() =>
-						s_vals.forEach((v, i) => this.#args[idx[i]] = v)
-					);
-					this.render();
-				},
-			}, ...idx.map((i) => args[i]));
-		}
-
-		// STATES
-		COMP.set(delim_start, {
-			shared: this.#shared,
-			cleanup: () => {
-				this.#run_cleanup();
-				signal?.del();
-			},
-			end: delim_end,
-		});
-
-		Object.freeze(this); // private methods are untouched
+		Object.freeze(this);
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
@@ -383,7 +375,6 @@ class State {
 		exec_time = performance.now() - exec_time;
 
 		// REPLACE OLD WITH NEW RENDER
-		getBetweenComment(this.#delim_start).forEach(_$$_remove);
 		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}
@@ -445,21 +436,10 @@ class State {
 		if (fallback != null) {
 			boundary.before(fallback);
 		}
-		getBetweenComment(boundary, true).forEach(_$$_remove);
+		const { end } = COMP.get(boundary);
+		getBetweenComment(boundary, end, true).forEach(_$$_remove);
 
 		return new Promise(noop); // pending promise, stop the chain
-	}
-
-	/**
-	 * Schedule render of the component. The function is asynchronous to await on async components and do state batching.
-	 * The batching is done via microqueue. If the render fails, a fallback component is used instead.
-	 */
-	render() {
-		this.#add_flow(
-			() => this.#run_cleanup(),
-			() => this.#render(),
-			() => this.#render_step = "free",
-		);
 	}
 
 	/**
@@ -509,13 +489,6 @@ class State {
 	}
 
 	/**
-	 * @returns {object} stale object - persist between renders
-	 */
-	get stale() {
-		return this.#stale;
-	}
-
-	/**
 	 * @param {object} props
 	 * @param {function(...any): any} props.fun function to run when signal is received or set
 	 * @param {any} props.init initial value
@@ -525,16 +498,19 @@ class State {
 	 * @returns {Signal} signal
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
-		// for (let i = 0; i < signals.length; i++) { // TODO: chagne this after merging with the website
-		// 	const val = signals[i]
-		// 	if (typeof val === "number") {
-		// 		const arg_sig = this.#args[val];
-		// 		signals[
-		// 	}
-		// }
-		const add_flow = (p) => this.#add_flow(p);
+		signals = signals.map((s) => {
+			if (typeof s === "number") {
+				const arg_sig = this.#args[s];
+				return arg_sig instanceof Signal
+					? arg_sig
+					: Signal.new({ fun: () => arg_sig }).signal;
+			} else {
+				return s;
+			}
+		});
+
 		const { signal, exec } = Signal.new(
-			{ fun, init, equal, add_flow, wait, add_to: this.#signals },
+			{ fun, init, equal, add_flow: (p) => this.#add_flow(p) },
 			...signals,
 		);
 		this.#signals.push(signal);
@@ -586,4 +562,4 @@ function* iter_parents(node) {
 	}
 }
 
-export { _$$, _$$_remove };
+export { _$$, _$$_remove, CLEANUP, getBetweenComment, Signal };

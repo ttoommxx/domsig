@@ -1,5 +1,5 @@
 import { is_promise, jsPlusConnect, log } from "./utils.js";
-import { Signal } from "./component.js";
+import { _$$_remove, CLEANUP, getBetweenComment, Signal } from "./component.js";
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
 
@@ -205,6 +205,38 @@ class _$_proc_attr {
 						elem.setAttribute(attr, attr_obj);
 					}
 					elem.removeAttribute(`_$a-${attr}`);
+				});
+		}
+	}
+}
+
+class _$_proc_signal {
+	queue = [];
+	is(value) {
+		return value instanceof Signal;
+	}
+	read(value) {
+		const start = document.createComment("[");
+		const end = document.createComment("]");
+		this.queue.push({ start, end, value });
+		return `<template _$signal="${this.queue.length - 1}"></template>`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll("[_\\$signal]")
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$signal");
+					const { start, end, value } = this.queue[n];
+					elem.replaceWith(start, end);
+					const { signal } = Signal.new({
+						fun: (new_val) => {
+							getBetweenComment(start, end).forEach(_$$_remove);
+							start.after(new_val);
+						},
+						init: "",
+					}, value);
+					CLEANUP.set(start, () => signal.del()); // clear signal
 				});
 		}
 	}
