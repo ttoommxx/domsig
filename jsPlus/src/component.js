@@ -314,10 +314,11 @@ class State {
 		this.#delim_start = delim_start;
 
 		// create signal for capturing changes in arguments
+		let signal;
 		const idx = [];
 		args.forEach((s, i) => (s instanceof Signal) && idx.push(i));
 		if (idx.length) {
-			Signal.new({
+			signal = Signal.new({
 				fun: (...s_vals) => {
 					this.#add_flow(() =>
 						s_vals.forEach((v, i) => this.#args[idx[i]] = v)
@@ -330,7 +331,10 @@ class State {
 		// STATES
 		COMP.set(delim_start, {
 			shared: this.#shared,
-			cleanup: () => this.#run_cleanup(),
+			cleanup: () => {
+				this.#run_cleanup();
+				signal?.del();
+			},
 			end: delim_end,
 		});
 
