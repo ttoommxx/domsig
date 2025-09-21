@@ -96,8 +96,7 @@ class _$_proc_node {
 class _$_proc_ref {
 	queue = [];
 	is(value, prev_t) {
-		return typeof value === "object" &&
-			prev_t.match(/_\$ref\s*=\s*$/);
+		return typeof value === "object" && prev_t.match(/_\$ref\s*=\s*$/);
 	}
 	read(value) {
 		this.queue.push(value);
@@ -120,8 +119,7 @@ class _$_proc_ref {
 class _$_proc_events {
 	queue = [];
 	is(value, prev_t) {
-		return typeof value === "object" &&
-			prev_t.match(/_\$on\s*=\s*$/);
+		return typeof value === "object" && prev_t.match(/_\$on\s*=\s*$/);
 	}
 	read(value) {
 		this.queue.push(value);
@@ -138,6 +136,39 @@ class _$_proc_events {
 						elem.addEventListener(e_type, events[e_type]);
 					}
 					elem.removeAttribute("_$on");
+				});
+		}
+	}
+}
+
+class _$_proc_style {
+	queue = [];
+	is(value, prev_t) {
+		return typeof value === "object" && prev_t.match(/_\$style\s*=\s*$/);
+	}
+	read(value) {
+		this.queue.push(value);
+		return `"${this.queue.length - 1}"`;
+	}
+	write(prop_root) {
+		if (this.queue.length) {
+			prop_root
+				.querySelectorAll(`[_\\$style]`)
+				.forEach((elem) => {
+					const n = elem.getAttribute("_$style");
+					const style_obj = this.queue[n];
+					if (style_obj instanceof Signal) {
+						Signal.new(
+							{
+								fun: (new_value) =>
+									Object.assign(elem.style, new_value),
+							},
+							style_obj,
+						);
+					} else {
+						Object.assign(elem.style, style_obj);
+					}
+					elem.removeAttribute(`_$style`);
 				});
 		}
 	}
@@ -162,32 +193,29 @@ class _$_proc_attr {
 				.forEach((elem) => {
 					const n = elem.getAttribute(`_$a-${attr}`);
 					const attr_obj = this.dict[attr][n];
-					const assign_fun = _$_proc_attr.assign_value(elem, attr);
 					if (attr_obj instanceof Signal) {
 						Signal.new(
-							{ fun: assign_fun, init: new_value },
+							{
+								fun: (new_value) =>
+									elem.setAttribute(attr, new_value),
+							},
 							attr_obj,
 						);
 					} else {
-						assign_fun(attr_obj);
+						elem.setAttribute(attr, attr_obj);
 					}
 					elem.removeAttribute(`_$a-${attr}`);
 				});
 		}
-	}
-
-	static assign_value(elem, attr) {
-		return attr === "style"
-			? (new_value) => Object.assign(elem.style, new_value)
-			: (new_value) => elem.setAttribute(attr, new_value);
 	}
 }
 
 const TEMPLATES = [
 	_$_proc_node,
 	_$_proc_events,
-	_$_proc_attr,
 	_$_proc_ref,
+	_$_proc_style,
+	_$_proc_attr,
 ];
 
 _$.templates = [];
