@@ -1,7 +1,16 @@
 import { is_promise, jsPlusConnect, log } from "./utils.js";
-import { _$$_remove, CLEANUP, getBetweenComment, Signal } from "./component.js";
+import { _$$_remove, between_comments, CLEANUP } from "./component.js";
+import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
+
+// ATTRIBUTES TAKEN:
+// _$node
+// _$ref
+// _$on
+// _$style
+// _$a-\S+
+// _$signal
 
 /**
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
@@ -216,9 +225,11 @@ class _$_proc_signal {
 		return value instanceof Signal;
 	}
 	read(value) {
-		const start = document.createComment("[");
-		const end = document.createComment("]");
-		this.queue.push({ start, end, value });
+		this.queue.push({
+			start: document.createComment("["),
+			end: document.createComment("]"),
+			value,
+		});
 		return `<template _$signal="${this.queue.length - 1}"></template>`;
 	}
 	write(prop_root) {
@@ -231,7 +242,7 @@ class _$_proc_signal {
 					elem.replaceWith(start, end);
 					const { signal } = Signal.new({
 						fun: (new_val) => {
-							getBetweenComment(start, end).forEach(_$$_remove);
+							between_comments(start, end).forEach(_$$_remove);
 							start.after(new_val);
 						},
 						init: "",

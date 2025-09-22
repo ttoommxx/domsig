@@ -1,10 +1,5 @@
-import {
-	is_promise,
-	jsPlusConnect,
-	log,
-	noop,
-	promise_wrap,
-} from "../src/utils.js";
+import { is_promise, jsPlusConnect, log, noop, promise_wrap } from "./utils.js";
+import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
 
@@ -79,23 +74,24 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * - `signal`: create a signal and run it immediately
  *
  * @example
- * 	const DisplayCount = _$$(function(count) {
- * 		if (react.count === 10) {
- * 			throw new Error("number too high");
- * 		}
- * 		return _$`${"" + count}`;
- * 	})
- *
  * 	function Counter() {
- * 		this.shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
+ * 		this.shared._$$_on_fail = () => _$`<p>FAILURE</p>`;
  *
- * 		const count = this.signal({fun: (c) => c+1, init: 0});
+ * 		const count = this.signal({
+ * 			fun: (c) => {
+ * 				if (c === 10) {
+ * 					throw new Error("very big number");
+ * 				}
+ * 				return c+1;
+ * 			},
+ * 			init: 0
+ * 		});
  *
  * 		return _$`
- * 		<p _$on=${{click: count.set}}>
- * 			Click to increment
- * 		</p>
- * 		<p>${DisplayCount(count)}</p>
+ * 			<p _$on=${{click: () => count.set()}}>
+ * 				Click to increment
+ * 			</p>
+ * 			<p>${count}</p>
  * 		`;
  * 	}
  *
@@ -157,128 +153,21 @@ function _$$_remove(node) {
 	}
 }
 
-function getBetweenComment(start, end, include = false) {
-	const nodes = include ? [start] : [];
+function between_comments(start, end, include = false) {
+	const nodes = [];
 	let node = start;
 	while ((node = node.nextSibling) !== end) {
 		if (!node) {
-			throw new Error("End delimiter not found");
+			throw new Error("Start and end are not siblings");
 		}
 		nodes.push(node);
 	}
-	if (include) nodes.push(end);
-	return nodes;
+	return include ? [start, ...nodes, end] : nodes;
 }
-
-const SIGNALS = new WeakMap();
-class Signal {
-	#add_flow;
-	#fun;
-
-	#equal;
-	#signals;
-	#val;
-
-	/**
-	 * @param {object} props
-	 * @param {function(...any): any} props.fun signal function
-	 * @param {any} props.init initial value
-	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
-	 * @param {function(function())} props.add_flow function used to add to the flow, defaults to f => f()
-	 * @param {boolean} wait set to true to return a promise that resolves into the signal after running
-	 * @param {Array} add_to array to add the current signal to
-	 * @param {...Signal} signals list of signals fun depends on
-	 * @returns {{signal: Signal, exec: Promise<undefined>}} return signal and the promise that fullfils after run
-	 */
-	static new(
-		{
-			fun,
-			init,
-			equal = (a, b) => Object.is(a, b),
-			add_flow = (f) => f(),
-		},
-		...signals
-	) {
-		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
-		const exec = signal.#set(); // run it!!
-		return { signal, exec };
-	}
-
-	constructor({ fun, init, equal, add_flow }, ...signals) {
-		if (typeof fun !== "function") {
-			throw new Error("Can only pass a function");
-		}
-		if (signals.some((s) => !(s instanceof Signal))) {
-			throw new Error("Signals can only depend on other signals");
-		}
-		if (is_promise(init)) {
-			throw new Error("Initial value cannot be a promise");
-		}
-		this.#add_flow = add_flow;
-		this.#fun = fun;
-
-		this.#val = init;
-		this.#equal = equal;
-		this.#signals = signals;
-
-		signals.forEach((s) => SIGNALS.get(s).add(this));
-		SIGNALS.set(this, new Set());
-
-		Object.freeze(this);
-	}
-
-	get get() {
-		return this.#val;
-	}
-
-	get len() {
-		return this.#signals.length;
-	}
-
-	set(fun) {
-		this.#add_flow(() => this.#set(fun));
-	}
-
-	del() {
-		this.#signals.forEach((s) => SIGNALS.get(s).delete(this));
-	}
-
-	async #set(fun) {
-		let new_val;
-		if (this.len) {
-			// dependent signals
-			if (fun) {
-				throw new Error("Dependent signals can only be re-evaluated");
-			}
-			new_val = this.#fun.call(this, ...this.#signals.map((s) => s.get));
-		} else {
-			if (fun) {
-				this.#fun = fun;
-			}
-			// root signals
-			new_val = this.#fun.call(this, this.#val);
-		}
-
-		if (is_promise(new_val)) {
-			new_val = await new_val;
-		}
-
-		// propagate if changes
-		if (!this.#equal(this.#val, new_val)) {
-			this.#val = new_val;
-			// the first time this run (sync) there is no SIGNALS signal!
-			SIGNALS.get(this).forEach((d) => d.set());
-		}
-	}
-}
-
-Object.freeze(Signal.prototype);
-Object.freeze(Signal);
 
 class State {
 	// states
 	#shared = {};
-	#signals = [];
 
 	// render
 	#args;
@@ -326,9 +215,9 @@ class State {
 
 		// create trivial arguments when they are not signals
 		this.#args = args.map((arg) =>
-			arg instanceof Signal ? arg : Signal.new({ fun: () => arg }).signal
+			arg instanceof Signal ? arg : new Signal({ init: arg })
 		);
-		this.#fun = () => fun.call(this, ...args.map((s) => s.get));
+		this.#fun = () => fun.call(this, ...this.#args.map((s) => s.get));
 
 		Object.freeze(this);
 	}
@@ -356,9 +245,9 @@ class State {
 		this.#render_step = "cleanup";
 
 		const cleanup = this.#cleanups.reverse().map(promise_wrap);
-		this.#signals.forEach((s) => s.del());
 		this.#post_renders = [];
 		this.#cleanups = [];
+		this.#shared = {};
 
 		return Promise.all(cleanup);
 	}
@@ -437,7 +326,7 @@ class State {
 			boundary.before(fallback);
 		}
 		const { end } = COMP.get(boundary);
-		getBetweenComment(boundary, end, true).forEach(_$$_remove);
+		between_comments(boundary, end, true).forEach(_$$_remove);
 
 		return new Promise(noop); // pending promise, stop the chain
 	}
@@ -498,22 +387,13 @@ class State {
 	 * @returns {Signal} signal
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
-		signals = signals.map((s) => {
-			if (typeof s === "number") {
-				const arg_sig = this.#args[s];
-				return arg_sig instanceof Signal
-					? arg_sig
-					: Signal.new({ fun: () => arg_sig }).signal;
-			} else {
-				return s;
-			}
-		});
+		signals = signals.map((s) => typeof s === "number" ? this.#args[s] : s);
 
 		const { signal, exec } = Signal.new(
 			{ fun, init, equal, add_flow: (p) => this.#add_flow(p) },
 			...signals,
 		);
-		this.#signals.push(signal);
+		this.#cleanups.push(() => signal.del());
 		return wait ? exec.then(() => signal) : signal;
 	}
 }
@@ -562,4 +442,4 @@ function* iter_parents(node) {
 	}
 }
 
-export { _$$, _$$_remove, CLEANUP, getBetweenComment, Signal };
+export { _$$, _$$_remove, between_comments, CLEANUP, Signal };
