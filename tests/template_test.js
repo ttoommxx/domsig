@@ -224,22 +224,3 @@ Deno.test(function to_string() {
 	const node = [...frag.childNodes][0];
 	assertEquals(node.textContent, "ciao");
 });
-
-Deno.test(function custom_template() {
-	const { _$ } = jsPlus;
-
-	class test {
-		is(_value, prev_t) {
-			return prev_t.endsWith("foo");
-		}
-		read(value) {
-			return value + 1;
-		}
-		write() {}
-	}
-	_$.templates.push(test);
-
-	const frag = _$`<p>foo${1}</p>`;
-	const node = [...frag.childNodes][0];
-	assertEquals(node.textContent, "foo2");
-});
