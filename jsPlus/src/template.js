@@ -260,6 +260,7 @@ const TEMPLATES = [
 	_$_proc_ref,
 	_$_proc_style,
 	_$_proc_attr,
+	_$_proc_signal,
 ];
 
 export { _$ };

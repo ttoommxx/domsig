@@ -111,17 +111,12 @@ function _$$(fun) {
 
 		const { render } = State.new(fun, args, start, end);
 
-		const frag = document.createDocumentFragment();
-		frag.append(
-			start,
-			new jsPlusConnect(function () {
-				DEBUG_send(start, "add");
-				DEBUG_send(end, "add");
-				render();
-			}),
-			end,
-		);
-		return frag;
+		return new jsPlusConnect(function () {
+			this.replaceWith(start, end);
+			DEBUG_send(start, "add");
+			DEBUG_send(end, "add");
+			render();
+		});
 	};
 }
 
@@ -262,8 +257,6 @@ class State {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
-
-		// REPLACE OLD WITH NEW RENDER
 		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}
