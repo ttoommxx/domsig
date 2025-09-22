@@ -54,7 +54,6 @@ Deno.test.beforeAll(async function setupGlobals() {
 Deno.test.afterEach(function () {
 	document.head.replaceChildren();
 	document.body.replaceChildren();
-	jsPlus._$.templates = [];
 });
 
 Deno.test.afterAll(function restoreGlobals() {

@@ -4,7 +4,7 @@ import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
 
-// ATTRIBUTES TAKEN:
+// ATTRIBUTES:
 // _$node
 // _$ref
 // _$on
@@ -27,7 +27,7 @@ import { Signal } from "./signal.js";
  */
 function _$(strings, ...values) {
 	// initialise templating classes
-	const templates = TEMPLATES.concat(_$.templates).map((t) => new t());
+	const templates = TEMPLATES.map((t) => new t());
 
 	// strings are added as-is
 	let string_template = "";
@@ -243,9 +243,10 @@ class _$_proc_signal {
 					const { signal } = Signal.new({
 						fun: (new_val) => {
 							between_comments(start, end).forEach(_$$_remove);
-							start.after(new_val);
+							if (new_val != null) {
+								start.after(new_val);
+							}
 						},
-						init: "",
 					}, value);
 					CLEANUP.set(start, () => signal.del()); // clear signal
 				});
@@ -260,7 +261,5 @@ const TEMPLATES = [
 	_$_proc_style,
 	_$_proc_attr,
 ];
-
-_$.templates = [];
 
 export { _$ };
