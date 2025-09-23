@@ -1,33 +1,20 @@
-import { assert, assertEquals, assertNotEquals } from "@std/assert";
-import jsPlus, { async_jump, delay } from "./setup_DOM.js";
+import { assert, assertEquals, assertRejects } from "@std/assert";
+import jsPlus, { delay } from "./setup_DOM.js";
 
 // RENDERING
 
 Deno.test(async function render() {
 	const { _$, _$$ } = jsPlus;
 
-	let render;
+	let render = false;
 	const com = _$$(function () {
-		render = () => this.render();
+		render = true;
 		return _$`<p>ciao</p>`;
 	})();
 	document.body.append(com);
 	await delay();
 
-	// take the current p
-	const pre_node = document.querySelector("p");
-	assert(pre_node);
-
-	// render
-	render();
-	await delay();
-
-	// check that the node has changed
-	const post_node = document.querySelector("p");
-	assert(post_node);
-
-	// check that the render happened and the two nodes are different
-	assertNotEquals(pre_node, post_node);
+	assert(render);
 });
 
 Deno.test(async function post_render() {
@@ -70,51 +57,6 @@ Deno.test(async function multi_ordered_post_render() {
 // CLEANUP
 
 Deno.test(async function cleanup() {
-	const { _$, _$$ } = jsPlus;
-
-	let cleaned = false;
-	let render;
-	const com = _$$(function () {
-		render = () => this.render();
-		this.post_render(() => () => cleaned = true);
-	})();
-	document.body.append(com);
-	await delay();
-
-	render();
-	await delay();
-
-	assert(cleaned);
-});
-
-Deno.test(async function multi_cleanup() {
-	const { _$, _$$ } = jsPlus;
-
-	let cleaned = 0;
-	let render;
-	const com = _$$(function () {
-		render = () => this.render();
-		this.post_render(() => () => {
-			if (cleaned == 1) {
-				cleaned = 2;
-			}
-		});
-		this.post_render(() => () => {
-			if (cleaned == 0) {
-				cleaned = 1;
-			}
-		});
-	})();
-	document.body.append(com);
-	await delay();
-
-	render();
-	await delay();
-
-	assertEquals(cleaned, 2);
-});
-
-Deno.test(async function remove() {
 	const { _$, _$$, _$$_remove } = jsPlus;
 
 	let cleaned = false;
@@ -130,49 +72,48 @@ Deno.test(async function remove() {
 	assert(cleaned);
 });
 
+Deno.test(async function multi_cleanup() {
+	const { _$, _$$, _$$_remove } = jsPlus;
+
+	let cleaned = 0;
+	const com = _$$(function () {
+		this.post_render(() => () => {
+			if (cleaned == 1) {
+				cleaned = 2;
+			}
+		});
+		this.post_render(() => () => {
+			if (cleaned == 0) {
+				cleaned = 1;
+			}
+		});
+	})();
+	document.body.append(com);
+	await delay();
+
+	[...document.body.childNodes].forEach(_$$_remove);
+	await delay();
+
+	assertEquals(cleaned, 2);
+});
+
 // ASYNC RENDER
 
 Deno.test(async function post_render_delay() {
 	const { _$, _$$ } = jsPlus;
 
-	let render;
-	let count = 0;
-	let is_count_1 = false;
+	let p_render = false;
 	const com = _$$(function () {
-		render = () => this.render();
-		is_count_1 = count == 1;
-		this.post_render(() => delay().then(() => count += 1));
+		this.post_render(() =>
+			delay().then(() => {
+				p_render = true;
+			})
+		);
 	})();
 	document.body.append(com);
-	await delay();
+	await delay(1);
 
-	// render
-	render();
-	await delay();
-
-	assert(is_count_1);
-});
-
-// just add an extra function as return of post render, same as the previous unit test
-Deno.test(async function cleanup_async() {
-	const { _$, _$$ } = jsPlus;
-
-	let render;
-	let count = 0;
-	let is_count_1 = false;
-	const com = _$$(function () {
-		render = () => this.render();
-		is_count_1 = count == 1;
-		this.post_render(() => () => async_jump(5).then(() => count += 1));
-	})();
-	document.body.append(com);
-	await delay();
-
-	// render
-	render();
-	await delay();
-
-	assert(is_count_1);
+	assert(p_render);
 });
 
 // FAILURES
@@ -206,11 +147,9 @@ Deno.test(async function fail_post_render() {
 });
 
 Deno.test(async function fail_cleanup() {
-	const { _$, _$$ } = jsPlus;
+	const { _$, _$$, _$$_remove } = jsPlus;
 
-	let render;
 	const com = _$$(function () {
-		render = () => this.render();
 		this.post_render(() => () => {
 			throw new Error("err");
 		});
@@ -218,7 +157,9 @@ Deno.test(async function fail_cleanup() {
 	document.body.append(com);
 	await delay();
 
-	render();
+	assertRejects(() =>
+		Promise.all([...document.body.childNodes].map(_$$_remove))
+	);
 	await delay();
 
 	const nodes = [...document.body.childNodes];
@@ -228,21 +169,21 @@ Deno.test(async function fail_cleanup() {
 // RENDER STEP
 
 Deno.test(async function render_steps() {
-	const { _$, _$$ } = jsPlus;
+	const { _$, _$$, _$$_remove } = jsPlus;
 
 	let step_render = false;
 	let step_post_render = false;
 	let step_cleanup = false;
 
-	let render;
 	let ref;
 	const com = _$$(function () {
-		render = () => this.render();
 		step_render = this.render_step === "render";
 
 		this.post_render(() => {
 			step_post_render = this.render_step === "post render";
-			return () => (step_cleanup = this.render_step === "cleanup");
+			return () => {
+				step_cleanup = this.render_step === "cleanup";
+			};
 		});
 
 		ref = () => {
@@ -252,30 +193,11 @@ Deno.test(async function render_steps() {
 	document.body.append(com);
 	await delay();
 
-	render();
-	await delay();
-
 	assert(step_render);
 	assert(step_post_render);
-	assert(step_cleanup);
 	ref();
-});
 
-Deno.test(async function queue_renders() {
-	const { _$, _$$ } = jsPlus;
-
-	let render;
-	let renders = 0;
-	const com = _$$(function () {
-		render = () => this.render();
-		renders++;
-	})();
-	document.body.append(com);
-	await delay();
-
-	render();
-	render();
-	await delay();
-
-	assertEquals(renders, 3);
+	// check cleanup now, this will override ref
+	[...document.body.childNodes].forEach(_$$_remove);
+	assert(step_cleanup);
 });

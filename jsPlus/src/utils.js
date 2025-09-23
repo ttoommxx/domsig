@@ -46,7 +46,7 @@ class jsPlusConnect extends HTMLElement {
 	#onconnect;
 
 	/**
-	 * @param {function(): void} onconnect function to run after connecting, "this" context will be passed to it
+	 * @param {function(): void} onconnect function to run after connecting, jsPlusConnect will will be passed as "this" context
 	 */
 	constructor(onconnect) {
 		super();

@@ -1,0 +1,18 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"request": "launch",
+			"name": "Deno, test file",
+			"type": "node",
+			"cwd": "${workspaceFolder}",
+			"runtimeExecutable": "deno",
+			"runtimeArgs": [
+				"test",
+				"--inspect-brk",
+				"${file}"
+			],
+			"attachSimplePort": 9229
+		}
+	]
+}

@@ -112,12 +112,11 @@ function _$$(fun) {
 		const { render } = State.new(fun, args, start, end);
 
 		return new jsPlusConnect(function () {
-			Promise.resolve().then(() => {
-				this.replaceWith(start, end);
-				DEBUG_send(start, "add");
-				DEBUG_send(end, "add");
-				render();
-			});
+			this.before(start);
+			this.after(end);
+			DEBUG_send(start, "add");
+			DEBUG_send(end, "add");
+			render();
 		});
 	};
 }
@@ -139,15 +138,17 @@ function _$$_remove(node) {
 		NodeFilter.SHOW_COMMENT,
 	);
 	let cur_node = node;
+	const cleanups = [];
 	while (cur_node) {
 		if (CLEANUP.has(cur_node)) {
-			CLEANUP.get(cur_node)();
+			cleanups.push(CLEANUP.get(cur_node));
 		}
 		if (METADATA.has(cur_node)) {
 			DEBUG_send(cur_node, "remove");
 		}
 		cur_node = iter.nextNode();
 	}
+	return Promise.all(cleanups.map(promise_wrap));
 }
 
 function between_comments(start, end, include = false) {
@@ -260,6 +261,7 @@ class State {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
+		this.#delim_start.nextSibling.remove(); // TODO: figure out if it's unit tests failing
 		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}

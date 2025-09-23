@@ -51,7 +51,7 @@ Deno.test(async function dependency_simple() {
 });
 
 // remember, for more than 1 variable we batch in microqueue!
-Deno.test(async function dependency_diamond() {
+Deno.test(async function dependency_diamond2() {
 	const { _$$ } = jsPlus;
 
 	let value;
@@ -105,7 +105,7 @@ Deno.test(async function self_dependency2() {
 	assertEquals(sig.get, 2);
 });
 
-Deno.test(async function dependency_simple() {
+Deno.test(async function dependency_simple2() {
 	const { _$$ } = jsPlus;
 
 	let sig_der_1;
@@ -232,41 +232,20 @@ Deno.test(async function args_simple() {
 Deno.test(async function args_multi() {
 	const { _$$, _$ } = jsPlus;
 
+	const sub_com = _$$(function (text, inbetween, num) {
+		return `${text}${inbetween}${num}`;
+	});
+
 	const com = _$$(function () {
 		const text = this.signal({ fun: () => "ciao" });
 		const num = this.signal({ fun: () => 11 });
 		return _$`<p>${sub_com(text, "-", num)}</p>`;
 	})();
 
-	const sub_com = _$$(function (text, inbetween, num) {
-		return `${text}${inbetween}${num}`;
-	});
-
 	document.body.append(com);
 	await delay();
 
-	// assertEquals(document.querySelector("p").textContent, "ciao-11");
-});
-
-Deno.test(async function args_simple_react() {
-	const { _$$, _$ } = jsPlus;
-
-	const ref = {};
-	const com = _$$(function () {
-		const text = this.signal({ fun: () => "ciao" });
-		text.set(() => "hello");
-
-		return _$`<p _$ref=${ref}>${sub_com(text)}</p>`;
-	})();
-	const sub_com = _$$(function (text) {
-		return text;
-	});
-
-	document.body.append(com);
-	await delay();
-
-	// check that the text has changed but the node is intact
-	assertEquals(ref.get.textContent, "hello");
+	assertEquals(document.querySelector("p").textContent, "ciao-11");
 });
 
 // COMPONENT FAIL

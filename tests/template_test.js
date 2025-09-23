@@ -1,4 +1,4 @@
-import jsPlus, { delay } from "./setup_DOM.js";
+import jsPlus from "./setup_DOM.js";
 import { assert, assertEquals } from "@std/assert";
 
 // HTML TEMPLATING
