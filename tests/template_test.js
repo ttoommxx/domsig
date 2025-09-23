@@ -1,4 +1,4 @@
-import jsPlus from "./setup_DOM.js";
+import jsPlus, { delay } from "./setup_DOM.js";
 import { assert, assertEquals } from "@std/assert";
 
 // HTML TEMPLATING
@@ -129,11 +129,12 @@ Deno.test(function event_multi() {
 	const { _$ } = jsPlus;
 
 	let ev = 0;
-	const events = { click: () => ev++, focus: () => ev++ };
-	const frag = _$`<form _$on=${events}></form>`;
+	const events = { click: () => ++ev, focus: () => ++ev };
+	const frag = _$`<div _$on=${events}></div>`;
 	const node = [...frag.childNodes][0];
 	node.click();
 	node.focus();
+
 	assertEquals(ev, 2);
 });
 

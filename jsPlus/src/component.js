@@ -111,12 +111,17 @@ function _$$(fun) {
 
 		const { render } = State.new(fun, args, start, end);
 
-		return new jsPlusConnect(function () {
-			this.replaceWith(start, end);
-			DEBUG_send(start, "add");
-			DEBUG_send(end, "add");
-			render();
-		});
+		const frag = document.createDocumentFragment();
+		frag.append(
+			start,
+			new jsPlusConnect(function () {
+				DEBUG_send(start, "add");
+				DEBUG_send(end, "add");
+				render();
+			}),
+			end,
+		);
+		return frag;
 	};
 }
 
@@ -257,6 +262,7 @@ class State {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
+		this.#delim_start.nextSibling.remove(); // TODO: fix me - for unit tests, a way to delete the jsconnected element
 		if (new_render != null) {
 			this.#delim_start.after(new_render);
 		}
