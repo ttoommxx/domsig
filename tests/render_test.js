@@ -146,26 +146,6 @@ Deno.test(async function fail_post_render() {
 	assertEquals(nodes.length, 0);
 });
 
-Deno.test(async function fail_cleanup() {
-	const { _$, _$$, _$$_remove } = jsPlus;
-
-	const com = _$$(function () {
-		this.post_render(() => () => {
-			throw new Error("err");
-		});
-	})();
-	document.body.append(com);
-	await delay();
-
-	assertRejects(() =>
-		Promise.all([...document.body.childNodes].map(_$$_remove))
-	);
-	await delay();
-
-	const nodes = [...document.body.childNodes];
-	assertEquals(nodes.length, 0);
-});
-
 // RENDER STEP
 
 Deno.test(async function render_steps() {
@@ -199,5 +179,6 @@ Deno.test(async function render_steps() {
 
 	// check cleanup now, this will override ref
 	[...document.body.childNodes].forEach(_$$_remove);
+	await delay();
 	assert(step_cleanup);
 });

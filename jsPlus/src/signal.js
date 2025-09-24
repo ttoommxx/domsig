@@ -95,7 +95,7 @@ class Signal {
 		}
 
 		// propagate if changes
-		if (!this.#equal(this.#val, new_val)) {
+		if (!this.#equal(new_val, this.#val)) {
 			this.#val = new_val;
 			// the first time this run (sync) there is no SIGNALS signal!
 			SIGNALS.get(this).forEach((d) => d.set());

@@ -201,7 +201,7 @@ class State {
 			shared: this.#shared,
 			end: delim_end,
 		});
-		CLEANUP.set(delim_start, () => this.#run_cleanup());
+		CLEANUP.set(delim_start, () => this.#schedule_cleanup());
 
 		METADATA.set(delim_start, {
 			type: "delim_start",
@@ -231,24 +231,32 @@ class State {
 	 * @param {...function()} funs
 	 */
 	#add_flow(...funs) {
-		if (this.#render_step === "failed") {
-			throw new Error("Interacting with state after a failure");
-		}
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
-		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
+		this.#render_flow = this.#render_flow.catch((e) => {
+			this.#schedule_cleanup(); // schedule cleanup immediately
+			this.#fallback(e);
+		});
 	}
 
-	#run_cleanup() {
-		this.#render_step = "cleanup";
+	/**
+	 * Add cleanup to the promise chain, catch error and block further executions.
+	 */
+	#schedule_cleanup() {
+		this.#render_flow = this.#render_flow
+			.then(() => {
+				this.#render_step = "cleanup";
 
-		const cleanup = this.#cleanups.reverse().map(promise_wrap);
-		this.#post_renders = [];
-		this.#cleanups = [];
-		this.#shared = {};
+				const cleanup = this.#cleanups.reverse().map(promise_wrap);
+				this.#post_renders = [];
+				this.#cleanups = [];
+				this.#shared = {};
 
-		return Promise.all(cleanup);
+				return Promise.all(cleanup);
+			})
+			.catch((e) => log("error", "cleanup", e))
+			.finally(() => new Promise(noop));
 	}
 
 	async #render() {
@@ -324,9 +332,8 @@ class State {
 			boundary.before(fallback);
 		}
 		const { end } = COMP.get(boundary);
+		// here below, we don't actually care if some fail, as we are already trying to be resilient
 		between_comments(boundary, end, true).forEach(_$$_remove);
-
-		return new Promise(noop); // pending promise, stop the chain
 	}
 
 	/**
