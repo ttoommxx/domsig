@@ -57,7 +57,7 @@ Deno.test(async function multi_ordered_post_render() {
 // CLEANUP
 
 Deno.test(async function cleanup() {
-	const { _$, _$$, _$$_remove } = jsPlus;
+	const { _$, _$$ } = jsPlus;
 
 	let cleaned = false;
 	const com = _$$(function () {
@@ -66,14 +66,14 @@ Deno.test(async function cleanup() {
 	document.body.append(com);
 	await delay();
 
-	[...document.body.childNodes].forEach(_$$_remove);
+	document.body.replaceChildren();
 	await delay();
 
 	assert(cleaned);
 });
 
 Deno.test(async function multi_cleanup() {
-	const { _$, _$$, _$$_remove } = jsPlus;
+	const { _$, _$$ } = jsPlus;
 
 	let cleaned = 0;
 	const com = _$$(function () {
@@ -91,7 +91,7 @@ Deno.test(async function multi_cleanup() {
 	document.body.append(com);
 	await delay();
 
-	[...document.body.childNodes].forEach(_$$_remove);
+	document.body.replaceChildren();
 	await delay();
 
 	assertEquals(cleaned, 2);
@@ -149,7 +149,7 @@ Deno.test(async function fail_post_render() {
 // RENDER STEP
 
 Deno.test(async function render_steps() {
-	const { _$, _$$, _$$_remove } = jsPlus;
+	const { _$, _$$ } = jsPlus;
 
 	let step_render = false;
 	let step_post_render = false;
@@ -178,7 +178,7 @@ Deno.test(async function render_steps() {
 	ref();
 
 	// check cleanup now, this will override ref
-	[...document.body.childNodes].forEach(_$$_remove);
+	document.body.replaceChildren();
 	await delay();
 	assert(step_cleanup);
 });

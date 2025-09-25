@@ -92,16 +92,3 @@ Deno.test(async function error_boundary() {
 
 	assertEquals(err, "err");
 });
-
-// DELIMITERS
-
-Deno.test(async function component() {
-	const { _$, _$$ } = jsPlus;
-
-	const com = _$$(function () {})();
-	document.body.append(com);
-	await delay();
-
-	const nodes = [...document.body.childNodes];
-	assertEquals(nodes.length, 2);
-});

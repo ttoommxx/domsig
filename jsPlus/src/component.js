@@ -245,7 +245,7 @@ class jsPlusComponent extends HTMLElement {
 		let fallback;
 		if (boundary) {
 			try {
-				const on_fail = SHARED.get(boundary).shared._$$_on_fail;
+				const on_fail = SHARED.get(boundary)._$$_on_fail;
 				fallback = on_fail.call(this, err);
 				if (is_promise(fallback)) {
 					fallback = await fallback;
@@ -304,7 +304,7 @@ class jsPlusComponent extends HTMLElement {
 
 	find_shared(key) {
 		const node = find_shared_node(this.parentNode, key);
-		return SHARED.get(node)?.shared[key];
+		return SHARED.get(node)?.[key];
 	}
 
 	/**
@@ -346,7 +346,9 @@ customElements.define("jsplus-block", jsPlusComponent);
  * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
  */
 function find_shared_node(node, key) {
-	while (SHARED.has(node) && Object.hasOwn(SHARED.get(node), key)) {
+	while (
+		node && !(SHARED.has(node) && Object.hasOwn(SHARED.get(node), key))
+	) {
 		node = node.parentNode;
 	}
 	return node;
