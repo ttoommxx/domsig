@@ -71,3 +71,28 @@ Deno.test(async function error_boundary() {
 
 	assertEquals(err, "hello");
 });
+
+Deno.test(async function component_attributes() {
+	const { _$, _$$ } = jsPlus;
+
+	const com_std = _$$(function () {})();
+	document.body.append(com_std);
+	await delay();
+
+	const [node_std] = document.body.childNodes;
+	assertEquals(node_std.style.display, "contents !important");
+	assertEquals(node_std.getAttribute("role"), "none");
+
+	document.body.replaceChildren();
+
+	const com = _$$(function () {}, {
+		style: "display: flex; width: 50px;",
+		id: 5,
+	})();
+	document.body.append(com);
+	await delay();
+
+	const [node_non_std] = document.body.childNodes;
+	assertEquals(node_non_std.style.display, "flex");
+	assertEquals(node_non_std.id, "5");
+});

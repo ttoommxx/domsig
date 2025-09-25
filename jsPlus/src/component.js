@@ -91,16 +91,17 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  *
  * @param {function(this: jsPlusComponent, ...any): any} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
+ * @param {object} attrs attributes to be set to the component. Defaults to display contents and role null
  * @returns {function(...any): any} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
  */
-function _$$(fun) {
+function _$$(fun, attrs) {
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
 
 	return function (...args) {
-		return new jsPlusComponent(fun, args);
+		return new jsPlusComponent(fun, args, attrs);
 	};
 }
 
@@ -123,11 +124,17 @@ class jsPlusComponent extends HTMLElement {
 	/**
 	 * @param {function(...any): any} fun original function
 	 * @param {...any} args arguments
+	 * @param {object} attrs attributes
 	 */
-	constructor(fun, args) {
+	constructor(
+		fun,
+		args,
+		attrs = { style: "display: contents !important", role: "none" },
+	) {
 		super();
-		this.style.setProperty("display", "none", "important");
-		this.setAttribute("role", "none");
+		for (const key in attrs) {
+			this.setAttribute(key, attrs[key]);
+		}
 
 		// GLOBAL ATTRIBUTES
 		SHARED.set(this, this.#shared);
@@ -137,7 +144,6 @@ class jsPlusComponent extends HTMLElement {
 		this.#args = args.map((arg) =>
 			arg instanceof Signal ? arg : new Signal({ init: arg })
 		);
-		// TODO: GO BACK TO OBJECT WITH PROPERTIES HERE
 		this.#fun = () => fun.call(this, ...this.#args.map((s) => s.get));
 	}
 
