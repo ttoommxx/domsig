@@ -58,16 +58,16 @@ Deno.test(async function error_boundary() {
 
 	let err;
 	const sub_com = _$$(function () {
-		throw new Error("err");
-	})();
+		throw new Error("hello");
+	});
 	const com = _$$(function () {
 		this.shared._$$_on_fail = (e) => {
 			err = e.message;
 		};
-		return _$`<div>${sub_com}</div>`;
+		return _$`<div>${sub_com()}</div>`;
 	})();
 	document.body.append(com);
 	await delay();
 
-	assertEquals(err, "err");
+	assertEquals(err, "hello");
 });

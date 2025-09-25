@@ -78,21 +78,15 @@ class Signal {
 	}
 
 	async #set(fun) {
-		let new_val;
-		if (this.len) {
-			// dependent signals
-			if (fun) {
+		if (fun) {
+			if (this.len) {
 				throw new Error("Dependent signals can only be re-evaluated");
 			}
-			new_val = this.#fun.call(this, ...this.#signals.map((s) => s.get));
-		} else {
-			if (fun) {
-				this.#fun = fun;
-			}
-			// root signals
-			new_val = this.#fun.call(this, this.#val);
+			this.#fun = fun;
 		}
 
+		const args = this.len ? this.#signals.map((s) => s.get) : [this.#val];
+		let new_val = this.#fun.call(this, ...args);
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
