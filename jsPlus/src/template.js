@@ -1,5 +1,4 @@
 import { is_promise, jsPlusConnect, log } from "./utils.js";
-import { _$$_remove, between_comments, CLEANUP } from "./component.js";
 import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
@@ -240,15 +239,14 @@ class _$_proc_signal {
 					const n = elem.getAttribute("_$signal");
 					const { start, end, value } = this.queue[n];
 					elem.replaceWith(start, end);
-					const { signal } = Signal.new({
+					Signal.new({
 						fun: (new_val) => {
-							between_comments(start, end).forEach(_$$_remove);
-							if (new_val != null) {
-								start.after(new_val);
+							while (start.nextSibling !== end) {
+								start.nextSibling.remove();
 							}
+							start.after(new_val);
 						},
 					}, value);
-					CLEANUP.set(start, () => signal.del()); // clear signal
 				});
 		}
 	}

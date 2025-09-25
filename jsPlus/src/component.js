@@ -1,4 +1,4 @@
-import { is_promise, jsPlusConnect, log, noop, promise_wrap } from "./utils.js";
+import { is_promise, log, noop, promise_wrap } from "./utils.js";
 import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
@@ -11,20 +11,13 @@ let _DEBUG_COUNT = 0;
  *
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
- * @param {number} exec_time execution time for the render
  */
-function DEBUG_send(node, action, exec_time) {
-	const metadata = METADATA.get(node);
-	if (action === "update") {
-		metadata.renders++;
-		metadata.exec_time = exec_time;
-	}
-
+function DEBUG_send(node, action) {
 	if (_IS_DEBUG_OPEN) {
 		const origin_node = action === "remove" ? document : node;
 		origin_node.dispatchEvent(
 			new CustomEvent("_$_dom_info", {
-				detail: { action, ...metadata },
+				detail: { action, ...METADATA.get(node) },
 				bubbles: true,
 				composed: true, // so that it can cross shadown dom and get to document
 			}),
@@ -45,6 +38,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		log("debug", "debug", "Opening debug");
 		_IS_DEBUG_OPEN = true;
 		// send a snapshot of the current DOM if the debugging is still closed
+		// TODO: to change with the new nodes
 		const iter = document.createNodeIterator(
 			document,
 			NodeFilter.SHOW_COMMENT,
@@ -106,71 +100,20 @@ function _$$(fun) {
 	}
 
 	return function (...args) {
-		const start = document.createComment("{");
-		const end = document.createComment("}");
-
-		const { render } = State.new(fun, args, start, end);
-
-		return new jsPlusConnect(function () {
-			this.before(start);
-			this.after(end);
-			DEBUG_send(start, "add");
-			DEBUG_send(end, "add");
-			render();
-		});
+		return new jsPlusComponent(fun, args);
 	};
 }
 
-const COMP = new WeakMap();
-const CLEANUP = new WeakMap();
+const SHARED = new WeakMap();
+const ERR = Symbol("Error");
 
-/**
- * Cleanup a node with jsPlus component in it.
- *
- * It will remove the component and then trigger the necessary cleanups.
- *
- * @param {Node} node any document node
- */
-function _$$_remove(node) {
-	node.remove();
-	const iter = document.createNodeIterator(
-		node,
-		NodeFilter.SHOW_COMMENT,
-	);
-	let cur_node = node;
-	const cleanups = [];
-	while (cur_node) {
-		if (CLEANUP.has(cur_node)) {
-			cleanups.push(CLEANUP.get(cur_node));
-		}
-		if (METADATA.has(cur_node)) {
-			DEBUG_send(cur_node, "remove");
-		}
-		cur_node = iter.nextNode();
-	}
-	return Promise.all(cleanups.map(promise_wrap));
-}
-
-function between_comments(start, end, include = false) {
-	const nodes = [];
-	let node = start;
-	while ((node = node.nextSibling) !== end) {
-		if (!node) {
-			throw new Error("Start and end are not siblings");
-		}
-		nodes.push(node);
-	}
-	return include ? [start, ...nodes, end] : nodes;
-}
-
-class State {
+class jsPlusComponent extends HTMLElement {
 	// states
 	#shared = {};
 
 	// render
 	#args;
 	#fun;
-	#delim_start;
 
 	// render internals
 	#cleanups = [];
@@ -179,46 +122,40 @@ class State {
 	#render_flow = Promise.resolve();
 
 	/**
-	 * @param {function(...any)} fun
-	 * @param {...any} arg
-	 * @param {Node} delim_start
-	 * @param {Node} delim_end
-	 * @returns {{state: State, render: function(): void}} state and the function to run on a first render
+	 * @param {function(...any): any} fun original function
+	 * @param {...any} args arguments
 	 */
-	static new(fun, args, delim_start, delim_end) {
-		const state = new State(fun, args, delim_start, delim_end);
-		const render = () =>
-			state.#add_flow(
-				() => state.#render(),
-				() => state.#render_step = "free",
-			);
-		return { state, render };
-	}
+	constructor(fun, args) {
+		super();
+		this.style.setProperty("display", "none", "important");
+		this.setAttribute("role", "none");
 
-	constructor(fun, args, delim_start, delim_end) {
-		this.#delim_start = delim_start;
-		COMP.set(delim_start, {
-			shared: this.#shared,
-			end: delim_end,
-		});
-		CLEANUP.set(delim_start, () => this.#schedule_cleanup());
-
-		METADATA.set(delim_start, {
-			type: "delim_start",
+		// GLOBAL ATTRIBUTES
+		SHARED.set(this, this.#shared);
+		METADATA.set(this, {
 			name: fun.name,
 			id: _DEBUG_COUNT++,
-			renders: 0,
-			exec_time: 0,
 		});
-		METADATA.set(delim_end, { type: "delim_end", id: _DEBUG_COUNT++ });
 
 		// create trivial arguments when they are not signals
 		this.#args = args.map((arg) =>
 			arg instanceof Signal ? arg : new Signal({ init: arg })
 		);
+		// TODO: GO BACK TO OBJECT WITH PROPERTIES HERE
 		this.#fun = () => fun.call(this, ...this.#args.map((s) => s.get));
+	}
 
-		Object.freeze(this);
+	connectedCallback() {
+		DEBUG_send(this, "add");
+		this.#add_flow(
+			() => this.#render(),
+			() => this.#render_step = "free",
+		);
+	}
+
+	disconnectedCallback() {
+		DEBUG_send(this, "remove");
+		this.#schedule_cleanup();
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
@@ -234,10 +171,7 @@ class State {
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
-		this.#render_flow = this.#render_flow.catch((e) => {
-			this.#schedule_cleanup(); // schedule cleanup immediately
-			this.#fallback(e);
-		});
+		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
 	}
 
 	/**
@@ -245,7 +179,7 @@ class State {
 	 */
 	#schedule_cleanup() {
 		this.#render_flow = this.#render_flow
-			.then(() => {
+			.finally(() => {
 				this.#render_step = "cleanup";
 
 				const cleanup = this.#cleanups.reverse().map(promise_wrap);
@@ -269,11 +203,12 @@ class State {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
-		this.#delim_start.nextSibling.remove(); // TODO: figure out if it's unit tests failing
 		if (new_render != null) {
-			this.#delim_start.after(new_render);
+			this.replaceChildren(new_render);
+		} else {
+			this.replaceChildren();
 		}
-		DEBUG_send(this.#delim_start, "update", exec_time);
+		DEBUG_send(this, "update", exec_time);
 
 		// POST RENDER PHASE
 		this.#render_step = "post render";
@@ -306,14 +241,17 @@ class State {
 	 * @returns {Promise}
 	 */
 	async #fallback(err) {
+		// bound errors when it has failed
+		if (err === ERR) return Promise.reject(ERR);
+
 		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
-		let boundary = find_shared_node(this.#delim_start, "_$$_on_fail");
+		let boundary = find_shared_node(this, "_$$_on_fail");
 		let fallback;
 		if (boundary) {
 			try {
-				const on_fail = COMP.get(boundary).shared._$$_on_fail;
+				const on_fail = SHARED.get(boundary).shared._$$_on_fail;
 				fallback = on_fail.call(this, err);
 				if (is_promise(fallback)) {
 					fallback = await fallback;
@@ -324,16 +262,17 @@ class State {
 			}
 		} else {
 			log("warn", "error-fallback", "error boundary not found");
-			boundary = this.#delim_start;
+			boundary = this;
 		}
 		// replacing with fallback if it exists
 		log("debug", "error-fallback", "unmounting component");
 		if (fallback != null) {
-			boundary.before(fallback);
+			boundary.replaceWith(fallback);
+		} else {
+			boundary.remove();
 		}
-		const { end } = COMP.get(boundary);
-		// here below, we don't actually care if some fail, as we are already trying to be resilient
-		between_comments(boundary, end, true).forEach(_$$_remove);
+
+		return Promise.reject(ERR);
 	}
 
 	/**
@@ -369,10 +308,8 @@ class State {
 	 */
 
 	find_shared(key) {
-		const immediate_parent = this.#delim_start.previousSibling ??
-			this.#delim_start.parentNode;
-		const node = find_shared_node(immediate_parent, key);
-		return COMP.get(node)?.shared[key];
+		const node = find_shared_node(this.parentNode, key);
+		return SHARED.get(node)?.shared[key];
 	}
 
 	/**
@@ -402,11 +339,7 @@ class State {
 		return wait ? exec.then(() => signal) : signal;
 	}
 }
-
-// set prototype to _$$ and freeze => immutable methods and this is instance of _$$
-Object.setPrototypeOf(State.prototype, _$$.prototype);
-Object.freeze(State.prototype);
-Object.freeze(State);
+customElements.define("jsplus-block", jsPlusComponent);
 
 // SHARED STATES
 
@@ -418,33 +351,10 @@ Object.freeze(State);
  * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
  */
 function find_shared_node(node, key) {
-	for (const parent of iter_parents(node)) {
-		if (COMP.has(parent) && key in COMP.get(parent).shared) {
-			return parent;
-		}
+	while (SHARED.has(node) && Object.hasOwn(SHARED.get(node), key)) {
+		node = node.parentNode;
 	}
+	return node;
 }
 
-/**
- * To find a parent, following this algorithm: iterate through previous siblings.
- *
- * @param {Node} node can be any node
- * @returns {Iterable<Node>}
- */
-function* iter_parents(node) {
-	const comments = new Set();
-	while (node) {
-		if (METADATA.has(node)) { // both delim_start and delim_end have metadata
-			comments.add(node);
-			// If delim_start and have not met its delim_end, then it's a parent because it's in between
-			const end = COMP.get(node)?.end;
-			if (end && !comments.has(end)) {
-				yield node;
-			}
-		}
-		// previous sibling, and if not found then parent
-		node = node.previousSibling ?? node.parentNode;
-	}
-}
-
-export { _$$, _$$_remove, between_comments, CLEANUP, Signal };
+export { _$$ };

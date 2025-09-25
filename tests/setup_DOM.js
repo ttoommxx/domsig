@@ -10,7 +10,6 @@ import { NodeFilter, parseHTML } from "linkedom";
  * @type {{
  * 		_$: jsPlus["_$"],
  * 		_$$: jsPlus["_$$"],
- * 		_$$_remove: jsPlus["_$$_remove"],
  * 		router: jsPlus["router"]
  * }}
  */

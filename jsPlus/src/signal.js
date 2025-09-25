@@ -71,7 +71,10 @@ class Signal {
 	}
 
 	del() {
+		// remove reference from parents
 		this.#signals.forEach((s) => SIGNALS.get(s).delete(this));
+		// remove signals children
+		SIGNALS.get(this).forEach((s) => s.del());
 	}
 
 	async #set(fun) {

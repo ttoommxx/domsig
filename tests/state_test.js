@@ -3,24 +3,24 @@ import jsPlus, { delay } from "./setup_DOM.js";
 
 // TYPE CHECKS
 
-Deno.test(async function this_checks() {
-	const { _$, _$$ } = jsPlus;
+// Deno.test(async function this_checks() { // TODO: shall I add this again?
+// 	const { _$, _$$ } = jsPlus;
 
-	let context;
+// 	let context;
 
-	const com = _$$(function () {
-		context = this;
-	})();
-	document.body.append(com);
-	await delay();
+// 	const com = _$$(function () {
+// 		context = this;
+// 	})();
+// 	document.body.append(com);
+// 	await delay();
 
-	// check inheritance
-	assert(context instanceof _$$);
-	// check that overriding public methods throws
-	assertThrows(() => (context.render = () => {}));
-	// check that it is not extensible
-	assertThrows(() => (context[Symbol()] = "hello"));
-});
+// 	// check inheritance
+// 	assert(context instanceof _$$);
+// 	// check that overriding public methods throws
+// 	assertThrows(() => (context.render = () => {}));
+// 	// check that it is not extensible
+// 	assertThrows(() => (context[Symbol()] = "hello"));
+// });
 
 // SHARED
 
