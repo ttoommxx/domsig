@@ -132,10 +132,7 @@ class jsPlusComponent extends HTMLElement {
 
 		// GLOBAL ATTRIBUTES
 		SHARED.set(this, this.#shared);
-		METADATA.set(this, {
-			name: fun.name,
-			id: _DEBUG_COUNT++,
-		});
+		METADATA.set(this, { name: fun.name, id: _DEBUG_COUNT++ });
 
 		// create trivial arguments when they are not signals
 		this.#args = args.map((arg) =>
@@ -147,15 +144,12 @@ class jsPlusComponent extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this.#add_flow(
-			() => this.#render(),
-			() => this.#render_step = "free",
-		);
+		this.#add_flow(() => this.#render());
 	}
 
 	disconnectedCallback() {
 		DEBUG_send(this, "remove");
-		this.#schedule_cleanup();
+		this.#add_flow(() => this.#run_cleanups());
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
@@ -171,26 +165,24 @@ class jsPlusComponent extends HTMLElement {
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
-		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
+		this.#render_flow = this.#render_flow
+			.catch((e) => this.#fallback(e));
 	}
 
-	/**
-	 * Add cleanup to the promise chain, catch error and block further executions.
-	 */
-	#schedule_cleanup() {
-		this.#render_flow = this.#render_flow
-			.finally(() => {
-				this.#render_step = "cleanup";
+	async #run_cleanups() {
+		this.#render_step = "cleanup";
 
-				const cleanup = this.#cleanups.reverse().map(promise_wrap);
-				this.#post_renders = [];
-				this.#cleanups = [];
-				this.#shared = {};
+		const cleanup = this.#cleanups.reverse();
+		this.#post_renders = [];
+		this.#cleanups = [];
+		this.#shared = {};
 
-				return Promise.all(cleanup);
-			})
-			.catch((e) => log("error", "cleanup", e))
-			.finally(() => new Promise(noop));
+		try {
+			await Promise.all(cleanup.map(promise_wrap));
+		} catch (e) {
+			log("error", "cleanup", e);
+		}
+		return new Promise(noop);
 	}
 
 	async #render() {
@@ -227,7 +219,12 @@ class jsPlusComponent extends HTMLElement {
 				log("warn", "post-render", `"${value}" is not a function`);
 			}
 		});
-		return err ? Promise.reject(err) : Promise.resolve();
+		if (err) {
+			return Promise.reject(err);
+		} else {
+			this.#render_step = "free";
+			return Promise.resolve();
+		}
 	}
 
 	/**
@@ -241,9 +238,6 @@ class jsPlusComponent extends HTMLElement {
 	 * @returns {Promise}
 	 */
 	async #fallback(err) {
-		// bound errors when it has failed
-		if (err === ERR) return Promise.reject(ERR);
-
 		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
@@ -272,7 +266,8 @@ class jsPlusComponent extends HTMLElement {
 			boundary.remove();
 		}
 
-		return Promise.reject(ERR);
+		// chain cleanups automatically in the fallback
+		return this.#run_cleanups();
 	}
 
 	/**
