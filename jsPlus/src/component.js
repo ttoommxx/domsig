@@ -164,8 +164,7 @@ class jsPlusComponent extends HTMLElement {
 		funs.forEach((fun) => {
 			this.#render_flow = this.#render_flow.then(fun);
 		});
-		this.#render_flow = this.#render_flow
-			.catch((e) => this.#fallback(e));
+		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
 	}
 
 	async #run_cleanups() {
