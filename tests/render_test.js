@@ -182,3 +182,83 @@ Deno.test(async function render_steps() {
 	await delay();
 	assert(step_cleanup);
 });
+
+// SIGNAL AND RENDERING
+
+Deno.test(async function signal_no_change_div() {
+	const { _$$, _$ } = jsPlus;
+
+	let signal;
+	const ref = {};
+
+	const sub_com = _$$(function (_text) {
+		const sig_text = this.signal({ fun: (t) => t }, 0);
+		return _$`<div>${sig_text}</div>`;
+	});
+
+	const com = _$$(function () {
+		signal = this.signal({ fun: () => "ciao" });
+		return _$`<p _$ref=${ref}>${sub_com(signal)}</p>`;
+	})();
+
+	document.body.append(com);
+	await delay();
+
+	const init_child = ref.get;
+	signal.set(() => "hello");
+
+	await delay();
+
+	assertEquals(init_child, ref.get);
+	assertEquals(ref.get.textContent, "hello");
+});
+
+Deno.test(async function signal_queue() {
+	const { _$$, _$ } = jsPlus;
+
+	let sig_val;
+	const com = _$$(async function () {
+		const sig_text = this.signal({ fun: (c) => ++c, init: 0 });
+		sig_text.set();
+
+		// yield back control to the event loop, signal.set() should queue it!
+		await Promise.resolve();
+
+		sig_val = sig_text.get;
+	})();
+
+	document.body.append(com);
+	await delay();
+
+	assertEquals(sig_val, 1);
+});
+
+Deno.test(async function signal_fail() {
+	const { _$$, _$ } = jsPlus;
+
+	let failed = false;
+	let sig_child;
+
+	const sub_com = _$$(function () {
+		sig_child = this.signal({
+			fun: (c) => {
+				if (c === 1) throw new Error("bad");
+				return ++c;
+			},
+			init: 0,
+		});
+	});
+
+	const com = _$$(function () {
+		this.shared._$$_on_fail = () => failed = true;
+		return _$`<p>${sub_com()}</p>`;
+	})();
+
+	document.body.append(com);
+	await delay();
+
+	sig_child.set();
+	await delay();
+
+	assert(failed);
+});

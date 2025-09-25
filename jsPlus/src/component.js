@@ -89,7 +89,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * 		`;
  * 	}
  *
- * @param {function(this: State, ...any): any} fun any function (even async).
+ * @param {function(this: jsPlusComponent, ...any): any} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
  * @returns {function(...any): any} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
@@ -105,7 +105,6 @@ function _$$(fun) {
 }
 
 const SHARED = new WeakMap();
-const ERR = Symbol("Error");
 
 class jsPlusComponent extends HTMLElement {
 	// states

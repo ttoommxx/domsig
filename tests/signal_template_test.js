@@ -1,7 +1,7 @@
 import { assertEquals } from "@std/assert";
 import jsPlus, { delay } from "./setup_DOM.js";
 
-// TODO: for the templating (each one of them)
+// SIGNALS ARGUMENTS
 
 Deno.test(async function args_simple_react() {
 	const { _$$, _$ } = jsPlus;
@@ -24,3 +24,5 @@ Deno.test(async function args_simple_react() {
 	// check that the text has changed but the node is intact
 	assertEquals(ref.get.textContent, "hello");
 });
+
+// TODO: do more
