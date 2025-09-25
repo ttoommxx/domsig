@@ -38,11 +38,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		log("debug", "debug", "Opening debug");
 		_IS_DEBUG_OPEN = true;
 		// send a snapshot of the current DOM if the debugging is still closed
-		// TODO: to change with the new nodes
-		const iter = document.createNodeIterator(
-			document,
-			NodeFilter.SHOW_COMMENT,
-		);
+		const iter = document.createNodeIterator(document);
 		let node;
 		while ((node = iter.nextNode())) { // skip document
 			if (METADATA.has(node)) {
