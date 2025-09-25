@@ -42,29 +42,6 @@ function router({
 
 ////////////////////////////////////////////////// CONNECT CALLBACK ELEMENT
 
-class jsPlusConnect extends HTMLElement {
-	#onconnect;
-
-	/**
-	 * @param {function(): void} onconnect function to run after connecting, jsPlusConnect will will be passed as "this" context
-	 */
-	constructor(onconnect) {
-		super();
-		this.style.setProperty("display", "none", "important");
-		this.setAttribute("role", "none");
-
-		this.#onconnect = function () {
-			this.#onconnect = noop;
-			onconnect.call(this);
-		};
-	}
-
-	connectedCallback() {
-		this.#onconnect();
-	}
-}
-customElements.define("jsplus-connect", jsPlusConnect);
-
 ////////////////////////////////////////////////// MISC
 
 function promise_wrap(fun, ...args) {
@@ -85,4 +62,4 @@ function log(type, source, ...messages) {
 
 function noop() {}
 
-export { is_promise, jsPlusConnect, log, noop, promise_wrap, router };
+export { is_promise, log, noop, promise_wrap, router };

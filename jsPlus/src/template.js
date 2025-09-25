@@ -1,5 +1,30 @@
-import { is_promise, jsPlusConnect, log } from "./utils.js";
+import { is_promise, log, noop } from "./utils.js";
 import { Signal } from "./signal.js";
+
+////////////////////////////////////////////////// CONNECT CALLBACK ELEMENT
+
+class jsPlusConnect extends HTMLElement {
+	#onconnect;
+
+	/**
+	 * @param {function(): void} onconnect function to run after connecting, jsPlusConnect will will be passed as "this" context
+	 */
+	constructor(onconnect) {
+		super();
+		this.style.setProperty("display", "none", "important");
+		this.setAttribute("role", "none");
+
+		this.#onconnect = function () {
+			this.#onconnect = noop;
+			onconnect.call(this);
+		};
+	}
+
+	connectedCallback() {
+		this.#onconnect();
+	}
+}
+customElements.define("jsplus-connect", jsPlusConnect);
 
 ////////////////////////////////////////////////// TEMPLATING FUNCTION
 
