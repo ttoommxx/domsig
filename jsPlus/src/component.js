@@ -87,17 +87,25 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  *
  * @param {function(this: jsPlusComponent, ...any): any} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
- * @param {object} attrs attributes to be set to the component. Defaults to display contents and role null
  * @returns {function(...any): any} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
  */
-function _$$(fun, attrs) {
+function _$$(fun) {
 	if (typeof fun !== "function") {
 		throw new Error("_$$ needs to decorate a function");
 	}
 
 	return function (...args) {
-		return new jsPlusComponent(fun, args, attrs);
+		const name = `jsplus-${fun.name}`;
+		if (!customElements.get(name)) {
+			class jsPlusComponentSub extends jsPlusComponent {
+				constructor(...args) {
+					super(...args);
+				}
+			}
+			customElements.define(name, jsPlusComponentSub);
+		}
+		return new (customElements.get(name))(fun, args);
 	};
 }
 
@@ -120,17 +128,11 @@ class jsPlusComponent extends HTMLElement {
 	/**
 	 * @param {function(...any): any} fun original function
 	 * @param {...any} args arguments
-	 * @param {object} attrs attributes
 	 */
-	constructor(
-		fun,
-		args,
-		attrs = { style: "display: contents !important", role: "none" },
-	) {
+	constructor(fun, args) {
 		super();
-		for (const key in attrs) {
-			this.setAttribute(key, attrs[key]);
-		}
+		this.style.setProperty("display", "contents", "important");
+		this.setAttribute("role", "none");
 
 		// GLOBAL ATTRIBUTES
 		SHARED.set(this, this.#shared);
@@ -332,7 +334,7 @@ class jsPlusComponent extends HTMLElement {
 		return wait ? exec.then(() => signal) : signal;
 	}
 }
-customElements.define("jsplus-block", jsPlusComponent);
+customElements.define("jsplus-", jsPlusComponent);
 
 // SHARED STATES
 
