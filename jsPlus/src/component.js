@@ -85,7 +85,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * 		`;
  * 	}
  *
- * @param {function(this: jsPlusComponent, ...any): any} fun any function (even async).
+ * @param {function(this: StateAPI, ...any): any} fun any function (even async).
  * Promises according to _$.promise will be awaited, and non-nullish elements inserted.
  * @returns {function(...any): any} the function decorated to enable states.
  * Call with context _$$.state() to define a state from parent.
@@ -108,8 +108,6 @@ function _$$(fun) {
 		return new (customElements.get(name))(fun, args);
 	};
 }
-
-const SHARED = new WeakMap();
 
 class jsPlusComponent extends HTMLElement {
 	// states
@@ -142,7 +140,13 @@ class jsPlusComponent extends HTMLElement {
 		this.#args = args.map((arg) =>
 			arg instanceof Signal ? arg : new Signal({ init: arg })
 		);
-		this.#fun = () => fun.call(this, ...this.#args.map((s) => s.get));
+		const state = new StateAPI(
+			this,
+			() => this.#render_step,
+			(...args) => this.#reg_post_render(...args),
+			(...args) => this.#reg_signal(...args),
+		);
+		this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
 	}
 
 	connectedCallback() {
@@ -270,12 +274,7 @@ class jsPlusComponent extends HTMLElement {
 		return this.#run_cleanups();
 	}
 
-	/**
-	 * Register a function to post render actions
-	 *
-	 * @param {function(): any} fun
-	 */
-	post_render(fun) {
+	#reg_post_render(fun) {
 		if (this.#render_step !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
@@ -285,45 +284,7 @@ class jsPlusComponent extends HTMLElement {
 		this.#post_renders.push(fun.bind(this));
 	}
 
-	/**
-	 * @returns {string} rendering step
-	 */
-	get render_step() {
-		return this.#render_step;
-	}
-
-	/////////////////////////////////// STATES
-
-	/**
-	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
-	 * This can be used to communicate with other objects outside of jsPlus.
-	 *
-	 * @param {Symbol | string} key property key, such as symbol or string
-	 * @returns {any} the property of the state if found otherwise undefined
-	 */
-
-	find_shared(key) {
-		const node = find_shared_node(this.parentNode, key);
-		return SHARED.get(node)?.[key];
-	}
-
-	/**
-	 * @returns {object} shared object - can be reached by children component
-	 */
-	get shared() {
-		return this.#shared;
-	}
-
-	/**
-	 * @param {object} props
-	 * @param {function(...any): any} props.fun function to run when signal is received or set
-	 * @param {any} props.init initial value
-	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
-	 * @param {boolean} props.wait set it to return a promise chaining the initial execution
-	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
-	 * @returns {Signal} signal
-	 */
-	signal({ fun, init, equal, wait }, ...signals) {
+	#reg_signal({ fun, init, equal, wait }, ...signals) {
 		signals = signals.map((s) => typeof s === "number" ? this.#args[s] : s);
 
 		const { signal, exec } = Signal.new(
@@ -336,7 +297,86 @@ class jsPlusComponent extends HTMLElement {
 }
 customElements.define("jsplus-", jsPlusComponent);
 
+////////////////////////////////////////////////// STATE API
+
+class StateAPI {
+	#component;
+	#render_step;
+	#reg_post_render;
+	#reg_signal;
+
+	constructor(component, render_step, reg_post_render, reg_signal) {
+		this.#component = component;
+		this.#render_step = render_step;
+		this.#reg_post_render = reg_post_render;
+		this.#reg_signal = reg_signal;
+
+		Object.freeze(this);
+	}
+
+	/**
+	 * @returns {jsPlusComponent} current element holding the component
+	 */
+	get component() {
+		return this.#component;
+	}
+
+	/**
+	 * @returns {string} rendering step
+	 */
+	get render_step() {
+		return this.#render_step();
+	}
+
+	/**
+	 * @returns {object} shared object - can be reached by children component
+	 */
+	get shared() {
+		return SHARED.get(this.#component);
+	}
+
+	/**
+	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+	 * This can be used to communicate with other objects outside of jsPlus.
+	 *
+	 * @param {Symbol | string} key property key, such as symbol or string
+	 * @returns {any} the property of the state if found otherwise undefined
+	 */
+	find_shared(key) {
+		const node = find_shared_node(this.#component.parentNode, key);
+		return SHARED.get(node)?.[key];
+	}
+
+	/**
+	 * Register a function to post render actions
+	 *
+	 * @param {function(): any} fun
+	 */
+	post_render(fun) {
+		return this.#reg_post_render(fun);
+	}
+
+	/**
+	 * @param {object} props
+	 * @param {function(...any): any} props.fun function to run when signal is received or set
+	 * @param {any} props.init initial value
+	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
+	 * @param {boolean} props.wait set it to return a promise chaining the initial execution
+	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
+	 * @returns {Signal} signal
+	 */
+	signal({ fun, init, equal, wait }, ...signals) {
+		return this.#reg_signal({ fun, init, equal, wait }, ...signals);
+	}
+}
+
+Object.setPrototypeOf(StateAPI, _$$.prototype);
+Object.freeze(StateAPI.prototype);
+Object.freeze(StateAPI);
+
 // SHARED STATES
+
+const SHARED = new WeakMap();
 
 /**
  * Find a node having a shared state with a certain key.
