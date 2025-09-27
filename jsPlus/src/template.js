@@ -1,5 +1,5 @@
 import { is_promise, log, noop } from "./utils.js";
-import { Signal } from "./signal.js";
+import { Signal } from "./component.js";
 
 ////////////////////////////////////////////////// CONNECT CALLBACK ELEMENT
 
