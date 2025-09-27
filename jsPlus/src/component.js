@@ -115,9 +115,6 @@ function _$$(fun) {
 }
 
 class jsPlusComponent extends HTMLElement {
-	// states
-	#shared = {};
-
 	// render
 	#args;
 	#fun;
@@ -138,7 +135,7 @@ class jsPlusComponent extends HTMLElement {
 		this.setAttribute("role", "none");
 
 		// GLOBAL ATTRIBUTES
-		SHARED.set(this, this.#shared);
+		SHARED.set(this, {});
 		METADATA.set(this, { name: fun.name, id: _DEBUG_COUNT++ });
 
 		// create trivial arguments when they are not signals
@@ -186,7 +183,7 @@ class jsPlusComponent extends HTMLElement {
 		const cleanup = this.#cleanups.reverse();
 		this.#post_renders = [];
 		this.#cleanups = [];
-		this.#shared = {};
+		SHARED.set(this, {}); // reset shared states
 
 		try {
 			await Promise.all(cleanup.map(promise_wrap));
