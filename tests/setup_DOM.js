@@ -77,6 +77,16 @@ export function delay(ms = 0) {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+export function get_random_string(n) {
+	const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+	let res = "";
+	for (let i = 0; i < n; i++) {
+		const idx = Math.floor(Math.random() * alpha.length);
+		res += alpha.charAt(idx);
+	}
+	return res;
+}
+
 // export async function floating_err(fun) {
 // 	let message = null;
 // 	const handler = (event) => {

@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
-import jsPlus, { delay } from "./setup_DOM.js";
+import jsPlus, { delay, get_random_string } from "./setup_DOM.js";
 
 // SHARED
 
@@ -83,4 +83,19 @@ Deno.test(async function element_attributes() {
 	assertEquals(node_std.style.display, "contents");
 	// assertEquals(node_std.style.getPropertyPriority("display"), "important"); TODO: missing
 	assertEquals(node_std.getAttribute("role"), "none");
+});
+
+Deno.test(async function name_component() {
+	const { _$, _$$ } = jsPlus;
+
+	// create a function with a random name
+	const name = get_random_string(10).toUpperCase();
+	const fun = Object.defineProperty(function () {}, "name", { value: name });
+
+	const com_std = _$$(fun)();
+	document.body.append(com_std);
+	await delay();
+
+	const [node_std] = document.body.childNodes;
+	assertEquals(node_std.tagName, `JSPLUS-${name}`);
 });
