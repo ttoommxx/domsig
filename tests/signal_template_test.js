@@ -8,8 +8,8 @@ Deno.test(async function args_simple_react() {
 
 	const ref = {};
 	const com = _$$(function () {
-		const text = this.signal({ fun: () => "ciao" });
-		text.set(() => "hello");
+		const text = this.signal({ init: "ciao" });
+		text.set("hello");
 
 		return _$`<p _$ref=${ref}>${sub_com(text)}</p>`;
 	})();
@@ -33,14 +33,14 @@ Deno.test(async function signal_style() {
 	let signal;
 	const ref = {};
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => ({ display: "none" }) });
+		signal = this.signal({ init: ({ display: "none" }) });
 		return _$`<p _$ref=${ref} _$style=${signal}>ciao</p>`;
 	})();
 
 	document.body.append(com);
 	await delay();
 
-	signal.set(() => ({ display: "block" }));
+	signal.set({ display: "block" });
 	await delay();
 
 	assertEquals(ref.get.style.display, "block");
@@ -54,14 +54,14 @@ Deno.test(async function signal_class_attribute() {
 	let signal;
 	const ref = {};
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => "test" });
+		signal = this.signal({ init: "test" });
 		return _$`<p _$ref=${ref} _$a-class=${signal}>ciao</p>`;
 	})();
 
 	document.body.append(com);
 	await delay();
 
-	signal.set(() => "test2");
+	signal.set("test2");
 	await delay();
 
 	assertEquals(ref.get.className, "test2");
@@ -72,14 +72,14 @@ Deno.test(async function signal_id_attribute() {
 
 	let signal;
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => "test" });
+		signal = this.signal({ init: "test" });
 		return _$`<p _$a-id=${signal}>ciao</p>`;
 	})();
 
 	document.body.append(com);
 	await delay();
 
-	signal.set(() => "test2");
+	signal.set("test2");
 	await delay();
 
 	assertEquals(document.querySelector("#test2").textContent, "ciao");
@@ -91,14 +91,14 @@ Deno.test(async function signal_custom_attribute() {
 	let signal;
 	const ref = {};
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => "test" });
+		signal = this.signal({ init: "test" });
 		return _$`<p _$ref=${ref} _$a-lol=${signal}>ciao</p>`;
 	})();
 
 	document.body.append(com);
 	await delay();
 
-	signal.set(() => "test2");
+	signal.set("test2");
 	await delay();
 
 	assertEquals(ref.get.getAttribute("lol"), "test2");
@@ -112,7 +112,7 @@ Deno.test(async function signal_recompute() {
 	let signal;
 	const ref = {};
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => _$`<p>test</p>` });
+		signal = this.signal({ init: _$`<p>test</p>` });
 		return _$`<div _$ref=${ref}>${signal}</div>`;
 	})();
 
@@ -122,7 +122,7 @@ Deno.test(async function signal_recompute() {
 	const text_node = ref.get.childNodes[1];
 	assertEquals(text_node.tagName, "P");
 
-	signal.set(() => _$`<img />`);
+	signal.set(_$`<img />`);
 	await delay();
 
 	const img_node = ref.get.childNodes[1];

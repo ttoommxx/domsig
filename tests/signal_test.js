@@ -39,7 +39,7 @@ Deno.test(async function dependency_simple() {
 	let value;
 
 	const com = _$$(function () {
-		const sig_root = this.signal({ fun: () => 1 });
+		const sig_root = this.signal({ init: 1 });
 		const sig_der_1 = this.signal({ fun: (s) => s + 1 }, sig_root);
 		const sig_der_2 = this.signal({ fun: (s) => s + 1 }, sig_der_1);
 		value = sig_der_2.get;
@@ -56,7 +56,7 @@ Deno.test(async function dependency_diamond2() {
 
 	let value;
 	const com = _$$(function () {
-		const sig_root = this.signal({ fun: () => 1 });
+		const sig_root = this.signal({ init: 1 });
 		const sig_der_1_1 = this.signal({ fun: (s) => s + 1 }, sig_root);
 		const sig_der_1_2 = this.signal({ fun: (s) => s + 3 }, sig_root);
 		const sig_der_2 = this.signal(
@@ -80,8 +80,8 @@ Deno.test(async function self_dependency() {
 
 	let sig;
 	const com = _$$(function () {
-		sig = this.signal({ fun: () => 1 });
-		sig.set((cur) => ++cur);
+		sig = this.signal({ fun: (c) => ++c, init: 0 });
+		sig.set();
 	})();
 	document.body.append(com);
 
@@ -110,10 +110,10 @@ Deno.test(async function dependency_simple2() {
 
 	let sig_der_1;
 	const com = _$$(function () {
-		const sig_root = this.signal({ fun: () => 1 });
+		const sig_root = this.signal({ init: 1 });
 		sig_der_1 = this.signal({ fun: (s) => s + 1 }, sig_root);
 
-		sig_root.set(() => 2);
+		sig_root.set(2);
 	})();
 	document.body.append(com);
 
@@ -127,15 +127,15 @@ Deno.test(async function dependency_multi() {
 
 	let sig_der_1;
 	const com = _$$(function () {
-		const sig_root_1 = this.signal({ fun: () => 1 });
-		const sig_root_2 = this.signal({ fun: () => 3 });
+		const sig_root_1 = this.signal({ init: 1 });
+		const sig_root_2 = this.signal({ init: 3 });
 		sig_der_1 = this.signal(
 			{ fun: (s1, s2) => s1 + s2 },
 			sig_root_1,
 			sig_root_2,
 		);
 
-		sig_root_1.set(() => 2);
+		sig_root_1.set(2);
 	})();
 	document.body.append(com);
 
@@ -149,8 +149,8 @@ Deno.test(async function dependency_multi_no_change() {
 
 	let runs = 0;
 	const com = _$$(function () {
-		const sig_root_1 = this.signal({ fun: () => 1 });
-		const sig_root_2 = this.signal({ fun: () => 3 });
+		const sig_root_1 = this.signal({ init: 1 });
+		const sig_root_2 = this.signal({ init: 3 });
 		const sig_der_1 = this.signal(
 			{ fun: (s1, s2) => s1 + s2 },
 			sig_root_1,
@@ -164,8 +164,8 @@ Deno.test(async function dependency_multi_no_change() {
 			},
 		}, sig_der_1);
 
-		sig_root_1.set(() => 2);
-		sig_root_2.set(() => 2);
+		sig_root_1.set(2);
+		sig_root_2.set(2);
 	})();
 	document.body.append(com);
 
@@ -219,7 +219,7 @@ Deno.test(async function args_simple() {
 	const { _$$, _$ } = jsPlus;
 
 	const com = _$$(function () {
-		const text = this.signal({ fun: () => "ciao" });
+		const text = this.signal({ init: "ciao" });
 		return _$`<p>${text}</p>`;
 	})();
 
@@ -237,8 +237,8 @@ Deno.test(async function args_multi() {
 	});
 
 	const com = _$$(function () {
-		const text = this.signal({ fun: () => "ciao" });
-		const num = this.signal({ fun: () => 11 });
+		const text = this.signal({ init: "ciao" });
+		const num = this.signal({ init: 11 });
 		return _$`<p>${sub_com(text, "-", num)}</p>`;
 	})();
 

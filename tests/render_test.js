@@ -197,7 +197,7 @@ Deno.test(async function signal_no_change_div() {
 	});
 
 	const com = _$$(function () {
-		signal = this.signal({ fun: () => "ciao" });
+		signal = this.signal({ init: "ciao" });
 		return _$`<p _$ref=${ref}>${sub_com(signal)}</p>`;
 	})();
 
@@ -205,7 +205,7 @@ Deno.test(async function signal_no_change_div() {
 	await delay();
 
 	const init_child = ref.get;
-	signal.set(() => "hello");
+	signal.set("hello");
 
 	await delay();
 

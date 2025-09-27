@@ -60,4 +60,8 @@ function log(type, source, ...messages) {
 
 function noop() {}
 
-export { is_promise, log, noop, promise_wrap, router };
+function ident(x) {
+	return x;
+}
+
+export { ident, is_promise, log, noop, promise_wrap, router };

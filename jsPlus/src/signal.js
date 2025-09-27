@@ -1,4 +1,4 @@
-import { is_promise, noop } from "./utils.js";
+import { ident, is_promise, noop } from "./utils.js";
 
 const SIGNALS = new WeakMap();
 
@@ -29,7 +29,7 @@ class Signal {
 
 	constructor(
 		{
-			fun = noop,
+			fun = ident,
 			init,
 			equal = (a, b) => Object.is(a, b),
 			add_flow = (f) => f(),
@@ -66,8 +66,8 @@ class Signal {
 		return this.#signals.length;
 	}
 
-	set(fun) {
-		this.#add_flow(() => this.#set(fun));
+	set(init) {
+		this.#add_flow(() => this.#set(init));
 	}
 
 	del() {
@@ -77,15 +77,14 @@ class Signal {
 		SIGNALS.get(this).forEach((s) => s.del());
 	}
 
-	async #set(fun) {
-		if (fun) {
-			if (this.len) {
-				throw new Error("Dependent signals can only be re-evaluated");
-			}
-			this.#fun = fun;
+	async #set(init) {
+		if (init && this.len) {
+			throw new Error("Dependent signals can only be re-evaluated");
 		}
 
-		const args = this.len ? this.#signals.map((s) => s.get) : [this.#val];
+		const args = this.len
+			? this.#signals.map((s) => s.get)
+			: [init ?? this.#val];
 		let new_val = this.#fun.call(this, ...args);
 		if (is_promise(new_val)) {
 			new_val = await new_val;
