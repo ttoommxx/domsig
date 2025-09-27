@@ -1,4 +1,4 @@
-import { is_promise, log, noop, promise_wrap } from "./utils.js";
+import { is_promise, log, PROMISE_PENDING, promise_wrap } from "./utils.js";
 import { Signal } from "./signal.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
@@ -182,7 +182,7 @@ class jsPlusComponent extends HTMLElement {
 		} catch (e) {
 			log("error", "cleanup", e);
 		}
-		return new Promise(noop);
+		return PROMISE_PENDING;
 	}
 
 	async #render() {
@@ -197,8 +197,6 @@ class jsPlusComponent extends HTMLElement {
 		exec_time = performance.now() - exec_time;
 		if (new_render != null) {
 			this.replaceChildren(new_render);
-		} else {
-			this.replaceChildren();
 		}
 		DEBUG_send(this, "update", exec_time);
 

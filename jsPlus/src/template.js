@@ -269,7 +269,9 @@ class _$_proc_signal {
 							while (start.nextSibling !== end) {
 								start.nextSibling.remove();
 							}
-							start.after(new_val);
+							if (new_val != null) {
+								start.after(_$`${new_val}`);
+							}
 						},
 					}, value);
 				});
