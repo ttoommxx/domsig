@@ -101,7 +101,7 @@ function _$$(fun) {
 	}
 
 	return function (...args) {
-		const name = `jsplus-${fun.name}`;
+		const name = `jsplus-${fun.name.toLowerCase()}`;
 		if (!customElements.get(name)) {
 			class jsPlusComponentSub extends jsPlusComponent {
 				constructor(...args) {
@@ -132,7 +132,6 @@ class jsPlusComponent extends HTMLElement {
 	constructor(fun, args) {
 		super();
 		this.style.setProperty("display", "contents", "important");
-		this.setAttribute("role", "none");
 
 		// GLOBAL ATTRIBUTES
 		SHARED.set(this, {});

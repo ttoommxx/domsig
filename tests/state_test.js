@@ -82,7 +82,6 @@ Deno.test(async function element_attributes() {
 	const [node_std] = document.body.childNodes;
 	assertEquals(node_std.style.display, "contents");
 	// assertEquals(node_std.style.getPropertyPriority("display"), "important"); TODO: missing
-	assertEquals(node_std.getAttribute("role"), "none");
 });
 
 Deno.test(async function name_component() {
