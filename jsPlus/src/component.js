@@ -59,11 +59,10 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and its methods:
- * - `render`: render the new state;
+ * - `component`: top level custom html element
  * - `find_shared`: find a shared property in a parent element, for example a symbol;
  * - `post_render`: run with a callback that will be executed after the rendering phase;
  * - `render_step`: return the current rendering phase;
- * - `stale`: stale object, can attach any property and access at any time;
  * -` shared`: state visible from other components (via `find_shared`);
  * - `shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
  * - `signal`: create a signal and run it immediately
@@ -74,9 +73,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  *
  * 		const count = this.signal({
  * 			fun: (c) => {
- * 				if (c === 10) {
- * 					throw new Error("very big number");
- * 				}
+ * 				if (c === 10) throw new Error("very big number");
  * 				return c+1;
  * 			},
  * 			init: 0
