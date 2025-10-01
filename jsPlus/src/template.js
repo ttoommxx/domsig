@@ -40,7 +40,8 @@ customElements.define("jsplus-connect", jsPlusConnect);
  * Custom templating engine. Plain text gets converted to a list of Nodes and falsy objects are skipped.
  * You can pass different object to the template:
  * - Node elements, they will be inserted as is,
- * - css objects via `_$style=${{display: "none"}}`,
+ * - css objects via `_$style=${{display: "none"}}` or signals returning an object,
+ * - custom attributes via `_$a-{ATTR}` or signals return strings,
  * - events via `_$on=${{click: my_function}}`,
  * - references via `const ref = {}; _$ref=${ref}`,
  * - promises, which will be attached and templated after the element is attached to the DOM `<p>${fetch("some_text").then(r => r.json())}</p>`.

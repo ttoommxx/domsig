@@ -455,18 +455,32 @@ class Signal {
 		Object.freeze(this);
 	}
 
+	/**
+	 * @returns {any} the current value
+	 */
 	get get() {
 		return this.#val;
 	}
 
+	/**
+	 * @returns {number} number of dependent signals
+	 */
 	get len() {
 		return this.#signals.length;
 	}
 
+	/**
+	 * Triggers a re-run of the signals and downstream dependent signals. Can reset the initial value when the signal is a root signal.
+	 *
+	 * @param {any} init new starting value
+	 */
 	set(init) {
 		this.#add_flow(() => this.#set(init));
 	}
 
+	/**
+	 * Reset the signal and remove it from its upstream dependencies.
+	 */
 	del() {
 		// remove reference from parents
 		this.#signals.forEach((s) => SIGNALS.get(s).delete(this));
