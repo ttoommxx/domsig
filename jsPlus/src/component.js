@@ -112,6 +112,8 @@ function _$$(fun) {
 }
 
 class jsPlusComponent extends HTMLElement {
+	#shared = {};
+
 	// render
 	#args;
 	#fun;
@@ -131,19 +133,20 @@ class jsPlusComponent extends HTMLElement {
 		this.style.setProperty("display", "contents", "important");
 
 		// GLOBAL ATTRIBUTES
-		SHARED.set(this, {});
 		METADATA.set(this, { name: fun.name, id: _DEBUG_COUNT++ });
 
 		// create trivial arguments when they are not signals
 		this.#args = args.map((arg) =>
 			arg instanceof Signal ? arg : new Signal({ init: arg })
 		);
-		const state = new StateAPI(
-			this,
-			() => this.#render_step,
-			(...args) => this.#reg_post_render(...args),
-			(...args) => this.#reg_signal(...args),
-		);
+		const state = new StateAPI({
+			component: this,
+			render_step: () => this.#render_step,
+			reg_post_render: (...args) => this.#reg_post_render(...args),
+			reg_signal: (...args) => this.#reg_signal(...args),
+			shared: this.#shared,
+			find_shared: (key) => this.#find_shared(key),
+		});
 		this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
 	}
 
@@ -179,7 +182,7 @@ class jsPlusComponent extends HTMLElement {
 		const cleanup = this.#cleanups.reverse();
 		this.#post_renders = [];
 		this.#cleanups = [];
-		SHARED.set(this, {}); // reset shared states
+		this.#shared = {}; // reset shared states
 
 		try {
 			await Promise.all(cleanup.map(promise_wrap));
@@ -243,11 +246,11 @@ class jsPlusComponent extends HTMLElement {
 		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
-		let boundary = find_shared_node(this, "_$$_on_fail");
+		let boundary = this.#find_shared_node(this, "_$$_on_fail");
 		let fallback;
 		if (boundary) {
 			try {
-				const on_fail = SHARED.get(boundary)._$$_on_fail;
+				const on_fail = boundary.#shared._$$_on_fail;
 				fallback = on_fail.call(this, err);
 				if (is_promise(fallback)) {
 					fallback = await fallback;
@@ -292,6 +295,32 @@ class jsPlusComponent extends HTMLElement {
 		this.#cleanups.push(() => signal.del());
 		return wait ? exec.then(() => signal) : signal;
 	}
+
+	#find_shared(key) {
+		const node = this.#find_shared_node(this.parentNode, key);
+		return node ? node.#shared[key] : undefined;
+	}
+
+	/**
+	 * Find a node having a shared state with a certain key.
+	 *
+	 * @param {Node} node
+	 * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
+	 * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
+	 */
+	#find_shared_node(node, key) {
+		while (
+			node &&
+			!(
+				node instanceof jsPlusComponent &&
+				node.#shared &&
+				Object.hasOwn(node.#shared, key)
+			)
+		) {
+			node = node.parentNode;
+		}
+		return node;
+	}
 }
 customElements.define("jsplus-", jsPlusComponent);
 
@@ -302,12 +331,16 @@ class StateAPI {
 	#render_step;
 	#reg_post_render;
 	#reg_signal;
+	#shared;
+	#find_shared;
 
-	constructor(component, render_step, reg_post_render, reg_signal) {
-		this.#component = component;
-		this.#render_step = render_step;
-		this.#reg_post_render = reg_post_render;
-		this.#reg_signal = reg_signal;
+	constructor(opts) {
+		this.#component = opts.component;
+		this.#render_step = opts.render_step;
+		this.#reg_post_render = opts.reg_post_render;
+		this.#reg_signal = opts.reg_signal;
+		this.#shared = opts.shared;
+		this.#find_shared = opts.find_shared;
 
 		Object.freeze(this);
 	}
@@ -330,7 +363,7 @@ class StateAPI {
 	 * @returns {object} shared object - can be reached by children component
 	 */
 	get shared() {
-		return SHARED.get(this.#component);
+		return this.#shared;
 	}
 
 	/**
@@ -341,8 +374,7 @@ class StateAPI {
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
 	find_shared(key) {
-		const node = find_shared_node(this.#component.parentNode, key);
-		return SHARED.get(node)?.[key];
+		return this.#find_shared(key);
 	}
 
 	/**
@@ -372,29 +404,7 @@ Object.setPrototypeOf(StateAPI, _$$.prototype);
 Object.freeze(StateAPI.prototype);
 Object.freeze(StateAPI);
 
-// SHARED STATES
-
-const SHARED = new WeakMap();
-
-/**
- * Find a node having a shared state with a certain key.
- *
- * @param {Node} node
- * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
- * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
- */
-function find_shared_node(node, key) {
-	while (
-		node && !(SHARED.has(node) && Object.hasOwn(SHARED.get(node), key))
-	) {
-		node = node.parentNode;
-	}
-	return node;
-}
-
 ////////////////////////////////////////////////// SIGNALS
-
-const SIGNALS = new WeakMap();
 
 class Signal {
 	#add_flow;
@@ -403,6 +413,8 @@ class Signal {
 	#equal;
 	#signals;
 	#val;
+
+	#derived;
 
 	/**
 	 * @param {object} props
@@ -446,8 +458,9 @@ class Signal {
 		this.#equal = equal;
 		this.#signals = signals;
 
-		signals.forEach((s) => SIGNALS.get(s).add(this));
-		SIGNALS.set(this, new Set());
+		// set derived signals
+		signals.forEach((s) => s.#derived.add(this));
+		this.#derived = new Set();
 
 		Object.freeze(this);
 	}
@@ -480,9 +493,9 @@ class Signal {
 	 */
 	del() {
 		// remove reference from parents
-		this.#signals.forEach((s) => SIGNALS.get(s).delete(this));
+		this.#signals.forEach((s) => s.#derived.delete(this));
 		// remove signals children
-		SIGNALS.get(this).forEach((s) => s.del());
+		this.#derived.forEach((s) => s.del());
 	}
 
 	async #set(init) {
@@ -501,8 +514,8 @@ class Signal {
 		// propagate if changes
 		if (!this.#equal(new_val, this.#val)) {
 			this.#val = new_val;
-			// the first time this run (sync) there is no SIGNALS signal!
-			SIGNALS.get(this).forEach((d) => d.set());
+			// the first time this run (sync) there are no derived signal!
+			this.#derived.forEach((d) => d.set());
 		}
 	}
 }
