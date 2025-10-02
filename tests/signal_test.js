@@ -149,29 +149,19 @@ Deno.test(async function dependency_multi_no_change() {
 
 	let runs = 0;
 	const com = _$$(function () {
-		const sig_root_1 = this.signal({ init: 1 });
-		const sig_root_2 = this.signal({ init: 3 });
-		const sig_der_1 = this.signal(
-			{ fun: (s1, s2) => s1 + s2 },
-			sig_root_1,
-			sig_root_2,
-		);
-
-		this.signal({
-			fun: () => {
-				runs++;
-				return -1;
-			},
-		}, sig_der_1);
-
-		sig_root_1.set(2);
-		sig_root_2.set(2);
+		const sig_root = this.signal({ init: 1 });
+		const sig_child_1 = this.signal({ fun: (c) => ++c }, sig_root);
+		const sig_child_2 = this.signal({ fun: (c) => ++c }, sig_root);
+		// gran child, diamond shape
+		this.signal({ fun: () => ++runs }, sig_child_1, sig_child_2);
+		// runs once, schedule sig_root should only result in 1 more run cause of algo that avoids duplications
+		sig_root.set(2);
 	})();
 	document.body.append(com);
 
 	await delay();
 
-	assertEquals(runs, 1);
+	assertEquals(runs, 2);
 });
 
 // ASYNC
@@ -180,9 +170,10 @@ Deno.test(async function one_async() {
 	const { _$$ } = jsPlus;
 
 	let sig_dep;
-	const com = _$$(function () {
-		const sig_root = this.signal({
+	const com = _$$(async function () {
+		const sig_root = await this.signal({
 			fun: () => async_jump(2).then(() => 5),
+			wait: true,
 		});
 		sig_dep = this.signal({ fun: (s) => s + 1 }, sig_root);
 	})();
@@ -197,14 +188,15 @@ Deno.test(async function two_async() {
 	const { _$$ } = jsPlus;
 
 	let sig_dep;
-	const com = _$$(function () {
-		const sig_root = this.signal({
+	const com = _$$(async function () {
+		const sig_root = await this.signal({
 			fun: () => async_jump(2).then(() => 5),
+			wait: true,
 		});
-		sig_dep = this.signal(
-			{ fun: (s) => async_jump(2).then(() => s + 1) },
-			sig_root,
-		);
+		sig_dep = await this.signal({
+			fun: (s) => async_jump(2).then(() => s + 1),
+			wait: true,
+		}, sig_root);
 	})();
 	document.body.append(com);
 

@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import jsPlus, { delay } from "./setup_DOM.js";
 
 // SIGNALS ARGUMENTS
@@ -127,4 +127,65 @@ Deno.test(async function signal_recompute() {
 
 	const img_node = ref.get.childNodes[1];
 	assertEquals(img_node.tagName, "IMG");
+});
+
+// CRASH BLOCK PROPAGATINO
+
+Deno.test(async function block_propagation() {
+	const { _$$, _$ } = jsPlus;
+
+	let runs = 0;
+	let failed = false;
+	const com = _$$(function () {
+		this.shared._$$_on_fail = () => (failed = true);
+
+		const parent = this.signal({ init: 0 });
+		const child_1 = this.signal({ fun: (c) => ++c }, parent);
+		const child_2 = this.signal({
+			fun: (c) => {
+				if (c === 1) throw new Error("dead");
+				return ++c;
+			},
+		}, parent);
+		this.signal({ fun: () => ++runs }, child_1, child_2);
+
+		// schedule one more run, it should never run cause it crashes!
+		parent.set(1);
+	})();
+
+	document.body.append(com);
+
+	await delay();
+
+	assertEquals(runs, 1);
+	assert(failed);
+});
+
+Deno.test(async function block_propagation_another_sig() {
+	const { _$$, _$ } = jsPlus;
+
+	let runs = 0;
+	const com = _$$(function () {
+		const parent = this.signal({
+			fun: (c) => {
+				if (c === 2) throw new Error("failed");
+				runs++;
+				return c + 1;
+			},
+			init: 0,
+		});
+		// runs once, c=1 runs=1
+		parent.set();
+		// runs again, c=2 and runs=2
+		parent.set();
+		// runs again, crash
+		parent.set();
+		// never runs!
+	})();
+
+	document.body.append(com);
+
+	await delay();
+
+	assertEquals(runs, 2);
 });

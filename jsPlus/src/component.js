@@ -480,15 +480,6 @@ class Signal {
 	}
 
 	/**
-	 * Triggers a re-run of the signals and downstream dependent signals. Can reset the initial value when the signal is a root signal.
-	 *
-	 * @param {any} init new starting value
-	 */
-	set(init) {
-		this.#add_flow(() => this.#set(init));
-	}
-
-	/**
 	 * Reset the signal and remove it from its upstream dependencies.
 	 */
 	del() {
@@ -498,25 +489,46 @@ class Signal {
 		this.#derived.forEach((s) => s.del());
 	}
 
-	async #set(init) {
-		if (init && this.len) {
+	/**
+	 * Triggers a re-run of the signals and downstream dependent signals. Can reset the initial value when the signal is a root signal.
+	 *
+	 * @param {any} init new starting value
+	 */
+	set(init) {
+		if (init !== undefined && this.len) {
 			throw new Error("Dependent signals can only be re-evaluated");
 		}
+		if (is_promise(init)) {
+			throw new Error("Initial value cannot be a promise");
+		}
+		this.#add_flow(() => this.#propagate(init));
+	}
 
-		const args = this.len
-			? this.#signals.map((s) => s.get)
-			: [init ?? this.#val];
+	async #propagate(init) {
+		const queue = [this];
+		while (queue.length) {
+			const sig = queue.shift();
+			const changed = await sig.#set(init);
+			if (changed) {
+				sig.#derived.forEach((s) => {
+					if (!queue.includes(s)) queue.push(s);
+				});
+			}
+		}
+	}
+
+	async #set(init = this.#val) {
+		// when running this for root signals, init gets picked up as the first value
+		const args = this.len ? this.#signals.map((s) => s.get) : [init];
 		let new_val = this.#fun.call(this, ...args);
 		if (is_promise(new_val)) {
 			new_val = await new_val;
 		}
 
-		// propagate if changes
-		if (!this.#equal(new_val, this.#val)) {
-			this.#val = new_val;
-			// the first time this run (sync) there are no derived signal!
-			this.#derived.forEach((d) => d.set());
-		}
+		// set new value and return if it has changed
+		const changed = !this.#equal(new_val, this.#val);
+		this.#val = new_val;
+		return changed;
 	}
 }
 
