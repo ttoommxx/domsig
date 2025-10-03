@@ -145,7 +145,7 @@ class jsPlusComponent extends HTMLElement {
 			reg_post_render: (...args) => this.#reg_post_render(...args),
 			reg_signal: (...args) => this.#reg_signal(...args),
 			shared: this.#shared,
-			find_shared: (key) => this.#find_shared(key),
+			find_shared: (...args) => this.#find_shared(...args),
 		});
 		this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
 	}
@@ -414,7 +414,7 @@ class Signal {
 	#signals;
 	#val;
 
-	#derived;
+	#derived = new Set();
 
 	/**
 	 * @param {object} props
@@ -460,7 +460,6 @@ class Signal {
 
 		// set derived signals
 		signals.forEach((s) => s.#derived.add(this));
-		this.#derived = new Set();
 
 		Object.freeze(this);
 	}
@@ -505,15 +504,12 @@ class Signal {
 	}
 
 	async #propagate(init) {
-		const queue = [this];
-		while (queue.length) {
-			const sig = queue.shift();
+		// sets respect insertion order, so I can add to it during the loop and the loop will pick it up
+		const queue = new Set([this]);
+		for (const sig of queue) {
+			queue.delete(sig);
 			const changed = await sig.#set(init);
-			if (changed) {
-				sig.#derived.forEach((s) => {
-					if (!queue.includes(s)) queue.push(s);
-				});
-			}
+			if (changed) sig.#derived.forEach((s) => queue.add(s));
 		}
 	}
 
