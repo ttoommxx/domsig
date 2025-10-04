@@ -513,8 +513,8 @@ class Signal {
 		for (const sig of queue) {
 			queue.delete(sig);
 
-			// the args are init only when sig is this AND is a root signal
-			const args = (sig.len === 0 && sig === this)
+			// if sig is root and sig is this, pass init defaulted to this.#val
+			const args = (sig.len === 0 && sig === this) // the first condition is enough actually
 				? [init]
 				: sig.#signals.map((s) => s.get);
 			let new_val = sig.#fun(...args);
@@ -522,7 +522,7 @@ class Signal {
 				new_val = await new_val;
 			}
 
-			// set new value and return if it has changed
+			// propagate if changed
 			const changed = !sig.#equal(new_val, sig.#val);
 			sig.#val = new_val;
 			if (changed) {
