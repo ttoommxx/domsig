@@ -334,13 +334,13 @@ class StateAPI {
 	#shared;
 	#find_shared;
 
-	constructor(opts) {
-		this.#component = opts.component;
-		this.#render_step = opts.render_step;
-		this.#reg_post_render = opts.reg_post_render;
-		this.#reg_signal = opts.reg_signal;
-		this.#shared = opts.shared;
-		this.#find_shared = opts.find_shared;
+	constructor(props) {
+		this.#component = props.component;
+		this.#render_step = props.render_step;
+		this.#reg_post_render = props.reg_post_render;
+		this.#reg_signal = props.reg_signal;
+		this.#shared = props.shared;
+		this.#find_shared = props.find_shared;
 
 		Object.freeze(this);
 	}
@@ -429,7 +429,7 @@ class Signal {
 	 */
 	static new({ fun, init, equal, add_flow }, ...signals) {
 		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
-		const exec = signal.#set();
+		const exec = signal.#propagate();
 		return { signal, exec };
 	}
 
@@ -452,7 +452,7 @@ class Signal {
 			throw new Error("Initial value cannot be a promise");
 		}
 		this.#add_flow = add_flow;
-		this.#fun = fun;
+		this.#fun = fun.bind(this);
 
 		this.#val = init;
 		this.#equal = equal;
@@ -503,28 +503,28 @@ class Signal {
 		this.#add_flow(() => this.#propagate(init));
 	}
 
-	async #propagate(init) {
-		// sets respect insertion order, so I can add to it during the loop and the loop will pick it up
+	async #propagate(init = this.#val) {
+		// sets respect insertion order, can add to it during the loop and the loop will pick it up
 		const queue = new Set([this]);
 		for (const sig of queue) {
 			queue.delete(sig);
-			const changed = await sig.#set(sig === this ? init : undefined);
-			if (changed) sig.#derived.forEach((s) => queue.add(s));
-		}
-	}
 
-	async #set(init = this.#val) {
-		// when running this for root signals, init gets picked up as the first value
-		const args = this.len ? this.#signals.map((s) => s.get) : [init];
-		let new_val = this.#fun.call(this, ...args);
-		if (is_promise(new_val)) {
-			new_val = await new_val;
-		}
+			// the args are init only when sig is this AND is a root signal
+			const args = (sig.len === 0 && sig === this)
+				? [init]
+				: sig.#signals.map((s) => s.get);
+			let new_val = sig.#fun(...args);
+			if (is_promise(new_val)) {
+				new_val = await new_val;
+			}
 
-		// set new value and return if it has changed
-		const changed = !this.#equal(new_val, this.#val);
-		this.#val = new_val;
-		return changed;
+			// set new value and return if it has changed
+			const changed = !sig.#equal(new_val, sig.#val);
+			sig.#val = new_val;
+			if (changed) {
+				sig.#derived.forEach((s) => queue.add(s));
+			}
+		}
 	}
 }
 
