@@ -508,7 +508,7 @@ class Signal {
 		const queue = new Set([this]);
 		for (const sig of queue) {
 			queue.delete(sig);
-			const changed = await sig.#set(init);
+			const changed = await sig.#set(sig === this ? init : undefined);
 			if (changed) sig.#derived.forEach((s) => queue.add(s));
 		}
 	}
