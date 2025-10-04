@@ -503,6 +503,10 @@ class Signal {
 		this.#add_flow(() => this.#propagate(init));
 	}
 
+	/**
+	 * Main execution function, it propagates the signal starting from "this".
+	 * During the execution, derived signals' arguments are other signals whereas for the first signal, if it's root we can pass an new element as the initial value.
+	 */
 	async #propagate(init = this.#val) {
 		// sets respect insertion order, can add to it during the loop and the loop will pick it up
 		const queue = new Set([this]);
