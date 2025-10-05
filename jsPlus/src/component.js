@@ -508,9 +508,10 @@ class Signal {
 	 * During the execution, derived signals' arguments are other signals whereas for the first signal, if it's root we can pass an new element as the initial value.
 	 */
 	async #propagate(init = this.#val) {
-		// sets respect insertion order, can add to it during the loop and the loop will pick it up
 		const queue = new Set([this]);
-		for (const sig of queue) {
+		while (queue.size) {
+			// sets respect insertion order, the first element respects BFS
+			const sig = queue.values().next().value;
 			queue.delete(sig);
 
 			// if sig is root and sig is this, pass init defaulted to this.#val
