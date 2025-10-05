@@ -17,7 +17,9 @@ let _DEBUG_COUNT = 0;
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
  */
-function DEBUG_send(node, action) {
+function DEBUG_send(node, action, exec_time) {
+	METADATA.get(node).exec_time = exec_time;
+
 	if (_IS_DEBUG_OPEN) {
 		const origin_node = action === "remove" ? document : node;
 		origin_node.dispatchEvent(
@@ -133,7 +135,11 @@ class jsPlusComponent extends HTMLElement {
 		this.style.setProperty("display", "contents", "important");
 
 		// GLOBAL ATTRIBUTES
-		METADATA.set(this, { name: fun.name, id: _DEBUG_COUNT++ });
+		METADATA.set(this, {
+			name: fun.name,
+			id: _DEBUG_COUNT++,
+			type: "component",
+		});
 
 		// create trivial arguments when they are not signals
 		this.#args = args.map((arg) =>
