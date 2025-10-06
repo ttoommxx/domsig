@@ -517,7 +517,7 @@ class Signal {
 		const queue = new Set([this]);
 		while (queue.size) {
 			// sets respect insertion order, the first element respects BFS
-			const sig = queue.values().next().value;
+			const [sig] = queue.values();
 			queue.delete(sig);
 
 			// if sig is root and sig is this, pass init defaulted to this.#val
