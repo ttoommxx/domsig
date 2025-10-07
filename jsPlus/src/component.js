@@ -124,7 +124,7 @@ class jsPlusComponent extends HTMLElement {
 	#cleanups = [];
 	#post_renders = [];
 	#render_step = "free";
-	#render_flow = Promise.resolve();
+	#queue_task = new Set();
 
 	/**
 	 * @param {function(...any): any} fun original function
@@ -158,28 +158,44 @@ class jsPlusComponent extends HTMLElement {
 
 	connectedCallback() {
 		DEBUG_send(this, "add");
-		this.#add_flow(() => this.#render());
+		this.#add_task(() => this.#render());
 	}
 
 	disconnectedCallback() {
 		DEBUG_send(this, "remove");
-		this.#add_flow(() => this.#run_cleanups());
+		this.#add_task(() => this.#run_cleanups());
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
 
 	/**
-	 * Add functions to the workflow.
+	 * Add tasks to the queue_task. Tasks get executed synchronously.
 	 *
-	 * **WARNING**: to avoid async locks, NEVER return the promise render flow.
+	 * **WARNING: be careful to await on this, you might get async-soft-locked**
 	 *
 	 * @param {...function()} funs
 	 */
-	#add_flow(...funs) {
-		funs.forEach((fun) => {
-			this.#render_flow = this.#render_flow.then(fun);
-		});
-		this.#render_flow = this.#render_flow.catch((e) => this.#fallback(e));
+	async #add_task(...funs) {
+		if (funs.some((fun) => typeof fun !== "function")) {
+			throw new Error("Tasks need to be functions");
+		}
+		// every time we add a task, we immediately run it
+		const running = this.#queue_task.size > 0;
+		funs.forEach((fun) => this.#queue_task.add(fun));
+
+		// if it's already running, stop
+		if (running) return;
+
+		while (this.#queue_task.size) {
+			const [task] = this.#queue_task.values();
+			try {
+				const r = task();
+				if (is_promise(r)) await r;
+			} catch (e) {
+				return this.#fallback(e);
+			}
+			this.#queue_task.delete(task);
+		}
 	}
 
 	async #run_cleanups() {
@@ -295,7 +311,7 @@ class jsPlusComponent extends HTMLElement {
 		signals = signals.map((s) => typeof s === "number" ? this.#args[s] : s);
 
 		const { signal, exec } = Signal.new(
-			{ fun, init, equal, add_flow: (p) => this.#add_flow(p) },
+			{ fun, init, equal, add_dag: (p) => this.#add_task(p) },
 			...signals,
 		);
 		this.#cleanups.push(() => signal.del());
@@ -413,7 +429,7 @@ Object.freeze(StateAPI);
 ////////////////////////////////////////////////// SIGNALS
 
 class Signal {
-	#add_flow;
+	#add_dag;
 	#fun;
 
 	#equal;
@@ -427,14 +443,14 @@ class Signal {
 	 * @param {function(...any): any} props.fun signal function
 	 * @param {any} props.init initial value
 	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
-	 * @param {function(function())} props.add_flow function used to add to the flow, defaults to f => f()
+	 * @param {function(function())} props.add_dag function used to add to the flow, defaults to f => f()
 	 * @param {boolean} wait set to true to return a promise that resolves into the signal after running
 	 * @param {Array} add_to array to add the current signal to
 	 * @param {...Signal} signals list of signals fun depends on
 	 * @returns {{signal: Signal, exec: Promise<undefined>}} return signal and the promise that fullfils after run
 	 */
-	static new({ fun, init, equal, add_flow }, ...signals) {
-		const signal = new Signal({ fun, init, equal, add_flow }, ...signals);
+	static new({ fun, init, equal, add_dag }, ...signals) {
+		const signal = new Signal({ fun, init, equal, add_dag }, ...signals);
 		const exec = signal.#propagate();
 		return { signal, exec };
 	}
@@ -444,7 +460,7 @@ class Signal {
 			fun = ident,
 			init,
 			equal = (a, b) => Object.is(a, b),
-			add_flow = (f) => f(),
+			add_dag = (f) => f(),
 		},
 		...signals
 	) {
@@ -457,7 +473,7 @@ class Signal {
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		this.#add_flow = add_flow;
+		this.#add_dag = add_dag;
 		this.#fun = fun.bind(this);
 
 		this.#val = init;
@@ -506,7 +522,7 @@ class Signal {
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		this.#add_flow(() => this.#propagate(init));
+		this.#add_dag(() => this.#propagate(init));
 	}
 
 	/**
