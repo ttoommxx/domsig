@@ -17,8 +17,10 @@ let _DEBUG_COUNT = 0;
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
  */
-function DEBUG_send(node, action, exec_time) {
-	METADATA.get(node).exec_time = exec_time;
+function DEBUG_send(node, action, exec_time = -1) {
+	if (exec_time >= 0) {
+		METADATA.get(node).exec_time = exec_time;
+	}
 
 	if (_IS_DEBUG_OPEN) {
 		const origin_node = action === "remove" ? document : node;
