@@ -124,7 +124,7 @@ class jsPlusComponent extends HTMLElement {
 	#cleanups = [];
 	#post_renders = [];
 	#render_step = "free";
-	#queue_task = new Set();
+	#queue_task = [];
 
 	/**
 	 * @param {function(...any): any} fun original function
@@ -180,21 +180,21 @@ class jsPlusComponent extends HTMLElement {
 			throw new Error("Tasks need to be functions");
 		}
 		// every time we add a task, we immediately run it
-		const running = this.#queue_task.size > 0;
-		funs.forEach((fun) => this.#queue_task.add(fun));
+		const running = this.#queue_task.length > 0;
+		this.#queue_task.push(...funs);
 
 		// if it's already running, stop
 		if (running) return;
 
-		while (this.#queue_task.size) {
-			const [task] = this.#queue_task.values();
+		while (this.#queue_task.length) {
+			const task = this.#queue_task[0];
 			try {
 				const r = task();
 				if (is_promise(r)) await r;
 			} catch (e) {
-				return this.#fallback(e);
+				return await this.#fallback(e);
 			}
-			this.#queue_task.delete(task);
+			this.#queue_task.shift();
 		}
 	}
 
@@ -451,7 +451,7 @@ class Signal {
 	 */
 	static new({ fun, init, equal, add_dag }, ...signals) {
 		const signal = new Signal({ fun, init, equal, add_dag }, ...signals);
-		const exec = signal.#propagate();
+		const exec = signal.#run(new Set([signal]));
 		return { signal, exec };
 	}
 
@@ -504,10 +504,15 @@ class Signal {
 	 * Reset the signal and remove it from its upstream dependencies.
 	 */
 	del() {
-		// remove reference from parents
-		this.#signals.forEach((s) => s.#derived.delete(this));
-		// remove signals children
-		this.#derived.forEach((s) => s.del());
+		// reset the original properties
+		const signals = this.#signals;
+		this.#signals = [];
+		const derived = this.#derived;
+		this.#derived = [];
+
+		// remove reference from parents and children signals
+		signals.forEach((s) => s.#derived.delete(this));
+		derived.forEach((s) => s.del());
 	}
 
 	/**
@@ -516,41 +521,52 @@ class Signal {
 	 * @param {any} init new starting value
 	 */
 	set(init) {
-		if (init !== undefined && this.len) {
-			throw new Error("Dependent signals can only be re-evaluated");
+		if (this.len) {
+			throw new Error("Cannot set derived signals");
 		}
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		this.#add_dag(() => this.#propagate(init));
+		this.#schedule_run(new Set([this]), init);
+	}
+
+	/**
+	 * Add runner to the scheduler.
+	 * The scheduler is ofter either f => f() or the scheduler of the component (#add_task).
+	 * Duplicate tasks don't rerun.
+	 *
+	 * @param {Set} queue queue of scheduled signals
+	 * @param {any} init a new initial value
+	 */
+	#schedule_run(queue, init) {
+		this.#add_dag(() => this.#run(queue, init));
 	}
 
 	/**
 	 * Main execution function, it propagates the signal starting from "this".
 	 * During the execution, derived signals' arguments are other signals whereas for the first signal, if it's root we can pass an new element as the initial value.
+	 *
+	 * @param {Set} queue
+	 * @param {any} init
 	 */
-	async #propagate(init = this.#val) {
-		const queue = new Set([this]);
-		while (queue.size) {
-			// sets respect insertion order, the first element respects BFS
-			const [sig] = queue.values();
-			queue.delete(sig);
+	async #run(queue, init = this.#val) {
+		const args = !this.len ? [init] : this.#signals.map((s) => s.get);
+		let new_val = this.#fun(...args);
+		// await only if necessary
+		if (is_promise(new_val)) new_val = await new_val;
 
-			// if sig is root and sig is this, pass init defaulted to this.#val
-			const args = (sig.len === 0 && sig === this) // the first condition is enough actually
-				? [init]
-				: sig.#signals.map((s) => s.get);
-			let new_val = sig.#fun(...args);
-			if (is_promise(new_val)) {
-				new_val = await new_val;
-			}
+		// pop left from the queue
+		queue.delete(this);
 
-			// propagate if changed
-			const changed = !sig.#equal(new_val, sig.#val);
-			sig.#val = new_val;
-			if (changed) {
-				sig.#derived.forEach((s) => queue.add(s));
-			}
+		// if different, increment the queue
+		if (!this.#equal(new_val, this.#val)) {
+			this.#val = new_val;
+			this.#derived.forEach((s) => queue.add(s));
+		}
+		if (queue.size) {
+			// schedule with the next value
+			const [sig_0] = queue.values();
+			sig_0.#schedule_run(queue, init);
 		}
 	}
 }
