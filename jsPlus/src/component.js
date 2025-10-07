@@ -102,18 +102,18 @@ function _$$(fun) {
 	return function (...args) {
 		const name = `jsplus-${fun.name.toLowerCase()}`;
 		if (!customElements.get(name)) {
-			class jsPlusComponentSub extends jsPlusComponent {
+			class jsPlusCompSub extends jsPlusComp {
 				constructor(...args) {
 					super(...args);
 				}
 			}
-			customElements.define(name, jsPlusComponentSub);
+			customElements.define(name, jsPlusCompSub);
 		}
 		return new (customElements.get(name))(fun, args);
 	};
 }
 
-class jsPlusComponent extends HTMLElement {
+class jsPlusComp extends HTMLElement {
 	#shared = {};
 
 	// render
@@ -266,7 +266,7 @@ class jsPlusComponent extends HTMLElement {
 		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
-		let boundary = this.#find_shared_node(this, "_$$_on_fail");
+		let boundary = jsPlusComp.#find_shared_node(this, "_$$_on_fail");
 		let fallback;
 		if (boundary) {
 			try {
@@ -317,7 +317,7 @@ class jsPlusComponent extends HTMLElement {
 	}
 
 	#find_shared(key) {
-		const node = this.#find_shared_node(this.parentNode, key);
+		const node = jsPlusComp.#find_shared_node(this.parentNode, key);
 		return node ? node.#shared[key] : undefined;
 	}
 
@@ -328,11 +328,11 @@ class jsPlusComponent extends HTMLElement {
 	 * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
 	 * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
 	 */
-	#find_shared_node(node, key) {
+	static #find_shared_node(node, key) {
 		while (
 			node &&
 			!(
-				node instanceof jsPlusComponent &&
+				node instanceof jsPlusComp &&
 				node.#shared &&
 				Object.hasOwn(node.#shared, key)
 			)
@@ -342,7 +342,7 @@ class jsPlusComponent extends HTMLElement {
 		return node;
 	}
 }
-customElements.define("jsplus-", jsPlusComponent);
+customElements.define("jsplus-", jsPlusComp);
 
 ////////////////////////////////////////////////// STATE API
 
