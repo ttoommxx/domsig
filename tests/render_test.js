@@ -146,6 +146,40 @@ Deno.test(async function fail_post_render() {
 	assertEquals(nodes.length, 0);
 });
 
+Deno.test(async function fail_child_only() {
+	const { _$, _$$ } = jsPlus;
+
+	let parent_failed = false;
+	let child_failed = false;
+	let p_signal;
+
+	const sub_com = _$$(function (_p_signal) {
+		// this gets triggered
+		this.shared._$$_on_fail = () => child_failed = true;
+		this.signal({
+			fun: (c) => {
+				if (c == 2) throw new Error("fail");
+			},
+		}, 0);
+	});
+
+	const com = _$$(function () {
+		// this does not get triggered, child catched the error
+		this.shared._$$_on_fail = () => parent_failed = true;
+
+		p_signal = this.signal({ fun: (c) => ++c, init: 0 });
+		return _$`${sub_com(p_signal)}`;
+	})();
+
+	document.body.append(com);
+	await delay();
+
+	p_signal.set();
+	await delay();
+	assert(!parent_failed);
+	assert(child_failed);
+});
+
 // RENDER STEP
 
 Deno.test(async function render_steps() {

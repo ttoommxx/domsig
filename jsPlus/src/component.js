@@ -224,9 +224,7 @@ class jsPlusComponent extends HTMLElement {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
-		if (new_render != null) {
-			this.replaceChildren(new_render);
-		}
+		if (new_render != null) this.append(new_render);
 		DEBUG_send(this, "update", exec_time);
 
 		// POST RENDER PHASE
@@ -451,7 +449,7 @@ class Signal {
 	 */
 	static new({ fun, init, equal, add_dag }, ...signals) {
 		const signal = new Signal({ fun, init, equal, add_dag }, ...signals);
-		const exec = signal.#run(new Set([signal]));
+		const exec = signal.#run(new Set());
 		return { signal, exec };
 	}
 
@@ -504,30 +502,28 @@ class Signal {
 	 * Reset the signal and remove it from its upstream dependencies.
 	 */
 	del() {
-		// reset the original properties
+		// remove reference from parents
 		const signals = this.#signals;
 		this.#signals = [];
-		const derived = this.#derived;
-		this.#derived = [];
-
-		// remove reference from parents and children signals
 		signals.forEach((s) => s.#derived.delete(this));
+
+		// delete iteratively child signals
+		const derived = this.#derived;
+		this.#derived = new Set();
 		derived.forEach((s) => s.del());
 	}
 
 	/**
-	 * Triggers a re-run of the signals and downstream dependent signals. Can reset the initial value when the signal is a root signal.
+	 * Triggers a re-run of the signals and downstream dependent signals.
+	 * When the signal is a root signal, can pass a new variable, when it's a dependent signal, it will be ignored.
 	 *
 	 * @param {any} init new starting value
 	 */
 	set(init) {
-		if (this.len) {
-			throw new Error("Cannot set derived signals");
-		}
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		this.#schedule_run(new Set([this]), init);
+		Signal.#schedule_run(new Set([this]), init);
 	}
 
 	/**
@@ -535,39 +531,40 @@ class Signal {
 	 * The scheduler is ofter either f => f() or the scheduler of the component (#add_task).
 	 * Duplicate tasks don't rerun.
 	 *
-	 * @param {Set} queue queue of scheduled signals
+	 * @param {Set<Signal>} queue queue of scheduled signals
 	 * @param {any} init a new initial value
 	 */
-	#schedule_run(queue, init) {
-		this.#add_dag(() => this.#run(queue, init));
+	static #schedule_run(queue, init) {
+		// if the queue is non-empty, schedule a run using its own scheduler
+		if (queue.size) {
+			// popleft and schedule execution
+			const [sig] = queue.values();
+			queue.delete(sig);
+			sig.#add_dag(() => sig.#run(queue, init));
+		}
 	}
 
 	/**
 	 * Main execution function, it propagates the signal starting from "this".
 	 * During the execution, derived signals' arguments are other signals whereas for the first signal, if it's root we can pass an new element as the initial value.
 	 *
-	 * @param {Set} queue
+	 * @param {Set<Signal>} queue
 	 * @param {any} init
 	 */
 	async #run(queue, init = this.#val) {
 		const args = !this.len ? [init] : this.#signals.map((s) => s.get);
 		let new_val = this.#fun(...args);
 		// await only if necessary
-		if (is_promise(new_val)) new_val = await new_val;
-
-		// pop left from the queue
-		queue.delete(this);
-
-		// if different, increment the queue
-		if (!this.#equal(new_val, this.#val)) {
-			this.#val = new_val;
-			this.#derived.forEach((s) => queue.add(s));
+		if (is_promise(new_val)) {
+			new_val = await new_val;
 		}
-		if (queue.size) {
-			// schedule with the next value
-			const [sig_0] = queue.values();
-			sig_0.#schedule_run(queue, init);
-		}
+
+		// register new value, and if changed add new signals
+		const equal = this.#equal(new_val, this.#val);
+		this.#val = new_val;
+		if (!equal) this.#derived.forEach((s) => queue.add(s));
+
+		Signal.#schedule_run(queue);
 	}
 }
 
