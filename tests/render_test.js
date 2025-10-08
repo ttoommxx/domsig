@@ -191,17 +191,17 @@ Deno.test(async function render_steps() {
 
 	let ref;
 	const com = _$$(function () {
-		step_render = this.render_step === "render";
+		step_render = this.renderStep === "render";
 
 		this.postRender(() => {
-			step_post_render = this.render_step === "post render";
+			step_post_render = this.renderStep === "post render";
 			return () => {
-				step_cleanup = this.render_step === "cleanup";
+				step_cleanup = this.renderStep === "cleanup";
 			};
 		});
 
 		ref = () => {
-			assertEquals(this.render_step, "free");
+			assertEquals(this.renderStep, "free");
 		};
 	})();
 	document.body.append(com);

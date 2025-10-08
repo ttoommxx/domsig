@@ -60,7 +60,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * - `component`: top level custom html element
  * - `findShared`: find a shared property in a parent element, for example a symbol;
  * - `postRender`: run with a callback that will be executed after the rendering phase;
- * - `render_step`: return the current rendering phase;
+ * - `renderStep`: return the current rendering phase;
  * -` shared`: state visible from other components (via `findShared`);
  * - `shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
  * - `signal`: create a signal and run it immediately
@@ -119,7 +119,7 @@ class jsPlusComp extends HTMLElement {
 	// render internals
 	#cleanups = [];
 	#post_renders = [];
-	#render_step = "free";
+	#renderStep = "free";
 	#queue_task = [];
 
 	/**
@@ -143,7 +143,7 @@ class jsPlusComp extends HTMLElement {
 		);
 		const state = new StateAPI({
 			component: this,
-			render_step: () => this.#render_step,
+			renderStep: () => this.#renderStep,
 			addPostRender: (...args) => this.#addPostRender(...args),
 			addSignal: (...args) => this.#addSignal(...args),
 			shared: this.#shared,
@@ -206,7 +206,7 @@ class jsPlusComp extends HTMLElement {
 	 * Clean up and set queue task to null, which indicates the task scheduler to stop.
 	 */
 	async #runCleanups() {
-		this.#render_step = "cleanup";
+		this.#renderStep = "cleanup";
 
 		const cleanup = this.#cleanups.reverse();
 		this.#post_renders = [];
@@ -223,7 +223,7 @@ class jsPlusComp extends HTMLElement {
 
 	async #render() {
 		// RENDER PHASE
-		this.#render_step = "render";
+		this.#renderStep = "render";
 
 		let exec_time = performance.now();
 		let new_render = this.#fun();
@@ -235,7 +235,7 @@ class jsPlusComp extends HTMLElement {
 		_debug_send(this, "update", exec_time);
 
 		// POST RENDER PHASE
-		this.#render_step = "post render";
+		this.#renderStep = "post render";
 
 		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
 		const pr = await Promise.allSettled(
@@ -254,7 +254,7 @@ class jsPlusComp extends HTMLElement {
 		if (err) {
 			return Promise.reject(err);
 		} else {
-			this.#render_step = "free";
+			this.#renderStep = "free";
 			return Promise.resolve();
 		}
 	}
@@ -269,8 +269,8 @@ class jsPlusComp extends HTMLElement {
 	 * @param {Error} err
 	 */
 	async #fallback(err) {
-		log("error", this.#render_step, err);
-		this.#render_step = "failed";
+		log("error", this.#renderStep, err);
+		this.#renderStep = "failed";
 
 		let boundary = jsPlusComp.#findSharedNode(this, "_$$_on_fail");
 		let fallback;
@@ -299,7 +299,7 @@ class jsPlusComp extends HTMLElement {
 	}
 
 	#addPostRender(fun) {
-		if (this.#render_step !== "render") {
+		if (this.#renderStep !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
 		if (typeof fun !== "function") {
@@ -351,7 +351,7 @@ customElements.define("jsplus-", jsPlusComp);
 
 class StateAPI {
 	#component;
-	#render_step;
+	#renderStep;
 	#addPostRender;
 	#addSignal;
 	#shared;
@@ -359,7 +359,7 @@ class StateAPI {
 
 	constructor(props) {
 		this.#component = props.component;
-		this.#render_step = props.render_step;
+		this.#renderStep = props.renderStep;
 		this.#addPostRender = props.addPostRender;
 		this.#addSignal = props.addSignal;
 		this.#shared = props.shared;
@@ -378,8 +378,8 @@ class StateAPI {
 	/**
 	 * @returns {string} rendering step
 	 */
-	get render_step() {
-		return this.#render_step();
+	get renderStep() {
+		return this.#renderStep();
 	}
 
 	/**

@@ -113,7 +113,7 @@ const BeautifulComponent = _$$(function() {
 })
 ```
 
-- `render_step` (getter): return the name of the render step the component is currently at.
+- `renderStep` (getter): return the name of the render step the component is currently at.
 
 - `shared` (getter): return a shared object, meaning an object visible from children.
 
@@ -137,14 +137,14 @@ const DisplayCount = _$$(function(ref) {
 })
 
 function Counter() {
-	this._$$_shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
+	this.shared._$$_on_fail ??= () => _$`<p>FAILURE</p>`;
 
 	return _$`<div>${DisplayCount(ref)}</div>`;
 }
 ```
 
 
-- `find_shared` (method): pass it a key, such as a symbol or string, to find shared element attached to `shared` of top level components.
+- `findShared` (method): pass it a key, such as a symbol or string, to find shared element attached to `shared` of top level components.
 
 ```
 const Test = _$$(function Test() {
@@ -153,22 +153,22 @@ const Test = _$$(function Test() {
 })
 
 const sub = _$$(function () {
-	this.find_shared("run_me")();
+	this.findShared("run_me")();
 })
 ```
 
-- `post_render` (method): run after a render, synchronously. Call it with a function, which is collected and will run after the state is rendered and the result attached to the DOM. Collect the return value when it's a function and use it as a cleanup before the next render or when the component is removed from the DOM. Cleanups are run in reverse order.
+- `postRender` (method): run after a render, synchronously. Call it with a function, which is collected and will run after the state is rendered and the result attached to the DOM. Collect the return value when it's a function and use it as a cleanup before the next render or when the component is removed from the DOM. Cleanups are run in reverse order.
 
 For example:
 ```
 const Test = _$$(function Test() {
-let count = 0;
-this._$$_post_render(
-	() => console.log(`The count is ${count}`)
-);
-return `<button _$on=${{click: () => count++}}>
-	Click me
-</button>`
+	let count = 0;
+	this.postRender(
+		() => console.log(`The count is ${count}`)
+	);
+	return `<button _$on=${{click: () => count++}}>
+		Click me
+	</button>`
 })
 ```
 
