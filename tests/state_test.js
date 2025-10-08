@@ -9,7 +9,7 @@ Deno.test(async function find_shared() {
 	const sym = Symbol();
 	let success = false;
 	const sub_com = _$$(function () {
-		this.find_shared(sym)();
+		this.findShared(sym)();
 	})();
 	const com = _$$(function () {
 		this.shared[sym] = () => success = true;
@@ -37,7 +37,7 @@ Deno.test(async function find_shared_complex() {
 		return _$`<div>${sub_sub_com}</div>`;
 	})();
 	const sub_sub_com = _$$(function () {
-		this.find_shared(sym)();
+		this.findShared(sym)();
 	})();
 	const sub_com_3 = _$$(function () {
 		this.shared[sym] = () => success = false;

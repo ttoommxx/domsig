@@ -22,7 +22,7 @@ Deno.test(async function post_render() {
 
 	let post_render = false;
 	const com = _$$(function () {
-		this.post_render(() => {
+		this.postRender(() => {
 			post_render = true;
 		});
 	})();
@@ -37,12 +37,12 @@ Deno.test(async function multi_ordered_post_render() {
 
 	let post_render = 0;
 	const com = _$$(function () {
-		this.post_render(() => {
+		this.postRender(() => {
 			if (post_render == 0) {
 				post_render = 1;
 			}
 		});
-		this.post_render(() => {
+		this.postRender(() => {
 			if (post_render == 1) {
 				post_render = 2;
 			}
@@ -61,7 +61,7 @@ Deno.test(async function cleanup() {
 
 	let cleaned = false;
 	const com = _$$(function () {
-		this.post_render(() => () => cleaned = true);
+		this.postRender(() => () => cleaned = true);
 	})();
 	document.body.append(com);
 	await delay();
@@ -77,12 +77,12 @@ Deno.test(async function multi_cleanup() {
 
 	let cleaned = 0;
 	const com = _$$(function () {
-		this.post_render(() => () => {
+		this.postRender(() => () => {
 			if (cleaned == 1) {
 				cleaned = 2;
 			}
 		});
-		this.post_render(() => () => {
+		this.postRender(() => () => {
 			if (cleaned == 0) {
 				cleaned = 1;
 			}
@@ -104,7 +104,7 @@ Deno.test(async function post_render_delay() {
 
 	let p_render = false;
 	const com = _$$(function () {
-		this.post_render(() =>
+		this.postRender(() =>
 			delay().then(() => {
 				p_render = true;
 			})
@@ -135,7 +135,7 @@ Deno.test(async function fail_post_render() {
 	const { _$, _$$ } = jsPlus;
 
 	const com = _$$(function () {
-		this.post_render(() => {
+		this.postRender(() => {
 			throw new Error("err");
 		});
 	})();
@@ -193,7 +193,7 @@ Deno.test(async function render_steps() {
 	const com = _$$(function () {
 		step_render = this.render_step === "render";
 
-		this.post_render(() => {
+		this.postRender(() => {
 			step_post_render = this.render_step === "post render";
 			return () => {
 				step_cleanup = this.render_step === "cleanup";

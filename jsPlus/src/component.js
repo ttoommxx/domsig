@@ -17,7 +17,7 @@ let _DEBUG_COUNT = 0;
  * @param {Node} node node the event originates from
  * @param {string} action action to pass, the supported ones are: add, delete, update
  */
-function DEBUG_send(node, action, exec_time = -1) {
+function _debug_send(node, action, exec_time = -1) {
 	if (exec_time >= 0) {
 		METADATA.get(node).exec_time = exec_time;
 	}
@@ -41,7 +41,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		// setup the document and send signal to the content.js
 		_IS_DEBUG_OPEN = true;
 		METADATA.set(document, { type: "setup" });
-		DEBUG_send(document, "add");
+		_debug_send(document, "add");
 		_IS_DEBUG_OPEN = false;
 	} else if (action === "open" && !_IS_DEBUG_OPEN) {
 		log("debug", "debug", "Opening debug");
@@ -51,7 +51,7 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 		let node;
 		while ((node = iter.nextNode())) { // skip document
 			if (METADATA.has(node)) {
-				DEBUG_send(node, "add");
+				_debug_send(node, "add");
 			}
 		}
 		// keep the debug open!
@@ -64,10 +64,10 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and its methods:
  * - `component`: top level custom html element
- * - `find_shared`: find a shared property in a parent element, for example a symbol;
- * - `post_render`: run with a callback that will be executed after the rendering phase;
+ * - `findShared`: find a shared property in a parent element, for example a symbol;
+ * - `postRender`: run with a callback that will be executed after the rendering phase;
  * - `render_step`: return the current rendering phase;
- * -` shared`: state visible from other components (via `find_shared`);
+ * -` shared`: state visible from other components (via `findShared`);
  * - `shared._$$_on_fail`: error boundary, attach it a function to run when a subcomponent fails, and if it returns an element, use that in place of the current component;
  * - `signal`: create a signal and run it immediately
  *
@@ -150,22 +150,22 @@ class jsPlusComp extends HTMLElement {
 		const state = new StateAPI({
 			component: this,
 			render_step: () => this.#render_step,
-			reg_post_render: (...args) => this.#reg_post_render(...args),
-			reg_signal: (...args) => this.#reg_signal(...args),
+			addPostRender: (...args) => this.#addPostRender(...args),
+			addSignal: (...args) => this.#addSignal(...args),
 			shared: this.#shared,
-			find_shared: (...args) => this.#find_shared(...args),
+			findShared: (...args) => this.#findShared(...args),
 		});
 		this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
 	}
 
 	connectedCallback() {
-		DEBUG_send(this, "add");
-		this.#add_task(() => this.#render());
+		_debug_send(this, "add");
+		this.#addTask(() => this.#render());
 	}
 
 	disconnectedCallback() {
-		DEBUG_send(this, "remove");
-		this.#add_task(() => this.#run_cleanups());
+		_debug_send(this, "remove");
+		this.#addTask(() => this.#runCleanups());
 	}
 
 	/////////////////////////////////// RENDERING CYCLE
@@ -177,7 +177,7 @@ class jsPlusComp extends HTMLElement {
 	 *
 	 * @param {...function()} funs
 	 */
-	async #add_task(...funs) {
+	async #addTask(...funs) {
 		if (funs.some((fun) => typeof fun !== "function")) {
 			throw new Error("Tasks need to be functions");
 		}
@@ -200,7 +200,7 @@ class jsPlusComp extends HTMLElement {
 		}
 	}
 
-	async #run_cleanups() {
+	async #runCleanups() {
 		this.#render_step = "cleanup";
 
 		const cleanup = this.#cleanups.reverse();
@@ -227,7 +227,7 @@ class jsPlusComp extends HTMLElement {
 		}
 		exec_time = performance.now() - exec_time;
 		if (new_render != null) this.append(new_render);
-		DEBUG_send(this, "update", exec_time);
+		_debug_send(this, "update", exec_time);
 
 		// POST RENDER PHASE
 		this.#render_step = "post render";
@@ -268,7 +268,7 @@ class jsPlusComp extends HTMLElement {
 		log("error", this.#render_step, err);
 		this.#render_step = "failed";
 
-		let boundary = jsPlusComp.#find_shared_node(this, "_$$_on_fail");
+		let boundary = jsPlusComp.#findSharedNode(this, "_$$_on_fail");
 		let fallback;
 		if (boundary) {
 			try {
@@ -294,10 +294,10 @@ class jsPlusComp extends HTMLElement {
 		}
 
 		// chain cleanups automatically in the fallback
-		return this.#run_cleanups();
+		return this.#runCleanups();
 	}
 
-	#reg_post_render(fun) {
+	#addPostRender(fun) {
 		if (this.#render_step !== "render") {
 			throw new Error("Can register post render only during rendering");
 		}
@@ -307,19 +307,19 @@ class jsPlusComp extends HTMLElement {
 		this.#post_renders.push(fun.bind(this));
 	}
 
-	#reg_signal({ fun, init, equal, wait }, ...signals) {
+	#addSignal({ fun, init, equal, wait }, ...signals) {
 		signals = signals.map((s) => typeof s === "number" ? this.#args[s] : s);
 
 		const { signal, exec } = Signal.new(
-			{ fun, init, equal, add_dag: (p) => this.#add_task(p) },
+			{ fun, init, equal, addTask: (p) => this.#addTask(p) },
 			...signals,
 		);
 		this.#cleanups.push(() => signal.del());
 		return wait ? exec.then(() => signal) : signal;
 	}
 
-	#find_shared(key) {
-		const node = jsPlusComp.#find_shared_node(this.parentNode, key);
+	#findShared(key) {
+		const node = jsPlusComp.#findSharedNode(this.parentNode, key);
 		return node ? node.#shared[key] : undefined;
 	}
 
@@ -330,7 +330,7 @@ class jsPlusComp extends HTMLElement {
 	 * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
 	 * @returns {Node | undefined} node whose shared state has the key, otherwise undefined
 	 */
-	static #find_shared_node(node, key) {
+	static #findSharedNode(node, key) {
 		while (
 			node &&
 			!(
@@ -351,18 +351,18 @@ customElements.define("jsplus-", jsPlusComp);
 class StateAPI {
 	#component;
 	#render_step;
-	#reg_post_render;
-	#reg_signal;
+	#addPostRender;
+	#addSignal;
 	#shared;
-	#find_shared;
+	#findShared;
 
 	constructor(props) {
 		this.#component = props.component;
 		this.#render_step = props.render_step;
-		this.#reg_post_render = props.reg_post_render;
-		this.#reg_signal = props.reg_signal;
+		this.#addPostRender = props.addPostRender;
+		this.#addSignal = props.addSignal;
 		this.#shared = props.shared;
-		this.#find_shared = props.find_shared;
+		this.#findShared = props.findShared;
 
 		Object.freeze(this);
 	}
@@ -395,8 +395,8 @@ class StateAPI {
 	 * @param {Symbol | string} key property key, such as symbol or string
 	 * @returns {any} the property of the state if found otherwise undefined
 	 */
-	find_shared(key) {
-		return this.#find_shared(key);
+	findShared(key) {
+		return this.#findShared(key);
 	}
 
 	/**
@@ -404,8 +404,8 @@ class StateAPI {
 	 *
 	 * @param {function(): any} fun
 	 */
-	post_render(fun) {
-		return this.#reg_post_render(fun);
+	postRender(fun) {
+		return this.#addPostRender(fun);
 	}
 
 	/**
@@ -418,7 +418,7 @@ class StateAPI {
 	 * @returns {Signal} signal
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
-		return this.#reg_signal({ fun, init, equal, wait }, ...signals);
+		return this.#addSignal({ fun, init, equal, wait }, ...signals);
 	}
 }
 
@@ -429,7 +429,7 @@ Object.freeze(StateAPI);
 ////////////////////////////////////////////////// SIGNALS
 
 class Signal {
-	#add_dag;
+	#addTask;
 	#fun;
 
 	#equal;
@@ -443,25 +443,20 @@ class Signal {
 	 * @param {function(...any): any} props.fun signal function
 	 * @param {any} props.init initial value
 	 * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
-	 * @param {function(function())} props.add_dag function used to add to the flow, defaults to f => f()
+	 * @param {function(function())} props.addTask function used to add to the flow, defaults to f => f()
 	 * @param {boolean} wait set to true to return a promise that resolves into the signal after running
 	 * @param {Array} add_to array to add the current signal to
 	 * @param {...Signal} signals list of signals fun depends on
 	 * @returns {{signal: Signal, exec: Promise<undefined>}} return signal and the promise that fullfils after run
 	 */
-	static new({ fun, init, equal, add_dag }, ...signals) {
-		const signal = new Signal({ fun, init, equal, add_dag }, ...signals);
+	static new({ fun, init, equal, addTask }, ...signals) {
+		const signal = new Signal({ fun, init, equal, addTask }, ...signals);
 		const exec = signal.#run(new Set());
 		return { signal, exec };
 	}
 
 	constructor(
-		{
-			fun = ident,
-			init,
-			equal = (a, b) => Object.is(a, b),
-			add_dag = (f) => f(),
-		},
+		{ fun = ident, init, equal = Object.is, addTask = (f) => f() },
 		...signals
 	) {
 		if (typeof fun !== "function") {
@@ -473,7 +468,7 @@ class Signal {
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		this.#add_dag = add_dag;
+		this.#addTask = addTask;
 		this.#fun = fun.bind(this);
 
 		this.#val = init;
@@ -525,24 +520,24 @@ class Signal {
 		if (is_promise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
-		Signal.#schedule_run(new Set([this]), init);
+		Signal.#scheduleRun(new Set([this]), init);
 	}
 
 	/**
 	 * Add runner to the scheduler.
-	 * The scheduler is ofter either f => f() or the scheduler of the component (#add_task).
+	 * The scheduler is ofter either f => f() or the scheduler of the component (#addTask).
 	 * Duplicate tasks don't rerun.
 	 *
 	 * @param {Set<Signal>} queue queue of scheduled signals
 	 * @param {any} init a new initial value
 	 */
-	static #schedule_run(queue, init) {
+	static #scheduleRun(queue, init) {
 		// if the queue is non-empty, schedule a run using its own scheduler
 		if (queue.size) {
 			// popleft and schedule execution
 			const [sig] = queue.values();
 			queue.delete(sig);
-			sig.#add_dag(() => sig.#run(queue, init));
+			sig.#addTask(() => sig.#run(queue, init));
 		}
 	}
 
@@ -566,7 +561,7 @@ class Signal {
 		this.#val = new_val;
 		if (!equal) this.#derived.forEach((s) => queue.add(s));
 
-		Signal.#schedule_run(queue);
+		Signal.#scheduleRun(queue);
 	}
 }
 

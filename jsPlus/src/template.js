@@ -87,14 +87,14 @@ function _$(strings, ...values) {
 
 // templating types
 
-class _$_proc_node {
+class _$Node {
 	queue = [];
 	is(value) {
 		return value instanceof Node || is_promise(value);
 	}
 	read(value) {
 		const new_node = is_promise(value)
-			? new jsPlusConnect(_$_proc_node.fun_promise(value))
+			? new jsPlusConnect(_$Node.funPromise(value))
 			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
@@ -114,7 +114,7 @@ class _$_proc_node {
 	 * @param {Promise<any>} promise
 	 * @returns {Promise<undefined>}
 	 */
-	static fun_promise(promise) {
+	static funPromise(promise) {
 		return async function () {
 			try {
 				const res = await promise;
@@ -127,7 +127,7 @@ class _$_proc_node {
 	}
 }
 
-class _$_proc_ref {
+class _$Ref {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" && prev_t.match(/_\$ref\s*=\s*$/);
@@ -150,7 +150,7 @@ class _$_proc_ref {
 	}
 }
 
-class _$_proc_events {
+class _$Events {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" && prev_t.match(/_\$on\s*=\s*$/);
@@ -175,7 +175,7 @@ class _$_proc_events {
 	}
 }
 
-class _$_proc_style {
+class _$Style {
 	queue = [];
 	is(value, prev_t) {
 		return typeof value === "object" && prev_t.match(/_\$style\s*=\s*$/);
@@ -208,7 +208,7 @@ class _$_proc_style {
 	}
 }
 
-class _$_proc_attr {
+class _$Attribute {
 	dict = {};
 	is(_value, prev_t) { // value can be anything really
 		return prev_t.match(/_\$a-\S+\s*=\s*$/);
@@ -244,7 +244,7 @@ class _$_proc_attr {
 	}
 }
 
-class _$_proc_signal {
+class _$Signal {
 	queue = [];
 	is(value) {
 		return value instanceof Signal;
@@ -281,12 +281,12 @@ class _$_proc_signal {
 }
 
 const TEMPLATES = [
-	_$_proc_node,
-	_$_proc_events,
-	_$_proc_ref,
-	_$_proc_style,
-	_$_proc_attr,
-	_$_proc_signal,
+	_$Node,
+	_$Events,
+	_$Ref,
+	_$Style,
+	_$Attribute,
+	_$Signal,
 ];
 
 export { _$ };
