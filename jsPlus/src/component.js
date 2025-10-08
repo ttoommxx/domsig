@@ -1,10 +1,4 @@
-import {
-	ident,
-	isPromise,
-	log,
-	PROMISE_PENDING,
-	promiseWrap,
-} from "./utils.js";
+import { ident, isPromise, log, promiseWrap } from "./utils.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
 
@@ -173,11 +167,16 @@ class jsPlusComp extends HTMLElement {
 	/**
 	 * Add tasks to the queue_task. Tasks get executed synchronously.
 	 *
-	 * **WARNING: be careful to await on this, you might get async-soft-locked**
+	 * **WARNING: be careful to await on this, you might get async-soft-locked**.
+	 *
+	 * When queue task is set to null, it means that cleanups have already run and the queue is closed.
 	 *
 	 * @param {...function()} funs
 	 */
 	async #addTask(...funs) {
+		if (!this.#queue_task) {
+			throw new Error("Queue task closed, cleanup already run");
+		}
 		if (funs.some((fun) => typeof fun !== "function")) {
 			throw new Error("Tasks need to be functions");
 		}
@@ -191,15 +190,21 @@ class jsPlusComp extends HTMLElement {
 		while (this.#queue_task.length) {
 			const task = this.#queue_task[0];
 			try {
-				const r = task();
+				const r = task.call(this);
 				if (isPromise(r)) await r;
 			} catch (e) {
-				return await this.#fallback(e);
+				await this.#fallback(e);
+				await this.#runCleanups();
 			}
+			if (!this.#queue_task) return;
+
 			this.#queue_task.shift();
 		}
 	}
 
+	/**
+	 * Clean up and set queue task to null, which indicates the task scheduler to stop.
+	 */
 	async #runCleanups() {
 		this.#render_step = "cleanup";
 
@@ -213,7 +218,7 @@ class jsPlusComp extends HTMLElement {
 		} catch (e) {
 			log("error", "cleanup", e);
 		}
-		return PROMISE_PENDING;
+		this.#queue_task = null;
 	}
 
 	async #render() {
@@ -262,7 +267,6 @@ class jsPlusComp extends HTMLElement {
 	 * Returns a rejected promise so to block the flow.
 	 *
 	 * @param {Error} err
-	 * @returns {Promise}
 	 */
 	async #fallback(err) {
 		log("error", this.#render_step, err);
@@ -292,9 +296,6 @@ class jsPlusComp extends HTMLElement {
 		} else {
 			boundary.remove();
 		}
-
-		// chain cleanups automatically in the fallback
-		return this.#runCleanups();
 	}
 
 	#addPostRender(fun) {

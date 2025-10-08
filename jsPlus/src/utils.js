@@ -60,6 +60,4 @@ function ident(x) {
 	return x;
 }
 
-const PROMISE_PENDING = new Promise(noop);
-
-export { ident, isPromise, log, noop, PROMISE_PENDING, promiseWrap, router };
+export { ident, isPromise, log, noop, promiseWrap, router };
