@@ -42,11 +42,11 @@ function router({
 
 ////////////////////////////////////////////////// MISC
 
-function promise_wrap(fun, ...args) {
+function promiseWrap(fun, ...args) {
 	return fun.call(this, ...args);
 }
 
-function is_promise(obj) {
+function isPromise(obj) {
 	return typeof obj?.then === "function";
 }
 
@@ -62,4 +62,4 @@ function ident(x) {
 
 const PROMISE_PENDING = new Promise(noop);
 
-export { ident, is_promise, log, noop, PROMISE_PENDING, promise_wrap, router };
+export { ident, isPromise, log, noop, PROMISE_PENDING, promiseWrap, router };

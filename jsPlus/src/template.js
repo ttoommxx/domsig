@@ -1,4 +1,4 @@
-import { is_promise, log, noop } from "./utils.js";
+import { isPromise, log, noop } from "./utils.js";
 import { Signal } from "./component.js";
 
 ////////////////////////////////////////////////// CONNECT CALLBACK ELEMENT
@@ -90,10 +90,10 @@ function _$(strings, ...values) {
 class _$Node {
 	queue = [];
 	is(value) {
-		return value instanceof Node || is_promise(value);
+		return value instanceof Node || isPromise(value);
 	}
 	read(value) {
-		const new_node = is_promise(value)
+		const new_node = isPromise(value)
 			? new jsPlusConnect(_$Node.funPromise(value))
 			: value;
 		this.queue.push(new_node);

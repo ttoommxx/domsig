@@ -1,9 +1,9 @@
 import {
 	ident,
-	is_promise,
+	isPromise,
 	log,
 	PROMISE_PENDING,
-	promise_wrap,
+	promiseWrap,
 } from "./utils.js";
 
 ////////////////////////////////////////////////// DEBUGGING TOOLS
@@ -192,7 +192,7 @@ class jsPlusComp extends HTMLElement {
 			const task = this.#queue_task[0];
 			try {
 				const r = task();
-				if (is_promise(r)) await r;
+				if (isPromise(r)) await r;
 			} catch (e) {
 				return await this.#fallback(e);
 			}
@@ -209,7 +209,7 @@ class jsPlusComp extends HTMLElement {
 		this.#shared = {}; // reset shared states
 
 		try {
-			await Promise.all(cleanup.map(promise_wrap));
+			await Promise.all(cleanup.map(promiseWrap));
 		} catch (e) {
 			log("error", "cleanup", e);
 		}
@@ -222,7 +222,7 @@ class jsPlusComp extends HTMLElement {
 
 		let exec_time = performance.now();
 		let new_render = this.#fun();
-		if (is_promise(new_render)) {
+		if (isPromise(new_render)) {
 			new_render = await new_render;
 		}
 		exec_time = performance.now() - exec_time;
@@ -234,7 +234,7 @@ class jsPlusComp extends HTMLElement {
 
 		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
 		const pr = await Promise.allSettled(
-			this.#post_renders.map(promise_wrap),
+			this.#post_renders.map(promiseWrap),
 		);
 		let err;
 		pr.forEach(({ status, reason, value }) => {
@@ -274,7 +274,7 @@ class jsPlusComp extends HTMLElement {
 			try {
 				const on_fail = boundary.#shared._$$_on_fail;
 				fallback = on_fail.call(this, err);
-				if (is_promise(fallback)) {
+				if (isPromise(fallback)) {
 					fallback = await fallback;
 				}
 			} catch (e) {
@@ -465,7 +465,7 @@ class Signal {
 		if (signals.some((s) => !(s instanceof Signal))) {
 			throw new Error("Signals can only depend on other signals");
 		}
-		if (is_promise(init)) {
+		if (isPromise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
 		this.#addTask = addTask;
@@ -517,7 +517,7 @@ class Signal {
 	 * @param {any} init new starting value
 	 */
 	set(init) {
-		if (is_promise(init)) {
+		if (isPromise(init)) {
 			throw new Error("Initial value cannot be a promise");
 		}
 		Signal.#scheduleRun(new Set([this]), init);
@@ -552,7 +552,7 @@ class Signal {
 		const args = !this.len ? [init] : this.#signals.map((s) => s.get);
 		let new_val = this.#fun(...args);
 		// await only if necessary
-		if (is_promise(new_val)) {
+		if (isPromise(new_val)) {
 			new_val = await new_val;
 		}
 
