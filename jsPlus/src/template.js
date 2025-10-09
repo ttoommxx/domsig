@@ -87,14 +87,14 @@ function _$(strings, ...values) {
 
 // templating types
 
-class _$Node {
+class _$NodePromise {
 	queue = [];
 	is(value) {
 		return value instanceof Node || isPromise(value);
 	}
 	read(value) {
 		const new_node = isPromise(value)
-			? new jsPlusConnect(_$Node.funPromise(value))
+			? new jsPlusConnect(_$NodePromise.funPromise(value))
 			: value;
 		this.queue.push(new_node);
 		return `<template _$node="${this.queue.length - 1}"></template>`;
@@ -281,7 +281,7 @@ class _$Signal {
 }
 
 const TEMPLATES = [
-	_$Node,
+	_$NodePromise,
 	_$Events,
 	_$Ref,
 	_$Style,

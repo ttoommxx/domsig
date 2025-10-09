@@ -174,7 +174,7 @@ class jsPlusComp extends HTMLElement {
 	 * @param {...function()} funs
 	 */
 	async #addTask(...funs) {
-		if (!this.#queue_task) {
+		if (this.#renderStep === "finished") {
 			throw new Error("Queue task closed, cleanup already run");
 		}
 		if (funs.some((fun) => typeof fun !== "function")) {
@@ -187,7 +187,7 @@ class jsPlusComp extends HTMLElement {
 		// if it's already running, stop
 		if (running) return;
 
-		while (this.#queue_task.length) {
+		while (this.#renderStep !== "finished" && this.#queue_task.length) {
 			const task = this.#queue_task[0];
 			try {
 				const r = task.call(this);
@@ -196,7 +196,6 @@ class jsPlusComp extends HTMLElement {
 				await this.#fallback(e);
 				await this.#runCleanups();
 			}
-			if (!this.#queue_task) return;
 
 			this.#queue_task.shift();
 		}
@@ -218,7 +217,7 @@ class jsPlusComp extends HTMLElement {
 		} catch (e) {
 			log("error", "cleanup", e);
 		}
-		this.#queue_task = null;
+		this.#renderStep = "finished";
 	}
 
 	async #render() {
