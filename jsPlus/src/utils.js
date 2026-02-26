@@ -51,7 +51,8 @@ function isPromise(obj) {
 }
 
 function log(type, source, ...messages) {
-  console[type](`jsPlus ${source}:`, ...messages);
+  const now = new Date().toISOString().split(".")[0];
+  console[type](`jsPlus ${now} ${source}:`, ...messages);
 }
 
 function noop() {}
