@@ -1,0 +1,25 @@
+[package]
+name = "jsPlusRust"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+web-sys = {
+    version = "0.3",
+    features = [
+        "Window",
+        "Document",
+        "Node",
+        "Element",
+        "HtmlElement",
+        "DocumentFragment",
+        "HtmlTemplateElement",
+        "Comment",
+        "Event"
+    ]
+}
+rstml = "0.12.1"
+quote = "1.0"

@@ -18,10 +18,8 @@ class Signal {
    * @param {any} props.init initial value
    * @param {function(a, b): boolean} props.equal compare function, defaults Object.is
    * @param {function(function())} props.addTask function used to add to the flow, defaults to f => f()
-   * @param {boolean} wait set to true to return a promise that resolves into the signal after running
-   * @param {Array} add_to array to add the current signal to
    * @param {...Signal} signals list of signals fun depends on
-   * @returns {{signal: Signal, exec: Promise<undefined>}} return signal and the promise that fullfils after run
+   * @returns {{signal: Signal, exec: Promise<void>}} return signal and the promise that fullfils after run
    */
   static new({ fun, init, equal, addTask }, ...signals) {
     const signal = new Signal({ fun, init, equal, addTask }, ...signals);
