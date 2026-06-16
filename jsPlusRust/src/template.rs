@@ -1,13 +1,15 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 
-use web_sys::js_sys::Reflect;
-use web_sys::wasm_bindgen::{JsCast, JsValue, closure::Closure};
-use web_sys::{Document, DocumentFragment, Element, Event, Node, window};
+use web_sys::js_sys::Array;
+use web_sys::wasm_bindgen::convert::FromWasmAbi;
+use web_sys::wasm_bindgen::prelude::Closure;
+use web_sys::wasm_bindgen::{JsCast, JsValue};
+use web_sys::{Document, DocumentFragment, Element, Node, window};
 
 //////////////////////////////////////////////////////////// UTILS
 
-pub(crate) fn document() -> Document {
+pub(crate) fn doc() -> Document {
     window()
         .expect("No window found")
         .document()
@@ -25,22 +27,41 @@ pub(crate) fn get_callback_id() -> String {
     })
 }
 
+macro_rules! __to_str {
+    ($i:ident) => {
+        stringify!($i)
+    };
+    ($i:literal) => {
+        $i
+    };
+    ($($tt:tt)*) => {
+        compile_error!("Cannot convert token to string.");
+    };
+}
+
 //////////////////////////////////////////////////////////// INTO NODES
 
-pub trait IntoNode {
-    fn write(&self, node: &Element) -> Result<(), JsValue>;
+pub trait ParseNode<T> {
+    fn adapt(&self, node: &T) -> Result<(), JsValue>;
 }
 
 macro_rules! _impl_into_node {
-    (@node $t:ty $(, @lifetimes $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? IntoNode for $t {
-            fn write(&self, node: &Element) -> Result<(), JsValue> {
+    ($node:ty, @array) => {
+        impl ParseNode<$node> for Array {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_node(self)
+            }
+        }
+    };
+    ($node:ty, @node $t:ty $(, @gen $($tt:tt)* )?) => {
+        impl$(< $($tt)* >)? ParseNode<$node> for $t {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
                 node.append_with_node_1(self)
             }
         }
 
-        impl$(< $($tt)* >)? IntoNode for &[$t] {
-            fn write(&self, node: &Element) -> Result<(), JsValue> {
+        impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_node_1(t)?;
                 }
@@ -48,15 +69,15 @@ macro_rules! _impl_into_node {
             }
         }
     };
-    (@str $t:ty $(, @lifetimes $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? IntoNode for $t {
-            fn write(&self, node: &Element) -> Result<(), JsValue> {
+    ($node:ty, @str $t:ty $(, @gen $($tt:tt)* )?) => {
+        impl$(< $($tt)* >)? ParseNode<$node> for $t {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
                 node.append_with_str_1(self)
             }
         }
 
-        impl$(< $($tt)* >)? IntoNode for &[$t] {
-            fn write(&self, node: &Element) -> Result<(), JsValue> {
+        impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_str_1(t)?;
                 }
@@ -66,68 +87,94 @@ macro_rules! _impl_into_node {
     };
 }
 
-_impl_into_node!(@node Node);
-_impl_into_node!(@node Element);
-_impl_into_node!(@node DocumentFragment);
-_impl_into_node!(@str String);
-_impl_into_node!(@str &str);
-_impl_into_node!(@str Cow<'a, str>, @lifetimes 'a);
+macro_rules! _impl_parse_node {
+    ($node:ty) => {
+        _impl_into_node!($node, @array);
+        _impl_into_node!($node, @node Node);
+        _impl_into_node!($node, @node Element);
+        _impl_into_node!($node, @node DocumentFragment);
+        _impl_into_node!($node, @str String);
+        _impl_into_node!($node, @str &str);
+        _impl_into_node!($node, @str Cow<'a, str>, @gen 'a);
+    };
+}
+
+_impl_parse_node!(Element);
+_impl_parse_node!(DocumentFragment);
 
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
-pub trait IntoAttribute {
-    fn write(&self, node: &Element, attr: &str) -> Result<(), JsValue>;
+pub trait ParseAttr<T> {
+    fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue>;
 }
 
 macro_rules! _impl_into_attribute {
-    (@str $t:ty $(, @lifetimes $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? IntoAttribute for $t {
-            fn write(&self, node: &Element, attr: &str) -> Result<(), JsValue> {
+    (@str $t:ty $(, @gen $($tt:tt)* )?) => {
+        impl$(< $($tt)* >)? ParseAttr<$t> for $t {
+            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
+                node.set_attribute(attr, self)
+            }
+        }
+    };
+    (@str-owned $t:ty $(, @gen $($tt:tt)* )?) => {
+        impl$(< $($tt)* >)? ParseAttr<$t> for $t {
+            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
                 node.set_attribute(attr, &self)
+            }
+        }
+    };
+    (@callback $($tt:tt)*) => {
+        $($tt)* {
+            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
+                let closure = Closure::new(self);
+                node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
+                // TODO: this leaks so I need to figure out a better way
+                closure.forget();
+                Ok(())
             }
         }
     }
 }
 
-_impl_into_attribute!(@str String);
 _impl_into_attribute!(@str &str);
-_impl_into_attribute!(@str Cow<'a, str>, @lifetimes 'a);
+_impl_into_attribute!(@str &String);
+_impl_into_attribute!(@str &Cow<'a, str>, @gen 'a);
+_impl_into_attribute!(@str-owned String);
+_impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
+_impl_into_attribute!(@callback impl<F: FnMut(T) + 'static, T: FromWasmAbi> ParseAttr<(T,)> for F);
+_impl_into_attribute!(@callback impl<F: FnMut() + 'static> ParseAttr<()> for F);
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
+#[macro_export]
 macro_rules! H {
     ($($tt:tt)*) => {{
-        let fragment = document().create_document_fragment();
-        _H!([fragment _f,], $($tt)*);
-        fragment
+        use web_sys::wasm_bindgen::JsValue;
+        use web_sys::DocumentFragment;
+
+        (|| -> Result<DocumentFragment, JsValue> {
+            let fragment = $crate::template::doc().create_document_fragment();
+            _H_nodes!([fragment __f,], $($tt)*);
+            Ok(fragment)
+        })().expect("Could not create the node")
     }};
 }
 
-macro_rules! _H {
+macro_rules! _H_nodes {
     // COMMENT
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         <!-- $text:literal --> $($tt:tt)*
     ) => {{
-        let comment = document().create_comment($text);
+        let comment = $crate::template::doc().create_comment($text);
         $n.append_child(&comment)?;
-        _H!([$n $nt, $($ns $nst,)*], $($tt)*);
-    }};
-
-    // START ELEMENT
-    (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        <$tag:ident $($tt:tt)*
-    ) => {{
-        let node = document().create_element(stringify!($tag))?;
-        $n.append_child(&node)?;
-        _H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
+        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - pop the element
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        </$tag:ident> $($tt:tt)*
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        </ $tag:tt > $($tt:tt)*
     ) => {{
         // match again the current tag - compile time blocker
         macro_rules! match_ident {
@@ -135,123 +182,272 @@ macro_rules! _H {
             ($tag) => {compile_error!("Identifiers do not match!");};
         }
         match_ident!($tag);
-        _H!([$($ns $nst,)*], $($tt)*);
+        _H_nodes!([$($ns $nst,)*], $($tt)*);
+    }};
+
+    // START ELEMENT
+    (
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        < $tag:tt $($tt:tt)*
+    ) => {{
+        let node = $crate::template::doc().create_element(__to_str!($tag))?;
+        $n.append_child(&node)?;
+        _H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // START LITERAL
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $text:literal $($tt:tt)*
     ) => {{
         $n.append_with_str_1($text)?;
-        _H!([$n $nt, $($ns $nst,)*], $($tt)*);
+        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // START BLOCK
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $b:block $($tt:tt)*
     ) => {{
-        IntoNode::write(&$b, &$n)?;
-        _H!([$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::template::ParseNode::adapt(&$b, &$n)?;
+        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
-    // END MACRO - must end with exactly 1 element
-    ([$n:ident $nt:ident, ], ) => {};
+    // END MACRO - ok ending
+    ([$n:ident __f, ], ) => {};
+
+    // END MACRO - not ok ending
+    ($($tt:tt)*) => {{
+        compile_error!("Unrecognized syntax, cannot parse html.");
+    }};
 }
 
 macro_rules! _H_attributes {
+    // END VOID ELEMENT - pop the element
+    (
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        /> $($tt:tt)*
+    ) => {{
+        _H_nodes!([$($ns $nst, )*], $($tt)*);
+    }};
+
+    // END CONTAINER ELEMENT - keep the element
+    (
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        > $($tt:tt)*
+    ) => {{
+        _H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
+    }};
+
     // LITERAL
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        $a:ident = $v:literal $($tt:tt)*
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        $a:tt = $v:literal $($tt:tt)*
     ) => {{
-        $n.set_attribute(stringify!($a), $v)?;
+        $n.set_attribute(__to_str!($a), $v)?;
         _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // BLOCKS
     (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        $a:ident = $v:block $($tt:tt)*
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        $a:tt = $v:block $($tt:tt)*
     ) => {{
-        IntoAttribute::write(&$v, &$n, stringify!($a))?;
+        $crate::template::ParseAttr::adapt($v, &$n, __to_str!($a))?;
         _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
-    // CALLBACKS
-    (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        @$a:ident = $c:block $($tt:tt)*
-    ) => {{
-        let closure = Closure::<dyn FnMut(_)>::new($c);
-        $n.add_event_listener_with_callback(
-            stringify!($a),
-            closure.as_ref().unchecked_ref()
-        )?;
-        // necessary otherwise the closure will never get garbage collected
-        Reflect::set(
-            $n.as_ref(),
-            &get_callback_id().into(),
-            closure.as_ref()
-        )?;
-        closure.forget();
-        _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
-    }};
-
-    // FLAGS
-    (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        $a:ident $($tt:tt)*
-    ) => {{
-        $n.set_attribute(stringify!($a), "")?;
-        _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
-    }};
-
-    // END VOID ELEMENT - pop the element
-    (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        /> $($tt:tt)*
-    ) => {{
-        _H!([$($ns $nst, )*], $($tt)*);
-    }};
-
-    // END CONTAINER ELEMENT - keep the element
-    (
-        [$n:ident $nt:ident, $($ns:ident $nst:ident, )*],
-        > $($tt:tt)*
-    ) => {{
-        _H!([$n $nt, $($ns $nst, )*], $($tt)*);
+    // - ERROR, FINISH MATCHING
+    ($($tt:tt)*) => {{
+        compile_error!("Unrecognized pattern in attributes.");
     }};
 }
 
-fn test() -> Result<(), JsValue> {
-    let t = H!(<test hello="1" off ciao={"test".to_string()} @d={|_: Event| ()}/>);
-    let b = vec!["a", "b"];
-    let s = H!(
-        "yes"
-        <test dog="hello" ji>
-            "ciao see you tomorrow"
-            <so>
-                {H!(<dd/>)}
-                {format!("{} {}", 1,2+2)}
-                {b.as_slice()}
-                {&["s", "bbb"] as &[&str]}
-            </so>
-        </test>
-    );
-    let tt = H!(<!-- "this is an actual comment" -->);
-    Ok(())
+#[cfg(test)]
+mod tests {
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node, wasm_bindgen::JsCast};
+
+    use crate::template::doc;
+
+    trait ListChildren {
+        fn list_children(&self) -> Vec<Node>;
+    }
+
+    impl ListChildren for Node {
+        fn list_children(&self) -> Vec<Node> {
+            let children = self.child_nodes();
+            let mut res = Vec::with_capacity(children.length() as usize);
+            for i in 0..children.length() {
+                if let Some(n) = children.get(i) {
+                    res.push(n);
+                }
+            }
+            res
+        }
+    }
+
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    // HTML TEMPLATING
+
+    #[wasm_bindgen_test]
+    fn node() {
+        let frag = H!(<p>"text"</p>);
+        let first_child = frag.first_child().unwrap();
+        let text = first_child.text_content();
+        assert_eq!(text.as_deref(), Some("text"));
+    }
+
+    #[wasm_bindgen_test]
+    fn nest_node() {
+        let frag = H!(<div><p>"text"</p></div>);
+        let p = frag.query_selector("p").unwrap().unwrap();
+        let text = p.text_content();
+        assert_eq!(text.as_deref(), Some("text"));
+    }
+
+    #[wasm_bindgen_test]
+    fn list_nodes() {
+        let frag = H!(<div>"node1"</div><p>"node2"</p>);
+        let children = frag.list_children();
+        let tags: Vec<_> = children
+            .into_iter()
+            .map(|n| n.dyn_ref::<Element>().map(|t| t.tag_name()))
+            .collect();
+        assert_eq!(tags, [Some("DIV".into()), Some("P".into())]);
+    }
+
+    // COMMENTS
+
+    #[wasm_bindgen_test]
+    fn comment() {
+        let frag = H!(<!-- "and so?" -->);
+        let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
+        assert!(matches!(child, Ok(_)));
+        assert_eq!(child.unwrap().text_content().as_deref(), Some("and so?"))
+    }
+
+    // PASSING NODES
+
+    #[wasm_bindgen_test]
+    fn add_node_solo() {
+        let node = doc().create_element("div").unwrap();
+        let frag = H!({ node.clone() });
+        let children: Vec<_> = frag
+            .list_children()
+            .into_iter()
+            .map(|e| e.dyn_into::<Element>())
+            .collect();
+        assert_eq!(children, [Ok(node)]);
+    }
+
+    #[wasm_bindgen_test]
+    fn add_node_flat() {
+        let node = doc().create_element("div").unwrap();
+        let frag = H!({node.clone()}<p>"text"</p>);
+        let first_child = frag.first_child().unwrap().dyn_into::<Element>();
+        assert_eq!(first_child, Ok(node));
+    }
+
+    #[wasm_bindgen_test]
+    fn add_node_nested() {
+        let node = doc().create_element("p").unwrap();
+        let frag = H!(<div>{node.clone()}</div>);
+        let child = frag.first_child().unwrap();
+        let child_child = child.first_child().unwrap().dyn_into::<Element>();
+        assert_eq!(child_child, Ok(node));
+    }
+
+    // PASSING CSS
+
+    #[wasm_bindgen_test]
+    fn css_single() {
+        let frag = H!(<div style="display: none; visibility: hidden;"></div>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        let style = child.style();
+        assert_eq!(style.get_property_value("display").as_deref(), Ok("none"));
+        assert_eq!(
+            style.get_property_value("visibility").as_deref(),
+            Ok("hidden")
+        );
+    }
+
+    #[wasm_bindgen_test]
+    fn css_empty() {
+        let frag = H!(<div style=""></div>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        let style = child.style();
+        assert_eq!(style.length(), 0);
+    }
+
+    // PASSING ATTRIBUTES
+
+    #[wasm_bindgen_test]
+    fn attribute_single() {
+        let frag = H!(<"div-1" class={"55"}></"div-1">);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        assert_eq!(child.class_name(), "55");
+    }
+
+    #[wasm_bindgen_test]
+    fn attribute_empty() {
+        let frag = H!(<abc rest={""}/>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        assert_eq!(child.get_attribute("rest").as_deref(), Some(""));
+    }
+
+    #[wasm_bindgen_test]
+    fn attribute_flag() {
+        let frag = H!(<"well" "ok-nice"="" />);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        assert_eq!(child.get_attribute("ok-nice").as_deref(), Some(""));
+    }
+
+    #[wasm_bindgen_test]
+    fn attribute_space() {
+        let frag = H!(<div custom= {"works".to_string()}></div>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
+    }
+
+    // PASSING EVENTS
+
+    #[wasm_bindgen_test]
+    fn event_single() {
+        let is_clicked = Rc::new(Cell::new(false));
+        let is_clicked_clone = is_clicked.clone();
+        let frag = H!(<div click={move || {
+            is_clicked_clone.set(true);
+        } }></div>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        child.click();
+        assert!(is_clicked.get());
+    }
+
+    #[wasm_bindgen_test]
+    fn event_multi() {
+        let ev = Rc::new(RefCell::new(0));
+        let ev_click = ev.clone();
+        let ev_focus = ev.clone();
+        let frag = H!(<form
+            click={move || {*ev_click.borrow_mut() += 1}}
+            reset={move || {*ev_focus.borrow_mut() += 1}}
+        />);
+
+        let node: HtmlFormElement = frag.first_child().unwrap().dyn_into().unwrap();
+        node.click();
+        node.reset();
+
+        assert_eq!(*ev.borrow(), 2);
+    }
+
+    // PASSING REFERENCE
+
+    // TODO: from here
 }
-
-// #[cfg(test)]
-// mod tests {
-//     use super::ParseHtml;
-//     use crate::{_H, _S, H};
-
-//     #[test]
-//     fn test_string_1() {
-//         let res = _H!(0; test {"1"});
-//         assert_eq!(res, "test 0 ");
-//     }
-// }

@@ -18,8 +18,11 @@ web-sys = {
         "DocumentFragment",
         "HtmlTemplateElement",
         "Comment",
-        "Event"
+        "Event",
+        "Node",
+        "NodeList",
+        "CssStyleDeclaration",
+        "HtmlFormElement"
     ]
 }
-rstml = "0.12.1"
-quote = "1.0"
+wasm-bindgen-test = "0.3"
