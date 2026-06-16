@@ -164,9 +164,10 @@ macro_rules! _H_nodes {
     // COMMENT
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
-        <!-- $text:literal --> $($tt:tt)*
+        <!-- $text:tt --> $($tt:tt)*
     ) => {{
-        let comment = $crate::template::doc().create_comment($text);
+        let text = $text; // evalute the expression
+        let comment = $crate::template::doc().create_comment(&text);
         $n.append_child(&comment)?;
         _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
@@ -195,31 +196,17 @@ macro_rules! _H_nodes {
         _H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
-    // START LITERAL
+    // CONTENT (passed by reference)
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
-        $text:literal $($tt:tt)*
-    ) => {{
-        $n.append_with_str_1($text)?;
-        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
-    }};
-
-    // START BLOCK
-    (
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
-        $b:block $($tt:tt)*
+        $b:tt $($tt:tt)*
     ) => {{
         $crate::template::ParseNode::adapt(&$b, &$n)?;
         _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
-    // END MACRO - ok ending
+    // END MACRO
     ([$n:ident __f, ], ) => {};
-
-    // END MACRO - not ok ending
-    ($($tt:tt)*) => {{
-        compile_error!("Unrecognized syntax, cannot parse html.");
-    }};
 }
 
 macro_rules! _H_attributes {
@@ -239,25 +226,17 @@ macro_rules! _H_attributes {
         _H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
-    // LITERAL
+    // ATTRIBUTE (passed by value)
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
-        $a:tt = $v:literal $($tt:tt)*
+        $a:tt = $v:tt $($tt:tt)*
     ) => {{
-        $n.set_attribute(__to_str!($a), $v)?;
+        let v = $v;
+        $crate::template::ParseAttr::adapt(v, &$n, __to_str!($a))?;
         _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
-    // BLOCKS
-    (
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
-        $a:tt = $v:block $($tt:tt)*
-    ) => {{
-        $crate::template::ParseAttr::adapt($v, &$n, __to_str!($a))?;
-        _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
-    }};
-
-    // - ERROR, FINISH MATCHING
+    // Match not found
     ($($tt:tt)*) => {{
         compile_error!("Unrecognized pattern in attributes.");
     }};
@@ -333,12 +312,20 @@ mod tests {
         assert_eq!(child.unwrap().text_content().as_deref(), Some("and so?"))
     }
 
+    #[wasm_bindgen_test]
+    fn comment_string() {
+        let frag = H!(<!-- {format!("String {}", 1)} -->);
+        let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
+        assert!(matches!(child, Ok(_)));
+        assert_eq!(child.unwrap().text_content().as_deref(), Some("String 1"))
+    }
+
     // PASSING NODES
 
     #[wasm_bindgen_test]
     fn add_node_solo() {
         let node = doc().create_element("div").unwrap();
-        let frag = H!({ node.clone() });
+        let frag = H!(node);
         let children: Vec<_> = frag
             .list_children()
             .into_iter()
@@ -350,7 +337,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_flat() {
         let node = doc().create_element("div").unwrap();
-        let frag = H!({node.clone()}<p>"text"</p>);
+        let frag = H!(node<p>"text"</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
     }
@@ -358,7 +345,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_nested() {
         let node = doc().create_element("p").unwrap();
-        let frag = H!(<div>{node.clone()}</div>);
+        let frag = H!(<div>node</div>);
         let child = frag.first_child().unwrap();
         let child_child = child.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(child_child, Ok(node));
@@ -390,7 +377,8 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn attribute_single() {
-        let frag = H!(<"div-1" class={"55"}></"div-1">);
+        let num = "55";
+        let frag = H!(<"div-1" class=num></"div-1">);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.class_name(), "55");
     }
@@ -411,7 +399,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn attribute_space() {
-        let frag = H!(<div custom= {"works".to_string()}></div>);
+        let frag = H!(<div custom = ("works".to_string())></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }
