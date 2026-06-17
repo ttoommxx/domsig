@@ -22,7 +22,9 @@ web-sys = {
         "Node",
         "NodeList",
         "CssStyleDeclaration",
-        "HtmlFormElement"
+        "HtmlFormElement",
+        "PointerEvent"
     ]
 }
 wasm-bindgen-test = "0.3"
+wasm-bindgen = "0.2"

@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 use std::cell::Cell;
 
+use wasm_bindgen::{
+    JsCast, JsValue,
+    convert::FromWasmAbi,
+    prelude::{Closure, ScopedClosure, wasm_bindgen},
+};
 use web_sys::js_sys::Array;
-use web_sys::wasm_bindgen::convert::FromWasmAbi;
-use web_sys::wasm_bindgen::prelude::Closure;
-use web_sys::wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, DocumentFragment, Element, Node, window};
 
 //////////////////////////////////////////////////////////// UTILS
@@ -53,6 +55,7 @@ macro_rules! _impl_into_node {
             }
         }
     };
+
     ($node:ty, @node $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseNode<$node> for $t {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
@@ -68,7 +71,17 @@ macro_rules! _impl_into_node {
                 Ok(())
             }
         }
+
+        impl$(< $($tt)* >)? ParseNode<$node> for Vec<$t> {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+                for t in self.iter() {
+                    node.append_with_node_1(t)?;
+                }
+                Ok(())
+            }
+        }
     };
+
     ($node:ty, @str $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseNode<$node> for $t {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
@@ -77,6 +90,15 @@ macro_rules! _impl_into_node {
         }
 
         impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+                for t in self.iter() {
+                    node.append_with_str_1(t)?;
+                }
+                Ok(())
+            }
+        }
+
+        impl$(< $($tt)* >)? ParseNode<$node> for Vec<$t> {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_str_1(t)?;
@@ -116,6 +138,7 @@ macro_rules! _impl_into_attribute {
             }
         }
     };
+
     (@str-owned $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseAttr<$t> for $t {
             fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
@@ -123,17 +146,6 @@ macro_rules! _impl_into_attribute {
             }
         }
     };
-    (@callback $($tt:tt)*) => {
-        $($tt)* {
-            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
-                let closure = Closure::new(self);
-                node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-                // TODO: this leaks so I need to figure out a better way
-                closure.forget();
-                Ok(())
-            }
-        }
-    }
 }
 
 _impl_into_attribute!(@str &str);
@@ -141,8 +153,41 @@ _impl_into_attribute!(@str &String);
 _impl_into_attribute!(@str &Cow<'a, str>, @gen 'a);
 _impl_into_attribute!(@str-owned String);
 _impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
-_impl_into_attribute!(@callback impl<F: FnMut(T) + 'static, T: FromWasmAbi> ParseAttr<(T,)> for F);
-_impl_into_attribute!(@callback impl<F: FnMut() + 'static> ParseAttr<()> for F);
+
+/////////////// CALLBACKS
+
+#[wasm_bindgen(inline_js = r#"
+export function register_event(callback, element, attr) {
+    element.addEventListener(attr, callback);
+}
+"#)]
+extern "C" {
+    fn register_event(
+        callback: Closure<dyn FnMut(web_sys::Event)>,
+        element: &web_sys::Element,
+        attr: &str,
+    );
+}
+// TODO: review this, it might not be correct in the end
+
+impl<F: FnMut(T) + 'static, T: FromWasmAbi + JsCast> ParseAttr<(T,)> for F {
+    fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
+        let closure = Closure::own(move |e: web_sys::Event| {
+            let event = e.dyn_into::<T>().expect("Could not cast event");
+            self(event);
+        });
+        register_event(closure, node, attr);
+        Ok(())
+    }
+}
+
+impl<F: FnMut() + 'static> ParseAttr<()> for F {
+    fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
+        let closure = Closure::own(move |_: web_sys::Event| self());
+        register_event(closure, node, attr);
+        Ok(())
+    }
+}
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
@@ -231,8 +276,7 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
-        let v = $v;
-        $crate::template::ParseAttr::adapt(v, &$n, __to_str!($a))?;
+        $crate::template::ParseAttr::adapt($v, &$n, __to_str!($a))?;
         _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
@@ -249,8 +293,9 @@ mod tests {
         rc::Rc,
     };
 
+    use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node, wasm_bindgen::JsCast};
+    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node};
 
     use crate::template::doc;
 
@@ -404,13 +449,13 @@ mod tests {
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }
 
-    // PASSING EVENTS
+    // PASSING EVENTS / CALLBACKS
 
     #[wasm_bindgen_test]
     fn event_single() {
         let is_clicked = Rc::new(Cell::new(false));
         let is_clicked_clone = is_clicked.clone();
-        let frag = H!(<div click={move || {
+        let frag = H!(<div click={move |_: web_sys::PointerEvent| {
             is_clicked_clone.set(true);
         } }></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -423,8 +468,9 @@ mod tests {
         let ev = Rc::new(RefCell::new(0));
         let ev_click = ev.clone();
         let ev_focus = ev.clone();
+        let callback = move || *ev_click.borrow_mut() += 1;
         let frag = H!(<form
-            click={move || {*ev_click.borrow_mut() += 1}}
+            click={callback}
             reset={move || {*ev_focus.borrow_mut() += 1}}
         />);
 
