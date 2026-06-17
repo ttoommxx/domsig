@@ -1,0 +1,58 @@
+name: Rust
+
+on:
+  push:
+
+jobs:
+  checks:
+    name: Cargo checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install formatter
+        run: rustup component add rustfmt
+
+      - name: Install Rust Wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        working-directory: ./jsPlusRust
+        run: cargo fmt --check
+
+      - name: Run cargo check
+        working-directory: ./jsPlusRust
+        run: cargo check --locked
+
+  build:
+    name: Cargo tests (${{ matrix.os }} ${{ matrix.browser }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            browser: chrome
+          - os: ubuntu-latest
+            browser: firefox
+          - os: macos-latest
+            browser: safari
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install Rust Wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Cargo Wasm
+        run: cargo install wasm-pack
+
+      - name: Run cargo tests in ${{ matrix.browser }}
+        working-directory: ./jsPlusRust
+        run: wasm-pack test --${{ matrix.browser }} --headless

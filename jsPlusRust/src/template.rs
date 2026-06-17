@@ -1,16 +1,15 @@
-use std::borrow::Cow;
-use std::cell::Cell;
+use std::{any::type_name, borrow::Cow};
 
 use wasm_bindgen::{
     JsCast, JsValue,
-    convert::FromWasmAbi,
-    prelude::{Closure, ScopedClosure, wasm_bindgen},
+    prelude::{Closure, wasm_bindgen},
 };
-use web_sys::js_sys::Array;
 use web_sys::{Document, DocumentFragment, Element, Node, window};
+use web_sys::{console, js_sys::Array};
 
 //////////////////////////////////////////////////////////// UTILS
 
+/// Return document from window.
 pub(crate) fn doc() -> Document {
     window()
         .expect("No window found")
@@ -18,17 +17,8 @@ pub(crate) fn doc() -> Document {
         .expect("No document found")
 }
 
-pub(crate) fn get_callback_id() -> String {
-    thread_local! {
-        static ID: Cell<u64> = Cell::new(0);
-    }
-    ID.with(|c| {
-        let id = c.get();
-        c.set(id + 1);
-        format!("_callback_{}", id)
-    })
-}
-
+/// Convert an identifier or a literal to a str.
+#[macro_export]
 macro_rules! __to_str {
     ($i:ident) => {
         stringify!($i)
@@ -43,11 +33,15 @@ macro_rules! __to_str {
 
 //////////////////////////////////////////////////////////// INTO NODES
 
+/// This trait is necessary for passing structs to the macro templating "H".
+///
+/// In order to be templatable, define this for generics Element and DocumentFragment.
 pub trait ParseNode<T> {
+    /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
     fn adapt(&self, node: &T) -> Result<(), JsValue>;
 }
 
-macro_rules! _impl_into_node {
+macro_rules! _impl_parse_node_methods {
     ($node:ty, @array) => {
         impl ParseNode<$node> for Array {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
@@ -111,13 +105,13 @@ macro_rules! _impl_into_node {
 
 macro_rules! _impl_parse_node {
     ($node:ty) => {
-        _impl_into_node!($node, @array);
-        _impl_into_node!($node, @node Node);
-        _impl_into_node!($node, @node Element);
-        _impl_into_node!($node, @node DocumentFragment);
-        _impl_into_node!($node, @str String);
-        _impl_into_node!($node, @str &str);
-        _impl_into_node!($node, @str Cow<'a, str>, @gen 'a);
+        _impl_parse_node_methods!($node, @array);
+        _impl_parse_node_methods!($node, @node Node);
+        _impl_parse_node_methods!($node, @node Element);
+        _impl_parse_node_methods!($node, @node DocumentFragment);
+        _impl_parse_node_methods!($node, @str String);
+        _impl_parse_node_methods!($node, @str &str);
+        _impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
     };
 }
 
@@ -126,13 +120,17 @@ _impl_parse_node!(DocumentFragment);
 
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
-pub trait ParseAttr<T> {
+/// This trait is necessary for a struct to be passed as an attribute.
+///
+/// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
+pub trait ParseAttr<T = ()> {
+    /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue>;
 }
 
 macro_rules! _impl_into_attribute {
     (@str $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseAttr<$t> for $t {
+        impl$(< $($tt)* >)? ParseAttr for $t {
             fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
                 node.set_attribute(attr, self)
             }
@@ -140,7 +138,7 @@ macro_rules! _impl_into_attribute {
     };
 
     (@str-owned $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseAttr<$t> for $t {
+        impl$(< $($tt)* >)? ParseAttr for $t {
             fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
                 node.set_attribute(attr, &self)
             }
@@ -168,20 +166,24 @@ extern "C" {
         attr: &str,
     );
 }
-// TODO: review this, it might not be correct in the end
 
-impl<F: FnMut(T) + 'static, T: FromWasmAbi + JsCast> ParseAttr<(T,)> for F {
+impl<F: FnMut(T) + 'static, T: JsCast> ParseAttr<(T,)> for F {
     fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
-        let closure = Closure::own(move |e: web_sys::Event| {
-            let event = e.dyn_into::<T>().expect("Could not cast event");
-            self(event);
+        let closure = Closure::own(move |event: web_sys::Event| {
+            if let Ok(sub_event) = event.dyn_into::<T>() {
+                self(sub_event);
+            } else {
+                console::error_1(
+                    &format!("Current event does not match the type {}", type_name::<T>()).into(),
+                );
+            }
         });
         register_event(closure, node, attr);
         Ok(())
     }
 }
 
-impl<F: FnMut() + 'static> ParseAttr<()> for F {
+impl<F: FnMut() + 'static> ParseAttr for F {
     fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
         let closure = Closure::own(move |_: web_sys::Event| self());
         register_event(closure, node, attr);
@@ -191,6 +193,25 @@ impl<F: FnMut() + 'static> ParseAttr<()> for F {
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
+/// Templating declarative macro.
+///
+/// It supposed nodes with content and without and comments.
+///
+/// Within the declaration of a node, attribute values are passed by token.
+///
+/// # Example
+/// ```
+/// let class = "dark".to_string();
+/// let node = H!(<p class = class>"some text"</p>);
+/// ```
+///
+/// Within the content of a node, values are also passed by token.
+///
+/// # Example
+/// ```
+/// let node = H!("just some text");
+/// let parent_node = H!(<div "my-attribute" = { let t = "something"; t }>node</div>);
+/// ```
 #[macro_export]
 macro_rules! H {
     ($($tt:tt)*) => {{
@@ -199,12 +220,13 @@ macro_rules! H {
 
         (|| -> Result<DocumentFragment, JsValue> {
             let fragment = $crate::template::doc().create_document_fragment();
-            _H_nodes!([fragment __f,], $($tt)*);
+            $crate::_H_nodes!([fragment __f,], $($tt)*);
             Ok(fragment)
         })().expect("Could not create the node")
     }};
 }
 
+#[macro_export]
 macro_rules! _H_nodes {
     // COMMENT
     (
@@ -214,7 +236,7 @@ macro_rules! _H_nodes {
         let text = $text; // evalute the expression
         let comment = $crate::template::doc().create_comment(&text);
         $n.append_child(&comment)?;
-        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - pop the element
@@ -228,7 +250,7 @@ macro_rules! _H_nodes {
             ($tag) => {compile_error!("Identifiers do not match!");};
         }
         match_ident!($tag);
-        _H_nodes!([$($ns $nst,)*], $($tt)*);
+        $crate::_H_nodes!([$($ns $nst,)*], $($tt)*);
     }};
 
     // START ELEMENT
@@ -236,9 +258,9 @@ macro_rules! _H_nodes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         < $tag:tt $($tt:tt)*
     ) => {{
-        let node = $crate::template::doc().create_element(__to_str!($tag))?;
+        let node = $crate::template::doc().create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
-        _H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::_H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // CONTENT (passed by reference)
@@ -247,20 +269,21 @@ macro_rules! _H_nodes {
         $b:tt $($tt:tt)*
     ) => {{
         $crate::template::ParseNode::adapt(&$b, &$n)?;
-        _H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END MACRO
     ([$n:ident __f, ], ) => {};
 }
 
+#[macro_export]
 macro_rules! _H_attributes {
     // END VOID ELEMENT - pop the element
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         /> $($tt:tt)*
     ) => {{
-        _H_nodes!([$($ns $nst, )*], $($tt)*);
+        $crate::_H_nodes!([$($ns $nst, )*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - keep the element
@@ -268,7 +291,7 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         > $($tt:tt)*
     ) => {{
-        _H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::_H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE (passed by value)
@@ -276,8 +299,8 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
-        $crate::template::ParseAttr::adapt($v, &$n, __to_str!($a))?;
-        _H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::template::ParseAttr::adapt($v, &$n, $crate::__to_str!($a))?;
+        $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // Match not found
@@ -481,7 +504,7 @@ mod tests {
         assert_eq!(*ev.borrow(), 2);
     }
 
-    // PASSING REFERENCE
+    // PASSING PROMISES
 
     // TODO: from here
 }
