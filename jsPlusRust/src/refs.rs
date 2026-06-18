@@ -3,7 +3,7 @@ use std::{cell::OnceCell, rc::Rc};
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
-use crate::template::ParseAttr;
+use crate::template::ParseAttrExpr;
 
 /// Reference struct, pass as an attribute to nodes to insert a reference in it.
 ///
@@ -23,13 +23,13 @@ impl Ref {
     }
 
     /// Set the node.
-    pub(crate) fn set(&mut self, t: Element) -> Result<(), Element> {
+    pub(crate) fn set(&self, t: Element) -> Result<(), Element> {
         self.0.set(t)
     }
 }
 
-impl ParseAttr<Ref> for Ref {
-    fn adapt(mut self, node: &Element, _attr: &str) -> Result<(), JsValue> {
+impl ParseAttrExpr for Ref {
+    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
         self.set(node.clone())?;
         Ok(())
     }
@@ -57,7 +57,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn ref_ok() {
         let node = doc().create_element("div").unwrap();
-        let mut rf = Ref::new();
+        let rf = Ref::new();
         rf.set(node.clone()).unwrap();
         assert_eq!(rf.get(), Some(node));
     }
@@ -65,9 +65,9 @@ mod tests {
     // TEMPLATING
 
     #[wasm_bindgen_test]
-    fn in_template() {
+    fn template() {
         let rf = Ref::new();
-        let _ = H!(<div ref = { rf.clone() }>"hello kitty"</div>);
+        let _ = H!(<div { rf.clone() }>"hello kitty"</div>);
         assert!(matches!(rf.get(), Some(_)));
         let child: Result<web_sys::Element, _> = rf.get().clone().take().unwrap().dyn_into();
         assert!(matches!(child, Ok(_)));

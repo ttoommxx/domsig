@@ -191,6 +191,31 @@ impl<F: FnMut() + 'static> ParseAttr for F {
     }
 }
 
+//////////////////////////////////////////////////////////// INTO ATTRIBUTES EXPRESSION
+
+/// This trait is necessary for a struct to be passed as an attribute.
+///
+/// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
+pub trait ParseAttrExpr {
+    /// This method is called during templating. Self is passed by value and so consumed in the process.
+    fn adapt(&self, node: &Element) -> Result<(), JsValue>;
+}
+
+macro_rules! _impl_into_attribute {
+    (@str $t:ty $(, @gen $($tt:tt)* )?) => {
+        impl$(< $($tt)* >)? ParseAttrExpr for $t {
+            fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+                node.set_attribute(self, "")
+            }
+        }
+    };
+}
+
+_impl_into_attribute!(@str &str);
+_impl_into_attribute!(@str String);
+_impl_into_attribute!(@str Cow<'a, str>, @gen 'a);
+_impl_into_attribute!(@str str);
+
 //////////////////////////////////////////////////////////// TEMPLATE
 
 /// Templating declarative macro.
@@ -303,9 +328,13 @@ macro_rules! _H_attributes {
         $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
-    // Match not found
-    ($($tt:tt)*) => {{
-        compile_error!("Unrecognized pattern in attributes.");
+    // ATTRIBUTE EXPR (pass by reference)
+    (
+        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        $a:tt $($tt:tt)*
+    ) => {{
+        $crate::template::ParseAttrExpr::adapt(&$a, &$n)?;
+        $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 }
 
@@ -472,6 +501,16 @@ mod tests {
         let frag = H!(<div custom = ("works".to_string())></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
+    }
+
+    // ATTRIBUTE EXPRESSION
+
+    #[wasm_bindgen_test]
+    fn attribute_str() {
+        let frag = H!(<div "custom" {"test"}></div>);
+        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
+        assert_eq!(child.get_attribute("custom").as_deref(), Some(""));
+        assert_eq!(child.get_attribute("test").as_deref(), Some(""));
     }
 
     // PASSING EVENTS / CALLBACKS

@@ -1,0 +1,160 @@
+use std::collections::HashMap;
+
+use wasm_bindgen::{JsCast, prelude::JsValue};
+use web_sys::{Element, HtmlElement, console};
+
+use crate::{newSignal, signals::Signal, template::ParseAttrExpr};
+
+//////////////////////////////////////////////////////////// STYLE
+
+#[derive(Debug)]
+pub struct Style(HashMap<String, String>);
+
+impl Style {
+    pub fn map_mut(&mut self) -> &mut HashMap<String, String> {
+        &mut self.0
+    }
+
+    pub fn map(&self) -> &HashMap<String, String> {
+        &self.0
+    }
+}
+
+impl PartialEq for Style {
+    fn eq(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+}
+
+#[macro_export]
+macro_rules! style {
+    ($($property:tt : $value:tt),*) => {{
+        use std::collections::HashMap;
+
+        let map: HashMap<String, String> = HashMap::from([
+            $(
+                ($property.to_string(), $value.to_string())
+            ),*
+        ]);
+        $crate::style::Style(map)
+    }};
+}
+
+impl ParseAttrExpr for Style {
+    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+        if let Some(node) = node.dyn_ref::<HtmlElement>() {
+            let style = node.style();
+            for (property, value) in &self.0 {
+                style.set_property(property, value)?;
+            }
+        } else {
+            console::error_1(&"Element cannot be converted to HtmlElement".into());
+        }
+        Ok(())
+    }
+}
+
+//////////////////////////////////////////////////////////// TEMPLATING
+
+impl<F> ParseAttrExpr for Signal<Style, F>
+where
+    F: FnMut() -> Style + 'static,
+{
+    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+        let node_clone = node.clone().dyn_into::<HtmlElement>()?;
+        let sig_clone = self.clone();
+        newSignal!(
+            move |sig_style: &Style| {
+                let node_style = node_clone.style();
+                for (property, value) in sig_style.map() {
+                    if let Err(e) = node_style.set_property(property, value) {
+                        console::error_1(&e);
+                    }
+                }
+            },
+            sig_clone
+        );
+        Ok(())
+    }
+}
+
+//////////////////////////////////////////////////////////// TESTS
+
+#[cfg(test)]
+mod tests {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    use web_sys::HtmlElement;
+
+    use crate::{H, newSignal};
+
+    wasm_bindgen_test_configure!(run_in_browser);
+
+    // STYLING TESTS
+
+    #[wasm_bindgen_test]
+    fn set_style() {
+        let st = style! {"height": "5px"};
+        let frag = H!(<p st>"text"</p>);
+        let st_child = frag
+            .first_child()
+            .unwrap()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .style();
+        assert_eq!(st_child.get_property_value("height").as_deref(), Ok("5px"));
+    }
+
+    #[wasm_bindgen_test]
+    fn set_2_styles() {
+        let st = style! { "height": 5, "opacity": 0.9 };
+        let frag = H!(<img st/>);
+        let st_child = frag
+            .first_child()
+            .unwrap()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .style();
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
+    }
+
+    // TEMPLATING TESTS
+
+    #[wasm_bindgen_test]
+    fn template_change_style() {
+        let mut opacity = 0.9;
+        let mut signal = newSignal!(move || {
+            if opacity > 0.5 {
+                opacity = 0.1;
+            } else {
+                opacity = 0.9;
+            }
+            style! { "opacity": opacity }
+        });
+
+        let frag = H!(<img signal/>);
+        let st_child = frag
+            .first_child()
+            .unwrap()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .style();
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+
+        // re-run and check that is changing the style
+        signal.run();
+        let st_child = frag
+            .first_child()
+            .unwrap()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .style();
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
+    }
+
+    #[wasm_bindgen_test]
+    fn template_remove_style() {}
+
+    #[wasm_bindgen_test]
+    fn template_add_style() {}
+}
