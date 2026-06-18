@@ -309,6 +309,8 @@ macro_rules! _H_attributes {
     }};
 }
 
+//////////////////////////////////////////////////////////// TESTS
+
 #[cfg(test)]
 mod tests {
     use std::{

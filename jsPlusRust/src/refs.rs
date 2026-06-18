@@ -35,12 +35,16 @@ impl ParseAttr<Ref> for Ref {
     }
 }
 
+//////////////////////////////////////////////////////////// TESTS
+
 #[cfg(test)]
 mod tests {
     use wasm_bindgen::JsCast;
-    use wasm_bindgen_test::wasm_bindgen_test;
+    use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{H, refs::Ref, template::doc};
+
+    wasm_bindgen_test_configure!(run_in_browser);
 
     // REFERENCES
 
