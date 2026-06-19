@@ -1,4 +1,7 @@
-use std::{cell::RefCell, rc::Rc};
+use std::{
+    cell::{Ref, RefCell},
+    rc::Rc,
+};
 
 use wasm_bindgen::prelude::JsValue;
 use web_sys::{Element, console};
@@ -24,7 +27,7 @@ where
 {
     fn run(&self) {
         let res = (self.callback)();
-        if res != *self.output.borrow() {
+        if &res != &*self.output.borrow() {
             *self.output.borrow_mut() = res;
             for sig in &*self.dependencies.borrow() {
                 sig.run();
@@ -48,6 +51,9 @@ where
     F: Fn() -> R,
     R: PartialEq,
 {
+    pub fn get(&self) -> Ref<'_, R> {
+        self.0.output.borrow()
+    }
     pub fn run(&self) {
         SignalTrait::run(&self.0 as &SignalInteral<_, _>);
     }
@@ -66,7 +72,7 @@ where
 }
 
 #[macro_export]
-macro_rules! newSignal {
+macro_rules! signal {
     ($callback:expr $(, $sig:expr)*) => {{
         use std::rc::Rc;
         use $crate::signals::SignalTrait;
@@ -80,7 +86,7 @@ macro_rules! newSignal {
         ];
 
         // create the signal
-        let sig_callback = move || ($callback)( $( &$sig.0.output.borrow(), )* );
+        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
         let signal = $crate::signals::Signal::new(sig_callback);
 
         // register the signal as a dependency
@@ -103,7 +109,7 @@ where
         // create a new signal that changes the value of the attribute at need
         let node_clone = node.clone();
         let attr_clone = attr.to_string();
-        newSignal!(
+        signal!(
             |v: &str| {
                 if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
                     console::error_1(&e);
@@ -125,16 +131,15 @@ where
 mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::newSignal;
-
     wasm_bindgen_test_configure!(run_in_browser);
 
     #[wasm_bindgen_test]
     fn delete_me() {
-        let mut signal1 = newSignal!(|| 5u32);
-        let signal2 = newSignal!(|| 10u64);
+        // TODO: change this
+        let mut signal1 = signal!(|| 5u32);
+        let signal2 = signal!(|| 10u64);
         let _sig1 = signal1.clone();
-        let signal3 = newSignal!(|t1: &u32, t2: &u64| { *t1 as u64 + *t2 }, _sig1, signal2);
+        let signal3 = signal!(|t1: &u32, t2: &u64| { *t1 as u64 + *t2 }, _sig1, signal2);
 
         signal1.run();
     }

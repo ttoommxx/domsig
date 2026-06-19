@@ -42,7 +42,7 @@ mod tests {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{H, refs::Ref, template::doc};
+    use crate::{html, refs::Ref, template::doc};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -67,7 +67,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn template() {
         let rf = Ref::new();
-        let _ = H!(<div { rf.clone() }>"hello kitty"</div>);
+        let _ = html!(<div { rf.clone() }>"hello kitty"</div>);
         assert!(matches!(rf.get(), Some(_)));
         let child: Result<web_sys::Element, _> = rf.get().clone().take().unwrap().dyn_into();
         assert!(matches!(child, Ok(_)));

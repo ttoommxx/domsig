@@ -2,7 +2,7 @@ use std::{any::type_name, borrow::Cow};
 
 use wasm_bindgen::{
     JsCast, JsValue,
-    prelude::{Closure, wasm_bindgen},
+    prelude::{Closure, ScopedClosure, wasm_bindgen},
 };
 use web_sys::{Document, DocumentFragment, Element, Node, window};
 use web_sys::{console, js_sys::Array};
@@ -161,7 +161,7 @@ export function register_event(callback, element, attr) {
 "#)]
 extern "C" {
     fn register_event(
-        callback: Closure<dyn FnMut(web_sys::Event)>,
+        callback: ScopedClosure<'static, dyn FnMut(web_sys::Event)>,
         element: &web_sys::Element,
         attr: &str,
     );
@@ -227,18 +227,18 @@ _impl_into_attribute!(@str str);
 /// # Example
 /// ```
 /// let class = "dark".to_string();
-/// let node = H!(<p class = class>"some text"</p>);
+/// let node = html!(<p class = class>"some text"</p>);
 /// ```
 ///
 /// Within the content of a node, values are also passed by token.
 ///
 /// # Example
 /// ```
-/// let node = H!("just some text");
-/// let parent_node = H!(<div "my-attribute" = { let t = "something"; t }>node</div>);
+/// let node = html!("just some text");
+/// let parent_node = html!(<div "my-attribute" = { let t = "something"; t }>node</div>);
 /// ```
 #[macro_export]
-macro_rules! H {
+macro_rules! html {
     ($($tt:tt)*) => {{
         use web_sys::wasm_bindgen::JsValue;
         use web_sys::DocumentFragment;
@@ -376,7 +376,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn node() {
-        let frag = H!(<p>"text"</p>);
+        let frag = html!(<p>"text"</p>);
         let first_child = frag.first_child().unwrap();
         let text = first_child.text_content();
         assert_eq!(text.as_deref(), Some("text"));
@@ -384,7 +384,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn nest_node() {
-        let frag = H!(<div><p>"text"</p></div>);
+        let frag = html!(<div><p>"text"</p></div>);
         let p = frag.query_selector("p").unwrap().unwrap();
         let text = p.text_content();
         assert_eq!(text.as_deref(), Some("text"));
@@ -392,7 +392,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn list_nodes() {
-        let frag = H!(<div>"node1"</div><p>"node2"</p>);
+        let frag = html!(<div>"node1"</div><p>"node2"</p>);
         let children = frag.list_children();
         let tags: Vec<_> = children
             .into_iter()
@@ -405,7 +405,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn comment() {
-        let frag = H!(<!-- "and so?" -->);
+        let frag = html!(<!-- "and so?" -->);
         let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
         assert!(matches!(child, Ok(_)));
         assert_eq!(child.unwrap().text_content().as_deref(), Some("and so?"))
@@ -413,7 +413,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn comment_string() {
-        let frag = H!(<!-- {format!("String {}", 1)} -->);
+        let frag = html!(<!-- {format!("String {}", 1)} -->);
         let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
         assert!(matches!(child, Ok(_)));
         assert_eq!(child.unwrap().text_content().as_deref(), Some("String 1"))
@@ -424,7 +424,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_solo() {
         let node = doc().create_element("div").unwrap();
-        let frag = H!(node);
+        let frag = html!(node);
         let children: Vec<_> = frag
             .list_children()
             .into_iter()
@@ -436,7 +436,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_flat() {
         let node = doc().create_element("div").unwrap();
-        let frag = H!(node<p>"text"</p>);
+        let frag = html!(node<p>"text"</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
     }
@@ -444,7 +444,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_nested() {
         let node = doc().create_element("p").unwrap();
-        let frag = H!(<div>node</div>);
+        let frag = html!(<div>node</div>);
         let child = frag.first_child().unwrap();
         let child_child = child.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(child_child, Ok(node));
@@ -454,7 +454,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn css_single() {
-        let frag = H!(<div style="display: none; visibility: hidden;"></div>);
+        let frag = html!(<div style="display: none; visibility: hidden;"></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let style = child.style();
         assert_eq!(style.get_property_value("display").as_deref(), Ok("none"));
@@ -466,7 +466,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn css_empty() {
-        let frag = H!(<div style=""></div>);
+        let frag = html!(<div style=""></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let style = child.style();
         assert_eq!(style.length(), 0);
@@ -477,28 +477,28 @@ mod tests {
     #[wasm_bindgen_test]
     fn attribute_single() {
         let num = "55";
-        let frag = H!(<"div-1" class=num></"div-1">);
+        let frag = html!(<"div-1" class=num></"div-1">);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.class_name(), "55");
     }
 
     #[wasm_bindgen_test]
     fn attribute_empty() {
-        let frag = H!(<abc rest={""}/>);
+        let frag = html!(<abc rest={""}/>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("rest").as_deref(), Some(""));
     }
 
     #[wasm_bindgen_test]
     fn attribute_flag() {
-        let frag = H!(<"well" "ok-nice"="" />);
+        let frag = html!(<"well" "ok-nice"="" />);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("ok-nice").as_deref(), Some(""));
     }
 
     #[wasm_bindgen_test]
     fn attribute_space() {
-        let frag = H!(<div custom = ("works".to_string())></div>);
+        let frag = html!(<div custom = ("works".to_string())></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }
@@ -507,7 +507,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn attribute_str() {
-        let frag = H!(<div "custom" {"test"}></div>);
+        let frag = html!(<div "custom" {"test"}></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some(""));
         assert_eq!(child.get_attribute("test").as_deref(), Some(""));
@@ -519,7 +519,7 @@ mod tests {
     fn event_single() {
         let is_clicked = Rc::new(Cell::new(false));
         let is_clicked_clone = is_clicked.clone();
-        let frag = H!(<div click={move |_: web_sys::PointerEvent| {
+        let frag = html!(<div click={move |_: web_sys::PointerEvent| {
             is_clicked_clone.set(true);
         } }></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -533,7 +533,7 @@ mod tests {
         let ev_click = ev.clone();
         let ev_focus = ev.clone();
         let callback = move || *ev_click.borrow_mut() += 1;
-        let frag = H!(<form
+        let frag = html!(<form
             click={callback}
             reset={move || {*ev_focus.borrow_mut() += 1}}
         />);

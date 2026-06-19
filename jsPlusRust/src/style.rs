@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use wasm_bindgen::{JsCast, prelude::JsValue};
 use web_sys::{Element, HtmlElement, console};
 
-use crate::{newSignal, signals::Signal, template::ParseAttrExpr};
+use crate::{signal, signals::Signal, template::ParseAttrExpr};
 
 //////////////////////////////////////////////////////////// STYLE
 
@@ -63,7 +63,7 @@ where
     fn adapt(&self, node: &Element) -> Result<(), JsValue> {
         let node_clone = node.clone().dyn_into::<HtmlElement>()?;
         let sig_clone = self.clone();
-        newSignal!(
+        signal!(
             |sig_style: &Style| {
                 let node_style = node_clone.style();
                 for (property, value) in sig_style.map() {
@@ -88,7 +88,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
 
-    use crate::{H, newSignal};
+    use crate::{html, signal};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -97,7 +97,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn set_style() {
         let st = style! {"height": "5px"};
-        let frag = H!(<p st>"text"</p>);
+        let frag = html!(<p st>"text"</p>);
         let st_child = frag
             .first_child()
             .unwrap()
@@ -110,7 +110,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn set_2_styles() {
         let st = style! { "height": 5, "opacity": 0.9 };
-        let frag = H!(<img st/>);
+        let frag = html!(<img st/>);
         let st_child = frag
             .first_child()
             .unwrap()
@@ -125,7 +125,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn template_change_style() {
         let opacity = Cell::new(0.9);
-        let signal = newSignal!(|| {
+        let signal = signal!(|| {
             if opacity.get() > 0.5 {
                 opacity.set(0.1);
             } else {
@@ -134,7 +134,7 @@ mod tests {
             style! { "opacity": (opacity.get()) }
         });
 
-        let frag = H!(<img signal/>);
+        let frag = html!(<img signal/>);
         let st_child = frag
             .first_child()
             .unwrap()
