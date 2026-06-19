@@ -1,10 +1,7 @@
-use std::{
-    cell::{Ref, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
-use wasm_bindgen::{JsCast, prelude::JsValue};
-use web_sys::{Element, HtmlElement, console};
+use wasm_bindgen::prelude::JsValue;
+use web_sys::{Element, console};
 
 use crate::template::ParseAttr;
 
@@ -12,25 +9,25 @@ use crate::template::ParseAttr;
 
 pub(crate) struct SignalInteral<R, F> {
     pub(crate) callback: F,
-    pub(crate) output: R,
-    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
+    pub(crate) output: RefCell<R>,
+    pub(crate) dependencies: RefCell<Vec<Rc<dyn SignalTrait>>>,
 }
 
 pub(crate) trait SignalTrait {
-    fn run(&mut self);
+    fn run(&self);
 }
 
 impl<R, F> SignalTrait for SignalInteral<R, F>
 where
-    F: FnMut() -> R,
+    F: Fn() -> R,
     R: PartialEq,
 {
-    fn run(&mut self) {
+    fn run(&self) {
         let res = (self.callback)();
-        if res != self.output {
-            self.output = res;
-            for sig in &self.dependencies {
-                sig.borrow_mut().run();
+        if res != *self.output.borrow() {
+            *self.output.borrow_mut() = res;
+            for sig in &*self.dependencies.borrow() {
+                sig.run();
             }
         }
     }
@@ -38,7 +35,7 @@ where
 
 //////////////////////////////////////////////////////////// SIGNAL APIS
 
-pub struct Signal<R, F>(pub(crate) Rc<RefCell<SignalInteral<R, F>>>);
+pub struct Signal<R, F>(pub(crate) Rc<SignalInteral<R, F>>);
 
 impl<R, F> Clone for Signal<R, F> {
     fn clone(&self) -> Self {
@@ -48,50 +45,42 @@ impl<R, F> Clone for Signal<R, F> {
 
 impl<R, F> Signal<R, F>
 where
-    F: FnMut() -> R,
+    F: Fn() -> R,
     R: PartialEq,
 {
-    pub fn get(&self) -> Ref<'_, R> {
-        Ref::map(self.0.borrow(), |sig| &sig.output)
+    pub fn run(&self) {
+        SignalTrait::run(&self.0 as &SignalInteral<_, _>);
     }
 
-    pub fn run(&mut self) {
-        SignalTrait::run(&mut self.0.borrow_mut() as &mut SignalInteral<_, _>);
-    }
-
-    pub(crate) fn new(mut callback: F) -> Self {
-        Self(Rc::new(RefCell::new(SignalInteral {
-            output: callback(),
+    pub(crate) fn new(callback: F) -> Self {
+        Self(Rc::new(SignalInteral {
+            output: RefCell::new(callback()),
             callback,
-            dependencies: Vec::new(),
-        })))
+            dependencies: RefCell::new(Vec::new()),
+        }))
     }
 
-    pub(crate) fn add_dependency(&mut self, sig: Rc<RefCell<dyn SignalTrait>>) {
-        self.0.borrow_mut().dependencies.push(sig);
+    pub(crate) fn add_dependency(&self, sig: Rc<dyn SignalTrait>) {
+        self.0.dependencies.borrow_mut().push(sig);
     }
 }
 
 #[macro_export]
 macro_rules! newSignal {
     ($callback:expr $(, $sig:expr)*) => {{
-        use std::{
-            cell::{RefCell},
-            rc::Rc,
-        };
+        use std::rc::Rc;
         use $crate::signals::SignalTrait;
 
         // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+        let add_deps: [Box<dyn FnOnce(Rc<dyn SignalTrait>)>; _] = [
             $({
-                let mut sig_clone = $sig.clone();
+                let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))
             },)*
         ];
 
         // create the signal
-        let mut mut_callback = $callback; // force it to be FnMut
-        let mut sig_callback = move || (mut_callback)( $( &$sig.0.borrow().output, )* );
+        let sig_callback = move || ($callback)( $( &$sig.0.output.borrow(), )* );
         let signal = $crate::signals::Signal::new(sig_callback);
 
         // register the signal as a dependency
@@ -108,14 +97,14 @@ macro_rules! newSignal {
 
 impl<F> ParseAttr for Signal<String, F>
 where
-    F: FnMut() -> String + 'static,
+    F: Fn() -> String + 'static,
 {
     fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
         // create a new signal that changes the value of the attribute at need
         let node_clone = node.clone();
         let attr_clone = attr.to_string();
         newSignal!(
-            move |v: &str| {
+            |v: &str| {
                 if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
                     console::error_1(&e);
                 }

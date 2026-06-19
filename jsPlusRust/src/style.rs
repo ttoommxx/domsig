@@ -58,13 +58,13 @@ impl ParseAttrExpr for Style {
 
 impl<F> ParseAttrExpr for Signal<Style, F>
 where
-    F: FnMut() -> Style + 'static,
+    F: Fn() -> Style + 'static,
 {
     fn adapt(&self, node: &Element) -> Result<(), JsValue> {
         let node_clone = node.clone().dyn_into::<HtmlElement>()?;
         let sig_clone = self.clone();
         newSignal!(
-            move |sig_style: &Style| {
+            |sig_style: &Style| {
                 let node_style = node_clone.style();
                 for (property, value) in sig_style.map() {
                     if let Err(e) = node_style.set_property(property, value) {
@@ -82,6 +82,8 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
@@ -122,14 +124,14 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn template_change_style() {
-        let mut opacity = 0.9;
-        let mut signal = newSignal!(move || {
-            if opacity > 0.5 {
-                opacity = 0.1;
+        let opacity = Cell::new(0.9);
+        let signal = newSignal!(|| {
+            if opacity.get() > 0.5 {
+                opacity.set(0.1);
             } else {
-                opacity = 0.9;
+                opacity.set(0.9);
             }
-            style! { "opacity": opacity }
+            style! { "opacity": (opacity.get()) }
         });
 
         let frag = H!(<img signal/>);
@@ -153,8 +155,12 @@ mod tests {
     }
 
     #[wasm_bindgen_test]
-    fn template_remove_style() {}
+    fn template_remove_style() {
+        // TODO: implement me, the styles should match entirely
+    }
 
     #[wasm_bindgen_test]
-    fn template_add_style() {}
+    fn template_add_style() {
+        // same as above
+    }
 }
