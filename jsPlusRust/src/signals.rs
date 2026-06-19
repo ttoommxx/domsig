@@ -13,28 +13,38 @@ use crate::template::ParseAttr;
 pub(crate) struct SignalInteral<R, F> {
     pub(crate) callback: F,
     pub(crate) output: R,
-    pub(crate) dependencies: Vec<Rc<dyn SignalTrait>>,
+    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
+    pub(crate) is_queued: bool,
 }
 
 pub(crate) trait SignalTrait {
-    fn _run(&self);
+    fn run(&mut self);
+    fn queued(&mut self) -> &mut bool;
 }
 
-impl<R, F> SignalTrait for Signal<R, F>
+impl<R, F> SignalTrait for SignalInteral<R, F>
 where
     F: Fn() -> R,
     R: PartialEq,
 {
-    fn _run(&self) {
-        let mut sig = self.0.borrow_mut();
-        let res = (sig.callback)();
-        if &res != &sig.output {
-            sig.output = res;
-            for dep in &sig.dependencies {
-                let dep = dep.clone();
-                spawn_local(async move { dep._run() })
+    fn run(&mut self) {
+        let res = (self.callback)();
+        if res != self.output {
+            self.output = res;
+            for dep in &self.dependencies {
+                // if not queued, move execution to the microqueue
+                if !*dep.borrow_mut().queued() {
+                    *dep.borrow_mut().queued() = true;
+                    let dep = dep.clone();
+                    spawn_local(async move { dep.borrow_mut().run() })
+                }
             }
         }
+        *self.queued() = false;
+    }
+
+    fn queued(&mut self) -> &mut bool {
+        &mut self.is_queued
     }
 }
 
@@ -57,8 +67,8 @@ where
         Ref::map(self.0.borrow(), |s| &s.output)
     }
 
-    pub fn run(&self) {
-        self._run();
+    pub fn run(&mut self) {
+        self.0.borrow_mut().run();
     }
 
     pub(crate) fn new(callback: F) -> Self {
@@ -66,10 +76,11 @@ where
             output: callback(),
             callback,
             dependencies: Vec::new(),
+            is_queued: false,
         })))
     }
 
-    pub(crate) fn add_dependency(&self, sig: Rc<dyn SignalTrait>) {
+    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
         self.0.borrow_mut().dependencies.push(sig);
     }
 }
@@ -78,10 +89,11 @@ where
 macro_rules! signal {
     ($callback:expr $(, $sig:expr)*) => {{
         use $crate::signals::SignalTrait;
+        use std::cell::RefCell;
         use std::rc::Rc;
 
         // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<dyn SignalTrait>)>; _] = [
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
             $({
                 let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))
@@ -94,7 +106,7 @@ macro_rules! signal {
 
         // register the signal as a dependency
         for add_dependency in add_deps {
-            add_dependency(Rc::new(signal.clone()));
+            add_dependency(signal.0.clone());
         }
 
         // return the signal
@@ -124,9 +136,6 @@ where
     }
 }
 
-// TODO: must add a signal top level that any other signal depend on, so that I can drop that one
-// TODO: refactor folders
-
 //////////////////////////////////////////////////////////// TESTS
 
 // TODO: setup tests signals (maybe do async first!)
@@ -136,14 +145,30 @@ mod tests {
 
     wasm_bindgen_test_configure!(run_in_browser);
 
-    #[wasm_bindgen_test]
-    fn delete_me() {
-        // TODO: change this
-        let mut signal1 = signal!(|| 5u32);
-        let signal2 = signal!(|| 10u64);
-        let _sig1 = signal1.clone();
-        let signal3 = signal!(|t1: &u32, t2: &u64| { *t1 as u64 + *t2 }, _sig1, signal2);
+    // CREATE
 
-        signal1.run();
+    #[wasm_bindgen_test]
+    async fn dependency_simple() {
+        let sig_root = signal!(|| 1_u32);
+        let sig_depth1 = signal!(|t: &u32| t + 1, sig_root);
+        let sig_depth2 = signal!(|t: &u32| t + 1, sig_depth1);
+
+        assert_eq!(*sig_depth2.get(), 3);
     }
+
+    // remember, for more than 1 variable we batch in microqueue!
+    #[wasm_bindgen_test]
+    async fn dependency_diamond() {
+        let sig_root = signal!(|| 1_u32);
+        let _sig_root = sig_root.clone();
+        let sig_1 = signal!(|t: &u32| t + 1, sig_root);
+        let sig_2 = signal!(|t: &u32| t + 3, _sig_root);
+        let sig_leaf = signal!(|t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
+
+        assert_eq!(*sig_leaf.get(), 6);
+    }
+
+    // DEPENDENCY
+
+    // TODO: from here
 }

@@ -23,7 +23,7 @@ macro_rules! __to_str {
     };
 }
 
-/// Empty promise that can be used to yield back to the event loop
+/// Return an empty promise. It can be used to yield control to the event loop.
 pub fn yield_ev() -> Promise {
     Promise::resolve(&JsValue::NULL)
 }

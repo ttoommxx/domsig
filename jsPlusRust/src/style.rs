@@ -86,11 +86,19 @@ mod tests {
 
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::HtmlElement;
+    use web_sys::{CssStyleDeclaration, DocumentFragment, HtmlElement};
 
     use crate::{html, signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
+
+    fn _get_style(frag: &DocumentFragment) -> CssStyleDeclaration {
+        frag.first_child()
+            .unwrap()
+            .dyn_into::<HtmlElement>()
+            .unwrap()
+            .style()
+    }
 
     // STYLING TESTS
 
@@ -98,12 +106,7 @@ mod tests {
     fn set_style() {
         let st = style! {"height": "5px"};
         let frag = html!(<p st>"text"</p>);
-        let st_child = frag
-            .first_child()
-            .unwrap()
-            .dyn_into::<HtmlElement>()
-            .unwrap()
-            .style();
+        let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("5px"));
     }
 
@@ -111,12 +114,7 @@ mod tests {
     fn set_2_styles() {
         let st = style! { "height": 5, "opacity": 0.9 };
         let frag = html!(<img st/>);
-        let st_child = frag
-            .first_child()
-            .unwrap()
-            .dyn_into::<HtmlElement>()
-            .unwrap()
-            .style();
+        let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
 
@@ -125,7 +123,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_change_style() {
         let opacity = Cell::new(0.9);
-        let signal = signal!(|| {
+        let mut signal = signal!(|| {
             if opacity.get() > 0.5 {
                 opacity.set(0.1);
             } else {
@@ -134,34 +132,62 @@ mod tests {
             style! { "opacity": (opacity.get()) }
         });
 
-        let frag = html!(<img signal/>);
-        let st_child = frag
-            .first_child()
-            .unwrap()
-            .dyn_into::<HtmlElement>()
-            .unwrap()
-            .style();
+        let frag = html!(<img style="opacity: 0.2;" signal/>);
+        let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
         signal.run();
         yield_ev().await;
-        let st_child = frag
-            .first_child()
-            .unwrap()
-            .dyn_into::<HtmlElement>()
-            .unwrap()
-            .style();
+        let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
 
     #[wasm_bindgen_test]
-    fn template_remove_style() {
-        // TODO: implement me, the styles should match entirely
+    async fn template_remove_style() {
+        let exec = Cell::new(true);
+        let mut signal = signal!(|| {
+            if exec.get() {
+                exec.set(false);
+                style! { "opacity": "0.1" }
+            } else {
+                style! { "opacity": "" }
+            }
+        });
+
+        let frag = html!(<img signal/>);
+        let st_child = _get_style(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+
+        // re-run and check that is changing the style
+        signal.run();
+        yield_ev().await;
+        let st_child = _get_style(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
     }
 
     #[wasm_bindgen_test]
-    fn template_add_style() {
-        // same as above
+    async fn template_add_style() {
+        let exec = Cell::new(true);
+        let mut signal = signal!(|| {
+            if exec.get() {
+                exec.set(false);
+                style! { "opacity": "0.1" }
+            } else {
+                style! { "height": "4px" }
+            }
+        });
+
+        let frag = html!(<img signal/>);
+        let st_child = _get_style(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+        assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
+
+        // re-run and check that is changing the style
+        signal.run();
+        yield_ev().await;
+        let st_child = _get_style(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+        assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));
     }
 }
