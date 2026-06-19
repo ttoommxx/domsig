@@ -7,30 +7,6 @@ use wasm_bindgen::{
 use web_sys::{Document, DocumentFragment, Element, Node, window};
 use web_sys::{console, js_sys::Array};
 
-//////////////////////////////////////////////////////////// UTILS
-
-/// Return document from window.
-pub(crate) fn doc() -> Document {
-    window()
-        .expect("No window found")
-        .document()
-        .expect("No document found")
-}
-
-/// Convert an identifier or a literal to a str.
-#[macro_export]
-macro_rules! __to_str {
-    ($i:ident) => {
-        stringify!($i)
-    };
-    ($i:literal) => {
-        $i
-    };
-    ($($tt:tt)*) => {
-        compile_error!("Cannot convert token to string.");
-    };
-}
-
 //////////////////////////////////////////////////////////// INTO NODES
 
 /// This trait is necessary for passing structs to the macro templating "H".
@@ -244,7 +220,7 @@ macro_rules! html {
         use web_sys::DocumentFragment;
 
         (|| -> Result<DocumentFragment, JsValue> {
-            let fragment = $crate::template::doc().create_document_fragment();
+            let fragment = $crate::utils::doc().create_document_fragment();
             $crate::_H_nodes!([fragment __f,], $($tt)*);
             Ok(fragment)
         })().expect("Could not create the node")
@@ -259,7 +235,7 @@ macro_rules! _H_nodes {
         <!-- $text:tt --> $($tt:tt)*
     ) => {{
         let text = $text; // evalute the expression
-        let comment = $crate::template::doc().create_comment(&text);
+        let comment = $crate::utils::doc().create_comment(&text);
         $n.append_child(&comment)?;
         $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
@@ -283,7 +259,7 @@ macro_rules! _H_nodes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         < $tag:tt $($tt:tt)*
     ) => {{
-        let node = $crate::template::doc().create_element($crate::__to_str!($tag))?;
+        let node = $crate::utils::doc().create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
         $crate::_H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
@@ -351,7 +327,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node};
 
-    use crate::template::doc;
+    use crate::utils::doc;
 
     trait ListChildren {
         fn list_children(&self) -> Vec<Node>;

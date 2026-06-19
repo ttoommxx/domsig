@@ -42,7 +42,7 @@ mod tests {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{html, refs::Ref, template::doc};
+    use crate::{html, refs::Ref, utils::doc};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

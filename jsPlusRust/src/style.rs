@@ -88,7 +88,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
 
-    use crate::{html, signal};
+    use crate::{html, signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -123,7 +123,7 @@ mod tests {
     // TEMPLATING TESTS
 
     #[wasm_bindgen_test]
-    fn template_change_style() {
+    async fn template_change_style() {
         let opacity = Cell::new(0.9);
         let signal = signal!(|| {
             if opacity.get() > 0.5 {
@@ -145,6 +145,7 @@ mod tests {
 
         // re-run and check that is changing the style
         signal.run();
+        yield_ev().await;
         let st_child = frag
             .first_child()
             .unwrap()

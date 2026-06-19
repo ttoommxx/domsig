@@ -4,7 +4,7 @@ use std::{
 };
 
 use wasm_bindgen::prelude::JsValue;
-use web_sys::{Element, console};
+use web_sys::{Element, console, js_sys::futures::spawn_local};
 
 use crate::template::ParseAttr;
 
@@ -12,25 +12,27 @@ use crate::template::ParseAttr;
 
 pub(crate) struct SignalInteral<R, F> {
     pub(crate) callback: F,
-    pub(crate) output: RefCell<R>,
-    pub(crate) dependencies: RefCell<Vec<Rc<dyn SignalTrait>>>,
+    pub(crate) output: R,
+    pub(crate) dependencies: Vec<Rc<dyn SignalTrait>>,
 }
 
 pub(crate) trait SignalTrait {
-    fn run(&self);
+    fn _run(&self);
 }
 
-impl<R, F> SignalTrait for SignalInteral<R, F>
+impl<R, F> SignalTrait for Signal<R, F>
 where
     F: Fn() -> R,
     R: PartialEq,
 {
-    fn run(&self) {
-        let res = (self.callback)();
-        if &res != &*self.output.borrow() {
-            *self.output.borrow_mut() = res;
-            for sig in &*self.dependencies.borrow() {
-                sig.run();
+    fn _run(&self) {
+        let mut sig = self.0.borrow_mut();
+        let res = (sig.callback)();
+        if &res != &sig.output {
+            sig.output = res;
+            for dep in &sig.dependencies {
+                let dep = dep.clone();
+                spawn_local(async move { dep._run() })
             }
         }
     }
@@ -38,7 +40,7 @@ where
 
 //////////////////////////////////////////////////////////// SIGNAL APIS
 
-pub struct Signal<R, F>(pub(crate) Rc<SignalInteral<R, F>>);
+pub struct Signal<R, F>(pub(crate) Rc<RefCell<SignalInteral<R, F>>>);
 
 impl<R, F> Clone for Signal<R, F> {
     fn clone(&self) -> Self {
@@ -52,30 +54,31 @@ where
     R: PartialEq,
 {
     pub fn get(&self) -> Ref<'_, R> {
-        self.0.output.borrow()
+        Ref::map(self.0.borrow(), |s| &s.output)
     }
+
     pub fn run(&self) {
-        SignalTrait::run(&self.0 as &SignalInteral<_, _>);
+        self._run();
     }
 
     pub(crate) fn new(callback: F) -> Self {
-        Self(Rc::new(SignalInteral {
-            output: RefCell::new(callback()),
+        Self(Rc::new(RefCell::new(SignalInteral {
+            output: callback(),
             callback,
-            dependencies: RefCell::new(Vec::new()),
-        }))
+            dependencies: Vec::new(),
+        })))
     }
 
     pub(crate) fn add_dependency(&self, sig: Rc<dyn SignalTrait>) {
-        self.0.dependencies.borrow_mut().push(sig);
+        self.0.borrow_mut().dependencies.push(sig);
     }
 }
 
 #[macro_export]
 macro_rules! signal {
     ($callback:expr $(, $sig:expr)*) => {{
-        use std::rc::Rc;
         use $crate::signals::SignalTrait;
+        use std::rc::Rc;
 
         // save callbacks to add the signal to parent signals
         let add_deps: [Box<dyn FnOnce(Rc<dyn SignalTrait>)>; _] = [
@@ -91,7 +94,7 @@ macro_rules! signal {
 
         // register the signal as a dependency
         for add_dependency in add_deps {
-            add_dependency(signal.0.clone());
+            add_dependency(Rc::new(signal.clone()));
         }
 
         // return the signal
