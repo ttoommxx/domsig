@@ -1,28 +1,22 @@
 use std::{
     cell::{Ref, RefCell},
+    marker::PhantomData,
     rc::Rc,
 };
 
+use async_trait::async_trait;
 use wasm_bindgen::prelude::JsValue;
 use web_sys::{Element, console, js_sys::futures::spawn_local};
 
-use crate::template::ParseAttr;
+use crate::{
+    signals::{_SignalSync, Signal, SignalInteral, SignalTrait},
+    template::ParseAttr,
+};
 
-//////////////////////////////////////////////////////////// Internal structure and traits
+//////////////////////////////////////////////////////////// Trait implementation
 
-pub(crate) trait SignalTrait {
-    fn run(&mut self);
-    fn queued(&mut self) -> &mut bool;
-}
-
-pub(crate) struct SignalInteral<R, F> {
-    pub(crate) callback: F,
-    pub(crate) value: R,
-    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
-    pub(crate) is_queued: bool,
-}
-
-impl<R, F> SignalTrait for SignalInteral<R, F>
+#[async_trait(?Send)]
+impl<R, F> SignalTrait for SignalInteral<R, F, _SignalSync>
 where
     F: Fn() -> R,
     R: PartialEq,
@@ -32,37 +26,45 @@ where
         if res != self.value {
             self.value = res;
             for dep in &self.dependencies {
+                let mut _dep = dep.borrow_mut();
                 // if not queued, move execution to the microqueue
-                if !*dep.borrow_mut().queued() {
-                    *dep.borrow_mut().queued() = true;
+                if !_dep.is_queued() {
+                    _dep.set_queue(true);
                     let dep = dep.clone();
-                    spawn_local(async move { dep.borrow_mut().run() })
+                    spawn_local(async move {
+                        let mut _dep = dep.borrow_mut();
+                        _dep.run_async().await;
+                        _dep.set_queue(false);
+                    })
                 }
             }
         }
-        *self.queued() = false;
     }
 
-    fn queued(&mut self) -> &mut bool {
-        &mut self.is_queued
+    async fn run_async(&mut self) {
+        self.run();
     }
-}
 
-//////////////////////////////////////////////////////////// Signals APIs
+    fn is_queued(&self) -> bool {
+        self.is_queued
+    }
 
-pub struct Signal<R, F>(pub(crate) Rc<RefCell<SignalInteral<R, F>>>);
-
-impl<R, F> Clone for Signal<R, F> {
-    fn clone(&self) -> Self {
-        Signal(self.0.clone())
+    fn set_queue(&mut self, value: bool) {
+        self.is_queued = value;
     }
 }
 
-impl<R, F> Signal<R, F>
+//////////////////////////////////////////////////////////// APIs
+
+impl<R, F> Signal<R, F, _SignalSync>
 where
     F: Fn() -> R,
     R: PartialEq,
 {
+    pub fn get(&self) -> Ref<'_, R> {
+        Ref::map(self.0.borrow(), |s| &s.value)
+    }
+
     pub fn run(&mut self) {
         self.0.borrow_mut().run();
     }
@@ -74,11 +76,8 @@ where
             callback,
             dependencies: Vec::new(),
             is_queued: false,
+            _type: PhantomData,
         })))
-    }
-
-    pub fn get(&self) -> Ref<'_, R> {
-        Ref::map(self.0.borrow(), |s| &s.value)
     }
 
     pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
@@ -86,10 +85,12 @@ where
     }
 }
 
+//////////////////////////////////////////////////////////// Generating macro
+
 #[macro_export]
 macro_rules! signal {
     ($callback:expr $(, $sig:expr)*) => {{
-        use $crate::signals::{SignalTrait, Signal};
+        use $crate::signals::{SignalTrait, Signal, _SignalSync};
         use std::cell::RefCell;
         use std::rc::Rc;
 
@@ -103,7 +104,7 @@ macro_rules! signal {
 
         // create the signal
         let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
-        let signal = Signal::new(sig_callback);
+        let signal = Signal::<_, _, _SignalSync>::new(sig_callback);
 
         // register the signal as a dependency
         for add_dependency in add_deps {
@@ -117,7 +118,7 @@ macro_rules! signal {
 
 //////////////////////////////////////////////////////////// Templating
 
-impl<F> ParseAttr for Signal<String, F>
+impl<F> ParseAttr for Signal<String, F, _SignalSync>
 where
     F: Fn() -> String + 'static,
 {
@@ -137,7 +138,7 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////// TESTS
+//////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
 mod tests {

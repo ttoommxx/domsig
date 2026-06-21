@@ -3,7 +3,11 @@ use std::collections::HashMap;
 use wasm_bindgen::{JsCast, prelude::JsValue};
 use web_sys::{Element, HtmlElement, console};
 
-use crate::{signal, signals::Signal, template::ParseAttrExpr};
+use crate::{
+    signal,
+    signals::{_SignalSync, Signal},
+    template::ParseAttrExpr,
+};
 
 //////////////////////////////////////////////////////////// STYLE
 
@@ -56,7 +60,7 @@ impl ParseAttrExpr for Style {
 
 //////////////////////////////////////////////////////////// TEMPLATING
 
-impl<F> ParseAttrExpr for Signal<Style, F>
+impl<F> ParseAttrExpr for Signal<Style, F, _SignalSync>
 where
     F: Fn() -> Style + 'static,
 {
@@ -78,7 +82,7 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////// TESTS
+//////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
 mod tests {

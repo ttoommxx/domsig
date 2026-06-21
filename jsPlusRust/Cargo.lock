@@ -162,6 +162,7 @@ dependencies = [
 name = "jsPlusRust"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "futures",
  "wasm-bindgen",
  "wasm-bindgen-test",

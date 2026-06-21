@@ -1,23 +1,59 @@
 use std::{
     cell::{Ref, RefCell},
+    marker::PhantomData,
     rc::Rc,
 };
 
+use async_trait::async_trait;
 use wasm_bindgen::JsValue;
 use web_sys::{Element, console, js_sys::futures::spawn_local};
 
-use crate::{signal, signals::SignalTrait, template::ParseAttr};
+use crate::{
+    signal,
+    signals::{_SignalAsync, SignalInteral, SignalTrait},
+    template::ParseAttr,
+};
 
-//////////////////////////////////////////////////////////// Internal structure and traits
+//////////////////////////////////////////////////////////// Trait implementation
 
-struct ResourceInteral<R, F> {
-    callback: F,
-    value: R,
-    // dependencies are actually normal signals so use the usual trait here
-    dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
+#[async_trait(?Send)]
+impl<R, F> SignalTrait for SignalInteral<R, F, _SignalAsync>
+where
+    F: AsyncFn() -> R,
+    R: PartialEq,
+{
+    fn run(&mut self) {}
+
+    async fn run_async(&mut self) {
+        let res = (self.callback)().await;
+        if res != self.value {
+            self.value = res;
+            for dep in &self.dependencies {
+                let mut _dep = dep.borrow_mut();
+                // if not queued, move execution to the microqueue
+                if !_dep.is_queued() {
+                    _dep.set_queue(true);
+                    let dep = dep.clone();
+                    spawn_local(async move {
+                        let mut _dep = dep.borrow_mut();
+                        _dep.run_async().await;
+                        _dep.set_queue(false);
+                    })
+                }
+            }
+        }
+    }
+
+    fn is_queued(&self) -> bool {
+        self.is_queued
+    }
+
+    fn set_queue(&mut self, value: bool) {
+        self.is_queued = value;
+    }
 }
 
-pub struct Resource<R, F>(Rc<RefCell<ResourceInteral<R, F>>>);
+pub struct Resource<R, F>(Rc<RefCell<SignalInteral<R, F, _SignalAsync>>>);
 
 impl<R, F> Clone for Resource<R, F> {
     fn clone(&self) -> Self {
@@ -25,7 +61,7 @@ impl<R, F> Clone for Resource<R, F> {
     }
 }
 
-//////////////////////////////////////////////////////////// Resources APIs
+//////////////////////////////////////////////////////////// APIs
 
 impl<R, F> Resource<R, F>
 where
@@ -36,30 +72,22 @@ where
         Ref::map(self.0.borrow(), |s| &s.value)
     }
 
-    pub async fn new(callback: F) -> Self {
-        let value = callback().await;
-        Self(Rc::new(RefCell::new(ResourceInteral {
-            callback,
-            value,
-            dependencies: Vec::new(),
-        })))
-    }
-
     async fn run(&mut self) {
         // if I can't borrow (cause it is running), we skip execution
         if let Ok(mut _self) = self.0.try_borrow_mut() {
-            let res = (_self.callback)().await;
-            if res != _self.value {
-                _self.value = res;
-                for dep in &_self.dependencies {
-                    if !*dep.borrow_mut().queued() {
-                        *dep.borrow_mut().queued() = true;
-                        let dep = dep.clone();
-                        spawn_local(async move { dep.borrow_mut().run() })
-                    }
-                }
-            }
+            _self.run_async().await;
         }
+    }
+
+    pub async fn new(callback: F) -> Self {
+        let value = callback().await;
+        Self(Rc::new(RefCell::new(SignalInteral {
+            callback,
+            value,
+            dependencies: Vec::new(),
+            is_queued: false,
+            _type: PhantomData,
+        })))
     }
 
     pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
@@ -88,6 +116,8 @@ where
         Ok(())
     }
 }
+
+//////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
 mod tests {
