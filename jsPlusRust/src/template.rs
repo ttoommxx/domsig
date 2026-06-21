@@ -4,7 +4,7 @@ use wasm_bindgen::{
     JsCast, JsValue,
     prelude::{Closure, ScopedClosure, wasm_bindgen},
 };
-use web_sys::{Document, DocumentFragment, Element, Node, window};
+use web_sys::{DocumentFragment, Element, Node};
 use web_sys::{console, js_sys::Array};
 
 //////////////////////////////////////////////////////////// INTO NODES

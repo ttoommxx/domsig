@@ -88,7 +88,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{CssStyleDeclaration, DocumentFragment, HtmlElement};
 
-    use crate::{html, signal, utils::yield_ev};
+    use crate::{html, signal, utils::to_microq};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -138,7 +138,7 @@ mod tests {
 
         // re-run and check that is changing the style
         signal.run();
-        yield_ev().await;
+        to_microq(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
@@ -161,7 +161,7 @@ mod tests {
 
         // re-run and check that is changing the style
         signal.run();
-        yield_ev().await;
+        to_microq(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
     }
@@ -185,7 +185,7 @@ mod tests {
 
         // re-run and check that is changing the style
         signal.run();
-        yield_ev().await;
+        to_microq(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));

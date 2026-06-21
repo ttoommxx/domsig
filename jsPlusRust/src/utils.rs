@@ -1,5 +1,9 @@
-use wasm_bindgen::JsValue;
-use web_sys::{Document, js_sys::Promise, window};
+use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+use web_sys::{
+    Document,
+    js_sys::{self, Promise},
+    window,
+};
 
 /// Return document from window.
 pub(crate) fn doc() -> Document {
@@ -23,7 +27,19 @@ macro_rules! __to_str {
     };
 }
 
-/// Return an empty promise. It can be used to yield control to the event loop.
-pub fn yield_ev() -> Promise {
-    Promise::resolve(&JsValue::NULL)
+/// Yield control to the event loop n times.
+pub async fn to_microq(n: usize) {
+    for _ in 0..n {
+        let _ = Promise::resolve(&JsValue::NULL).await;
+    }
+}
+
+#[wasm_bindgen(inline_js = r#"
+export function to_macroq(ms) {
+    return new Promise(r => setTimeout(r, ms));
+}
+"#)]
+extern "C" {
+    /// Yield control to the event loop n times.
+    pub fn to_macroq(ms: u32) -> js_sys::Promise;
 }
