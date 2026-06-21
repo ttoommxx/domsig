@@ -1,14 +1,9 @@
-use std::{
-    cell::{Ref, RefCell},
-    marker::PhantomData,
-    rc::Rc,
-};
-
 use async_trait::async_trait;
 use wasm_bindgen::prelude::JsValue;
 use web_sys::{Element, console, js_sys::futures::spawn_local};
 
 use crate::{
+    signal,
     signals::{_SignalSync, Signal, SignalInteral, SignalTrait},
     template::ParseAttr,
 };
@@ -41,6 +36,7 @@ where
         }
     }
 
+    /// The internal callback is non async and so this is safe to run without concurrency problems
     async fn run_async(&mut self) {
         self.run();
     }
@@ -66,36 +62,6 @@ where
     }
 }
 
-#[macro_export]
-macro_rules! signal {
-    ($callback:expr $(, $sig:expr)*) => {{
-        use $crate::signals::{SignalTrait, Signal, _SignalSync};
-        use std::cell::RefCell;
-        use std::rc::Rc;
-
-        // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
-            $({
-                let sig_clone = $sig.clone();
-                Box::new(move |s| sig_clone.add_dependency(s))
-            },)*
-        ];
-
-        // create the signal
-        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
-        let value = sig_callback();
-        let signal = Signal::<_, _, _SignalSync>::new(sig_callback, value);
-
-        // register the signal as a dependency
-        for add_dependency in add_deps {
-            add_dependency(signal.0.clone());
-        }
-
-        // return the signal
-        signal
-    }};
-}
-
 //////////////////////////////////////////////////////////// Templating
 
 impl<F> ParseAttr for Signal<String, F, _SignalSync>
@@ -106,7 +72,7 @@ where
         // create a new signal that changes the value of the attribute at need
         let node_clone = node.clone();
         let attr_clone = attr.to_string();
-        signal!(
+        signal!(@s
             |v: &str| {
                 if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
                     console::error_1(&e);
@@ -129,6 +95,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
+    use crate::signal;
     use crate::utils::to_microq;
 
     wasm_bindgen_test_configure!(run_in_browser);
@@ -137,9 +104,9 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn dependency_simple() {
-        let sig_root = signal!(|| 1_u32);
-        let sig_depth1 = signal!(|t: &u32| t + 1, sig_root);
-        let sig_depth2 = signal!(|t: &u32| t + 1, sig_depth1);
+        let sig_root = signal!(@s || 1_u32);
+        let sig_depth1 = signal!(@s|t: &u32| t + 1, sig_root);
+        let sig_depth2 = signal!(@s|t: &u32| t + 1, sig_depth1);
 
         assert_eq!(*sig_depth2.get(), 3);
     }
@@ -147,11 +114,11 @@ mod tests {
     // remember, for more than 1 variable we batch in microqueue!
     #[wasm_bindgen_test]
     fn dependency_diamond() {
-        let sig_root = signal!(|| 1_u32);
+        let sig_root = signal!(@s|| 1_u32);
         let _sig_root = sig_root.clone();
-        let sig_1 = signal!(|t: &u32| t + 1, sig_root);
-        let sig_2 = signal!(|t: &u32| t + 3, _sig_root);
-        let sig_leaf = signal!(|t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
+        let sig_1 = signal!(@s|t: &u32| t + 1, sig_root);
+        let sig_2 = signal!(@s|t: &u32| t + 3, _sig_root);
+        let sig_leaf = signal!(@s|t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
 
         assert_eq!(*sig_leaf.get(), 6);
     }
@@ -161,7 +128,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn self_dependency() {
         let c = Cell::new(0);
-        let mut signal = signal!(|| {
+        let mut signal = signal!(@s|| {
             let mut v = c.get();
             v += 1;
             c.set(v);
@@ -175,14 +142,14 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
-        let mut sig_root = signal!(|| 1);
+        let mut sig_root = signal!(@s|| 1);
         let sig_root_clone = sig_root.clone();
         let sig_root_clone2 = sig_root.clone();
-        let sig_der_1 = signal!(|c: &i32| *c, sig_root_clone);
+        let sig_der_1 = signal!(@s|c: &i32| *c, sig_root_clone);
         let sig_der_1_clone = sig_der_1.clone();
-        let sig_der_2 = signal!(|c: &i32| { -*c }, sig_root_clone2);
+        let sig_der_2 = signal!(@s|c: &i32| { -*c }, sig_root_clone2);
         let sig_der_2_clone = sig_der_2.clone();
-        let _sig_leaf = signal!(
+        let _sig_leaf = signal!(@s
             |c1: &i32, c2: &i32| { *c1 + *c2 },
             sig_der_1_clone,
             sig_der_2_clone
@@ -190,7 +157,7 @@ mod tests {
         let runs = Rc::new(RefCell::new(0));
         let _runs = runs.clone();
 
-        let _sig_end = signal!(
+        let _sig_end = signal!(@s
             |_c1, _c2| { *_runs.borrow_mut() += 1 },
             sig_der_1,
             sig_der_2

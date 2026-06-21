@@ -1,5 +1,5 @@
-mod signals;
 mod signals_async;
+mod signals_sync;
 
 use std::{
     cell::{Ref, RefCell},
@@ -9,7 +9,7 @@ use std::{
 
 use async_trait::async_trait;
 
-//////////////////////////////////////////////////////////// Internal structure
+//////////////////////////////////////////////////////////// Structures
 
 pub(crate) struct _SignalSync;
 pub(crate) struct _SignalAsync;
@@ -30,9 +30,9 @@ pub(crate) trait SignalTrait {
     fn set_queue(&mut self, value: bool);
 }
 
-//////////////////////////////////////////////////////////// Signals and generic implementations
-
 pub struct Signal<R, F, _T>(pub(crate) Rc<RefCell<SignalInteral<R, F, _T>>>);
+
+//////////////////////////////////////////////////////////// Generic implementations
 
 impl<R, F, _T> Clone for Signal<R, F, _T> {
     fn clone(&self) -> Self {
@@ -58,4 +58,50 @@ impl<R, F, _T> Signal<R, F, _T> {
             _type: PhantomData,
         })))
     }
+}
+
+//////////////////////////////////////////////////////////// Signals macro
+
+#[macro_export]
+macro_rules! __specialize_signal {
+    (@s $callback:expr) => {{
+        let value = $callback();
+        Signal::<_, _, $crate::signals::_SignalSync>::new($callback, value)
+    }};
+    (@a $callback:expr) => {{
+        let value = $callback().await;
+        Signal::<_, _, $crate::signals::_SignalAsync>::new($callback, value)
+    }};
+    ($($tt:tt)*) => {
+        compile_error!("Signal type not recognized, choose between sync(s) or async(a).")
+    };
+}
+
+#[macro_export]
+macro_rules! signal {
+    (@$type:ident $callback:expr $(, $sig:expr)*) => {{
+        use $crate::signals::{SignalTrait, Signal};
+        use std::cell::RefCell;
+        use std::rc::Rc;
+
+        // save callbacks to add the signal to parent signals
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+            $({
+                let sig_clone = $sig.clone();
+                Box::new(move |s| sig_clone.add_dependency(s))
+            },)*
+        ];
+
+        // create the signal
+        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
+        let signal = $crate::__specialize_signal!(@$type sig_callback);
+
+        // register the signal as a dependency
+        for add_dependency in add_deps {
+            add_dependency(signal.0.clone());
+        }
+
+        // return the signal
+        signal
+    }};
 }

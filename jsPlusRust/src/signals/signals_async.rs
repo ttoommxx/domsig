@@ -1,9 +1,3 @@
-use std::{
-    cell::{Ref, RefCell},
-    marker::PhantomData,
-    rc::Rc,
-};
-
 use async_trait::async_trait;
 use wasm_bindgen::JsValue;
 use web_sys::{Element, console, js_sys::futures::spawn_local};
@@ -22,8 +16,10 @@ where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
+    /// N/A
     fn run(&mut self) {}
 
+    /// This function is not safe for concurrency so always trigger via "run" from Signal initially
     async fn run_async(&mut self) {
         let res = (self.callback)().await;
         if res != self.value {
@@ -68,36 +64,6 @@ where
     }
 }
 
-#[macro_export]
-macro_rules! signal_async {
-    ($callback:expr $(, $sig:expr)*) => { async {
-        use $crate::signals::{SignalTrait, Signal, _SignalAsync};
-        use std::cell::RefCell;
-        use std::rc::Rc;
-
-        // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
-            $({
-                let sig_clone = $sig.clone();
-                Box::new(move |s| sig_clone.add_dependency(s))
-            },)*
-        ];
-
-        // create the signal
-        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
-        let value = sig_callback().await;
-        let signal = Signal::<_, _, _SignalAsync>::new(sig_callback, value);
-
-        // register the signal as a dependency
-        for add_dependency in add_deps {
-            add_dependency(signal.0.clone());
-        }
-
-        // return the signal
-        signal
-    }};
-}
-
 //////////////////////////////////////////////////////////// Templating
 
 impl<F> ParseAttr for Signal<String, F, _SignalAsync>
@@ -108,7 +74,7 @@ where
         // create a new signal that changes the value of the attribute at need
         let node_clone = node.clone();
         let attr_clone = attr.to_string();
-        signal!(
+        signal!(@s
             |v: &str| {
                 if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
                     console::error_1(&e);
@@ -133,12 +99,11 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn one_async() {
-        let resource = signal_async!(async || {
+        let resource = signal!(@a async || {
             to_microq(2).await;
             5
-        })
-        .await;
-        let signal = signal!(|t| t + 1, resource);
+        });
+        let signal = signal!(@s |t| t + 1, resource);
 
         assert_eq!(*signal.get(), 6);
     }
@@ -146,16 +111,20 @@ mod tests {
     #[wasm_bindgen_test]
     async fn two_async() {
         let (r1, r2) = join!(
-            signal_async!(async || {
-                to_microq(2).await;
-                5
-            }),
-            signal_async!(async || {
-                to_microq(1).await;
-                3
-            })
+            async {
+                signal!(@a async || {
+                    to_microq(2).await;
+                    5
+                })
+            },
+            async {
+                signal!(@a async || {
+                    to_microq(1).await;
+                    3
+                })
+            }
         );
-        let signal = signal!(|t1, t2| t1 + t2, r1, r2);
+        let signal = signal!(@s |t1, t2| t1 + t2, r1, r2);
 
         assert_eq!(*signal.get(), 8);
     }
