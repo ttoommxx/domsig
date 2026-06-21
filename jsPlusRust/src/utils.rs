@@ -28,18 +28,24 @@ macro_rules! __to_str {
 }
 
 /// Yield control to the event loop n times.
-pub async fn to_microq(n: usize) {
+pub(crate) async fn yield_ev(n: usize) {
     for _ in 0..n {
         let _ = Promise::resolve(&JsValue::NULL).await;
     }
 }
 
 #[wasm_bindgen(inline_js = r#"
-export function to_macroq(ms) {
+export function js_setTimeout(ms) {
     return new Promise(r => setTimeout(r, ms));
 }
 "#)]
 extern "C" {
-    /// Yield control to the event loop n times.
-    pub fn to_macroq(ms: u32) -> js_sys::Promise;
+    pub(crate) fn js_setTimeout(ms: u32) -> js_sys::Promise;
+}
+
+/// Push current stack on the macro queue n times.
+pub(crate) async fn push_macroqueue(n: usize) {
+    for _ in 0..n {
+        let _ = js_setTimeout(0).await;
+    }
 }

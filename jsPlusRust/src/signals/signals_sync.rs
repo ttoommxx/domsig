@@ -96,7 +96,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::signal;
-    use crate::utils::to_microq;
+    use crate::utils::yield_ev;
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -105,8 +105,8 @@ mod tests {
     #[wasm_bindgen_test]
     fn dependency_simple() {
         let sig_root = signal!(@s || 1_u32);
-        let sig_depth1 = signal!(@s|t: &u32| t + 1, sig_root);
-        let sig_depth2 = signal!(@s|t: &u32| t + 1, sig_depth1);
+        let sig_depth1 = signal!(@s |t: &u32| t + 1, sig_root);
+        let sig_depth2 = signal!(@s |t: &u32| t + 1, sig_depth1);
 
         assert_eq!(*sig_depth2.get(), 3);
     }
@@ -114,11 +114,11 @@ mod tests {
     // remember, for more than 1 variable we batch in microqueue!
     #[wasm_bindgen_test]
     fn dependency_diamond() {
-        let sig_root = signal!(@s|| 1_u32);
+        let sig_root = signal!(@s || 1_u32);
         let _sig_root = sig_root.clone();
-        let sig_1 = signal!(@s|t: &u32| t + 1, sig_root);
-        let sig_2 = signal!(@s|t: &u32| t + 3, _sig_root);
-        let sig_leaf = signal!(@s|t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
+        let sig_1 = signal!(@s |t: &u32| t + 1, sig_root);
+        let sig_2 = signal!(@s |t: &u32| t + 3, _sig_root);
+        let sig_leaf = signal!(@s |t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
 
         assert_eq!(*sig_leaf.get(), 6);
     }
@@ -128,26 +128,26 @@ mod tests {
     #[wasm_bindgen_test]
     async fn self_dependency() {
         let c = Cell::new(0);
-        let mut signal = signal!(@s|| {
+        let mut signal = signal!(@s || {
             let mut v = c.get();
             v += 1;
             c.set(v);
             v
         });
         signal.run();
-        to_microq(1).await;
+        yield_ev(1).await;
 
         assert_eq!(*signal.get(), 2);
     }
 
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
-        let mut sig_root = signal!(@s|| 1);
+        let mut sig_root = signal!(@s || 1);
         let sig_root_clone = sig_root.clone();
         let sig_root_clone2 = sig_root.clone();
-        let sig_der_1 = signal!(@s|c: &i32| *c, sig_root_clone);
+        let sig_der_1 = signal!(@s |c: &i32| *c, sig_root_clone);
         let sig_der_1_clone = sig_der_1.clone();
-        let sig_der_2 = signal!(@s|c: &i32| { -*c }, sig_root_clone2);
+        let sig_der_2 = signal!(@s |c: &i32| { -*c }, sig_root_clone2);
         let sig_der_2_clone = sig_der_2.clone();
         let _sig_leaf = signal!(@s
             |c1: &i32, c2: &i32| { *c1 + *c2 },
@@ -164,7 +164,7 @@ mod tests {
         );
         sig_root.run();
 
-        to_microq(1).await;
+        yield_ev(1).await;
 
         assert_eq!(*runs.borrow(), 1);
     }

@@ -64,13 +64,19 @@ impl<R, F, _T> Signal<R, F, _T> {
 
 #[macro_export]
 macro_rules! __specialize_signal {
-    (@s $callback:expr) => {{
-        let value = $callback();
-        Signal::<_, _, $crate::signals::_SignalSync>::new($callback, value)
+    (@s $callback:expr $(, $sig:expr)*) => {{
+        let callback = move || {
+            ($callback)( $( &$sig.get(), )* )
+        };
+        let value = callback();
+        Signal::<_, _, $crate::signals::_SignalSync>::new(callback, value)
     }};
-    (@a $callback:expr) => {{
-        let value = $callback().await;
-        Signal::<_, _, $crate::signals::_SignalAsync>::new($callback, value)
+    (@a $callback:expr $(, $sig:expr)*) => {{
+        let callback = async move || {
+            ($callback)( $( &$sig.get(), )* ).await
+        };
+        let value = callback().await;
+        Signal::<_, _, $crate::signals::_SignalAsync>::new(callback, value)
     }};
     ($($tt:tt)*) => {
         compile_error!("Signal type not recognized, choose between sync(s) or async(a).")
@@ -93,8 +99,7 @@ macro_rules! signal {
         ];
 
         // create the signal
-        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
-        let signal = $crate::__specialize_signal!(@$type sig_callback);
+        let signal = $crate::__specialize_signal!(@$type $callback $(, $sig)*);
 
         // register the signal as a dependency
         for add_dependency in add_deps {

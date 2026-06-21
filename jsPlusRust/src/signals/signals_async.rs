@@ -90,20 +90,25 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signal, utils::to_microq};
+    use crate::{signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
     #[wasm_bindgen_test]
     async fn one_async() {
         let resource = signal!(@a async || {
-            to_microq(2).await;
+            yield_ev(2).await;
             5
         });
-        let signal = signal!(@s |t| t + 1, resource);
+        let signal = signal!(@s |t: &u32| t + 1, resource);
 
         assert_eq!(*signal.get(), 6);
     }
@@ -113,19 +118,48 @@ mod tests {
         let (r1, r2) = join!(
             async {
                 signal!(@a async || {
-                    to_microq(2).await;
+                    yield_ev(2).await;
                     5
                 })
             },
             async {
                 signal!(@a async || {
-                    to_microq(1).await;
+                    yield_ev(1).await;
                     3
                 })
             }
         );
-        let signal = signal!(@s |t1, t2| t1 + t2, r1, r2);
+        let signal = signal!(@s |t1: &u32, t2: &u32| t1 + t2, r1, r2);
 
         assert_eq!(*signal.get(), 8);
+    }
+
+    #[wasm_bindgen_test]
+    async fn diamond_shape() {
+        let r1 = signal!(@a async || 1_u32);
+        let _r1 = r1.clone();
+        let r2 = signal!(@a async |b: &u32| b+1, _r1);
+        let r3 = signal!(@a async |b: &u32| b+3, r1);
+        let r4 = signal!(@a async |c: &u32, d: &u32| c*d, r2, r3);
+
+        assert_eq!(*r4.get(), 8);
+    }
+
+    #[wasm_bindgen_test]
+    async fn retrigger() {
+        // TODO: implement root signals
+        // let c = Cell::new(0);
+        // let mut signal = signal!(@a async move || {
+        //     let t = c.get()+1;
+        //     c.set(t);
+        //     t
+        // });
+        // let _s = signal.clone();
+        // let signal2 = signal!(@a async |t: &u32| t*2, _s);
+
+        // signal.run().await;
+        // signal.run().await;
+
+        // assert_eq!(*signal2.get(), 8);
     }
 }
