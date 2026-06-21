@@ -61,31 +61,10 @@ where
     F: Fn() -> R,
     R: PartialEq,
 {
-    pub fn get(&self) -> Ref<'_, R> {
-        Ref::map(self.0.borrow(), |s| &s.value)
-    }
-
     pub fn run(&mut self) {
         self.0.borrow_mut().run();
     }
-
-    pub(crate) fn new(callback: F) -> Self {
-        let value = callback();
-        Self(Rc::new(RefCell::new(SignalInteral {
-            value,
-            callback,
-            dependencies: Vec::new(),
-            is_queued: false,
-            _type: PhantomData,
-        })))
-    }
-
-    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
-        self.0.borrow_mut().dependencies.push(sig);
-    }
 }
-
-//////////////////////////////////////////////////////////// Generating macro
 
 #[macro_export]
 macro_rules! signal {
@@ -104,7 +83,8 @@ macro_rules! signal {
 
         // create the signal
         let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
-        let signal = Signal::<_, _, _SignalSync>::new(sig_callback);
+        let value = sig_callback();
+        let signal = Signal::<_, _, _SignalSync>::new(sig_callback, value);
 
         // register the signal as a dependency
         for add_dependency in add_deps {

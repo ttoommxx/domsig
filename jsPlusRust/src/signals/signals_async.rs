@@ -10,7 +10,7 @@ use web_sys::{Element, console, js_sys::futures::spawn_local};
 
 use crate::{
     signal,
-    signals::{_SignalAsync, SignalInteral, SignalTrait},
+    signals::{_SignalAsync, Signal, SignalInteral, SignalTrait},
     template::ParseAttr,
 };
 
@@ -53,51 +53,54 @@ where
     }
 }
 
-pub struct Resource<R, F>(Rc<RefCell<SignalInteral<R, F, _SignalAsync>>>);
-
-impl<R, F> Clone for Resource<R, F> {
-    fn clone(&self) -> Self {
-        Resource(self.0.clone())
-    }
-}
-
 //////////////////////////////////////////////////////////// APIs
 
-impl<R, F> Resource<R, F>
+impl<R, F> Signal<R, F, _SignalAsync>
 where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
-    pub fn get(&self) -> Ref<'_, R> {
-        Ref::map(self.0.borrow(), |s| &s.value)
-    }
-
     async fn run(&mut self) {
         // if I can't borrow (cause it is running), we skip execution
         if let Ok(mut _self) = self.0.try_borrow_mut() {
             _self.run_async().await;
         }
     }
+}
 
-    pub async fn new(callback: F) -> Self {
-        let value = callback().await;
-        Self(Rc::new(RefCell::new(SignalInteral {
-            callback,
-            value,
-            dependencies: Vec::new(),
-            is_queued: false,
-            _type: PhantomData,
-        })))
-    }
+#[macro_export]
+macro_rules! signal_async {
+    ($callback:expr $(, $sig:expr)*) => { async {
+        use $crate::signals::{SignalTrait, Signal, _SignalAsync};
+        use std::cell::RefCell;
+        use std::rc::Rc;
 
-    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
-        self.0.borrow_mut().dependencies.push(sig);
-    }
+        // save callbacks to add the signal to parent signals
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+            $({
+                let sig_clone = $sig.clone();
+                Box::new(move |s| sig_clone.add_dependency(s))
+            },)*
+        ];
+
+        // create the signal
+        let sig_callback = move || ($callback)( $( &*$sig.get(), )* );
+        let value = sig_callback().await;
+        let signal = Signal::<_, _, _SignalAsync>::new(sig_callback, value);
+
+        // register the signal as a dependency
+        for add_dependency in add_deps {
+            add_dependency(signal.0.clone());
+        }
+
+        // return the signal
+        signal
+    }};
 }
 
 //////////////////////////////////////////////////////////// Templating
 
-impl<F> ParseAttr for Resource<String, F>
+impl<F> ParseAttr for Signal<String, F, _SignalAsync>
 where
     F: AsyncFn() -> String + 'static,
 {
@@ -124,13 +127,13 @@ mod tests {
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signal, signals::Resource, utils::to_microq};
+    use crate::{signal, utils::to_microq};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
     #[wasm_bindgen_test]
     async fn one_async() {
-        let resource = Resource::new(async || {
+        let resource = signal_async!(async || {
             to_microq(2).await;
             5
         })
@@ -143,11 +146,11 @@ mod tests {
     #[wasm_bindgen_test]
     async fn two_async() {
         let (r1, r2) = join!(
-            Resource::new(async || {
+            signal_async!(async || {
                 to_microq(2).await;
                 5
             }),
-            Resource::new(async || {
+            signal_async!(async || {
                 to_microq(1).await;
                 3
             })
