@@ -1,12 +1,8 @@
 use async_trait::async_trait;
-use wasm_bindgen::JsValue;
-use web_sys::{Element, console, js_sys::futures::spawn_local};
+use web_sys::js_sys::futures::spawn_local;
 
-use crate::{
-    signal,
-    signals::{_SignalAsync, Signal, SignalInteral, SignalTrait},
-    template::ParseAttr,
-};
+use crate::__signal_propagate;
+use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInteral, SignalTrait};
 
 //////////////////////////////////////////////////////////// Trait implementation
 
@@ -16,28 +12,12 @@ where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
-    /// N/A
     fn run(&mut self) {}
 
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
     async fn run_async(&mut self) {
         let res = (self.callback)().await;
-        if res != self.value {
-            self.value = res;
-            for dep in &self.dependencies {
-                let mut _dep = dep.borrow_mut();
-                // if not queued, move execution to the microqueue
-                if !_dep.is_queued() {
-                    _dep.set_queue(true);
-                    let dep = dep.clone();
-                    spawn_local(async move {
-                        let mut _dep = dep.borrow_mut();
-                        _dep.run_async().await;
-                        _dep.set_queue(false);
-                    })
-                }
-            }
-        }
+        __signal_propagate!(self, res);
     }
 
     fn is_queued(&self) -> bool {
@@ -56,6 +36,7 @@ where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
+    /// Run the signal with the current inputs
     async fn run(&mut self) {
         // if I can't borrow (cause it is running), we skip execution
         if let Ok(mut _self) = self.0.try_borrow_mut() {
@@ -64,25 +45,24 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////// Templating
-
-impl<F> ParseAttr for Signal<String, F, _SignalAsync>
+impl<R, F, I> Signal<R, F, (_RootSignalAsync, I)>
 where
-    F: AsyncFn() -> String + 'static,
+    F: AsyncFn(I) -> R,
+    R: PartialEq,
 {
-    fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
-        // create a new signal that changes the value of the attribute at need
-        let node_clone = node.clone();
-        let attr_clone = attr.to_string();
-        signal!(@s
-            |v: &str| {
-                if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
-                    console::error_1(&e);
-                }
-            },
-            self
-        );
-        Ok(())
+    /// Create a new async root signals
+    pub async fn async_root(callback: F, init: I) -> Self {
+        let value = callback(init).await;
+        Self::_new(callback, value)
+    }
+
+    /// Run the signal with the provided inputs
+    pub async fn run(&mut self, input: I) {
+        // Async signals are not safe from race conditions, so we don't run them if they are borrowed
+        if let Ok(mut _self) = self.0.try_borrow_mut() {
+            let res = (_self.callback)(input).await;
+            __signal_propagate!(_self, res);
+        }
     }
 }
 
@@ -90,15 +70,10 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
-
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signal, utils::yield_ev};
+    use crate::{signal, signals::Signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -136,7 +111,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn diamond_shape() {
-        let r1 = signal!(@a async || 1_u32);
+        let r1 = Signal::async_root(async |v| v + 1, 0_u32).await;
         let _r1 = r1.clone();
         let r2 = signal!(@a async |b: &u32| b+1, _r1);
         let r3 = signal!(@a async |b: &u32| b+3, r1);
@@ -147,19 +122,15 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn retrigger() {
-        // TODO: implement root signals
-        // let c = Cell::new(0);
-        // let mut signal = signal!(@a async move || {
-        //     let t = c.get()+1;
-        //     c.set(t);
-        //     t
-        // });
-        // let _s = signal.clone();
-        // let signal2 = signal!(@a async |t: &u32| t*2, _s);
+        let mut r1 = Signal::async_root(async |v| v + 1, 0_u32).await;
+        let _r1 = r1.clone();
+        let r2 = signal!(@a async |t: &u32| t*2, _r1);
 
-        // signal.run().await;
-        // signal.run().await;
+        assert_eq!(*r2.get(), 2);
 
-        // assert_eq!(*signal2.get(), 8);
+        r1.run(2).await;
+        // need to wait, we push new signal callbacks on the micro queue
+        yield_ev(1).await;
+        assert_eq!(*r2.get(), 6);
     }
 }

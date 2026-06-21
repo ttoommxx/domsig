@@ -1,11 +1,9 @@
 use async_trait::async_trait;
-use wasm_bindgen::prelude::JsValue;
-use web_sys::{Element, console, js_sys::futures::spawn_local};
+use web_sys::js_sys::futures::spawn_local;
 
 use crate::{
-    signal,
-    signals::{_SignalSync, Signal, SignalInteral, SignalTrait},
-    template::ParseAttr,
+    __signal_propagate,
+    signals::{_RootSignalSync, _SignalSync, Signal, SignalInteral, SignalTrait},
 };
 
 //////////////////////////////////////////////////////////// Trait implementation
@@ -18,22 +16,7 @@ where
 {
     fn run(&mut self) {
         let res = (self.callback)();
-        if res != self.value {
-            self.value = res;
-            for dep in &self.dependencies {
-                let mut _dep = dep.borrow_mut();
-                // if not queued, move execution to the microqueue
-                if !_dep.is_queued() {
-                    _dep.set_queue(true);
-                    let dep = dep.clone();
-                    spawn_local(async move {
-                        let mut _dep = dep.borrow_mut();
-                        _dep.run_async().await;
-                        _dep.set_queue(false);
-                    })
-                }
-            }
-        }
+        __signal_propagate!(self, res);
     }
 
     /// The internal callback is non async and so this is safe to run without concurrency problems
@@ -57,30 +40,28 @@ where
     F: Fn() -> R,
     R: PartialEq,
 {
+    /// Run the signal with the current inputs
     pub fn run(&mut self) {
         self.0.borrow_mut().run();
     }
 }
 
-//////////////////////////////////////////////////////////// Templating
-
-impl<F> ParseAttr for Signal<String, F, _SignalSync>
+impl<R, F, I> Signal<R, F, (_RootSignalSync, I)>
 where
-    F: Fn() -> String + 'static,
+    F: Fn(I) -> R,
+    R: PartialEq,
 {
-    fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
-        // create a new signal that changes the value of the attribute at need
-        let node_clone = node.clone();
-        let attr_clone = attr.to_string();
-        signal!(@s
-            |v: &str| {
-                if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
-                    console::error_1(&e);
-                }
-            },
-            self
-        );
-        Ok(())
+    /// Create a new root signals
+    pub fn root(callback: F, init: I) -> Self {
+        let value = callback(init);
+        Self::_new(callback, value)
+    }
+
+    /// Run the signal with the provided input
+    pub fn run(&mut self, input: I) {
+        let mut _self = self.0.borrow_mut();
+        let res = (_self.callback)(input);
+        __signal_propagate!(_self, res);
     }
 }
 
@@ -88,15 +69,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        cell::{Cell, RefCell},
-        rc::Rc,
-    };
+    use std::{cell::RefCell, rc::Rc};
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::signal;
     use crate::utils::yield_ev;
+    use crate::{signal, signals::Signal};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -104,7 +82,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn dependency_simple() {
-        let sig_root = signal!(@s || 1_u32);
+        let sig_root = Signal::root(|t: u32| t + 1, 0);
         let sig_depth1 = signal!(@s |t: &u32| t + 1, sig_root);
         let sig_depth2 = signal!(@s |t: &u32| t + 1, sig_depth1);
 
@@ -127,17 +105,12 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn self_dependency() {
-        let c = Cell::new(0);
-        let mut signal = signal!(@s || {
-            let mut v = c.get();
-            v += 1;
-            c.set(v);
-            v
-        });
-        signal.run();
-        yield_ev(1).await;
+        let mut v = 0;
+        let mut signal = Signal::root(|c| c + 1, v);
+        v += 2;
+        signal.run(v);
 
-        assert_eq!(*signal.get(), 2);
+        assert_eq!(*signal.get(), 3);
     }
 
     #[wasm_bindgen_test]
@@ -168,8 +141,4 @@ mod tests {
 
         assert_eq!(*runs.borrow(), 1);
     }
-
-    // ASYNC
-
-    // TODO: from here
 }
