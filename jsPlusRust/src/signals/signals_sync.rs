@@ -1,10 +1,6 @@
 use async_trait::async_trait;
-use web_sys::js_sys::futures::spawn_local;
 
-use crate::{
-    __signal_propagate,
-    signals::{_RootSignalSync, _SignalSync, Signal, SignalInteral, SignalTrait},
-};
+use crate::signals::{_RootSignalSync, _SignalSync, Signal, SignalInteral, SignalTrait};
 
 //////////////////////////////////////////////////////////// Trait implementation
 
@@ -16,7 +12,7 @@ where
 {
     fn run(&mut self) {
         let res = (self.callback)();
-        __signal_propagate!(self, res);
+        self.propagate(res);
     }
 
     /// The internal callback is non async and so this is safe to run without concurrency problems
@@ -24,17 +20,14 @@ where
         self.run();
     }
 
-    fn is_queued(&self) -> bool {
-        self.is_queued
-    }
-
-    fn set_queue(&mut self, value: bool) {
-        self.is_queued = value;
+    fn is_queued(&mut self) -> &mut bool {
+        &mut self.is_queued
     }
 }
 
 //////////////////////////////////////////////////////////// APIs
 
+/// Implementation for derived signals
 impl<R, F> Signal<R, F, _SignalSync>
 where
     F: Fn() -> R,
@@ -46,6 +39,7 @@ where
     }
 }
 
+/// Implementation for root signals
 impl<R, F, I> Signal<R, F, (_RootSignalSync, I)>
 where
     F: Fn(I) -> R,
@@ -54,14 +48,14 @@ where
     /// Create a new root signals
     pub fn root(callback: F, init: I) -> Self {
         let value = callback(init);
-        Self::_new(callback, value)
+        Self::new(callback, value)
     }
 
     /// Run the signal with the provided input
     pub fn run(&mut self, input: I) {
         let mut _self = self.0.borrow_mut();
         let res = (_self.callback)(input);
-        __signal_propagate!(_self, res);
+        _self.propagate(res);
     }
 }
 

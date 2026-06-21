@@ -159,7 +159,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "jsPlusRust"
+name = "js_plus_rust"
 version = "0.1.0"
 dependencies = [
  "async-trait",

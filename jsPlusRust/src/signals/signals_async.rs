@@ -1,8 +1,5 @@
-use async_trait::async_trait;
-use web_sys::js_sys::futures::spawn_local;
-
-use crate::__signal_propagate;
 use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInteral, SignalTrait};
+use async_trait::async_trait;
 
 //////////////////////////////////////////////////////////// Trait implementation
 
@@ -17,34 +14,32 @@ where
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
     async fn run_async(&mut self) {
         let res = (self.callback)().await;
-        __signal_propagate!(self, res);
+        self.propagate(res);
     }
 
-    fn is_queued(&self) -> bool {
-        self.is_queued
-    }
-
-    fn set_queue(&mut self, value: bool) {
-        self.is_queued = value;
+    fn is_queued(&mut self) -> &mut bool {
+        &mut self.is_queued
     }
 }
 
 //////////////////////////////////////////////////////////// APIs
 
+/// Implementation for derived signals
 impl<R, F> Signal<R, F, _SignalAsync>
 where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
     /// Run the signal with the current inputs
-    async fn run(&mut self) {
-        // if I can't borrow (cause it is running), we skip execution
+    pub async fn run(&mut self) {
+        // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
         if let Ok(mut _self) = self.0.try_borrow_mut() {
             _self.run_async().await;
         }
     }
 }
 
+/// Implementation for root signals
 impl<R, F, I> Signal<R, F, (_RootSignalAsync, I)>
 where
     F: AsyncFn(I) -> R,
@@ -53,7 +48,7 @@ where
     /// Create a new async root signals
     pub async fn async_root(callback: F, init: I) -> Self {
         let value = callback(init).await;
-        Self::_new(callback, value)
+        Self::new(callback, value)
     }
 
     /// Run the signal with the provided inputs
@@ -61,7 +56,7 @@ where
         // Async signals are not safe from race conditions, so we don't run them if they are borrowed
         if let Ok(mut _self) = self.0.try_borrow_mut() {
             let res = (_self.callback)(input).await;
-            __signal_propagate!(_self, res);
+            _self.propagate(res);
         }
     }
 }

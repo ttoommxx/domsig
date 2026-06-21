@@ -66,11 +66,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
 
-    use crate::{
-        html, signal,
-        signals::Signal,
-        utils::{push_macroqueue, yield_ev},
-    };
+    use crate::{html, signal, signals::Signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
