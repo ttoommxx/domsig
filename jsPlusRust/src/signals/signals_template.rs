@@ -15,7 +15,7 @@ macro_rules! _impl_ParseAttr_adapt {
             // create a new signal that changes the value of the attribute at need
             let node_clone = node.clone();
             let attr_clone = attr.to_string();
-            signal!(@s
+            signal!(@sync
                 |v: &str| {
                     if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
                         console::error_1(&e);
@@ -74,7 +74,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn root_sync() {
-        let signal = Signal::root(|t| format!("{t}px"), 9);
+        let signal = signal!(@root |t| format!("{t}px"), 9);
         let frag = html!(<p height=signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let text = first_child.get_attribute("height");
@@ -83,7 +83,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_async() {
-        let mut signal = Signal::async_root(async |t| format!("{t}px"), 9).await;
+        let mut signal = signal!(@aroot async |t| format!("{t}px"), 9).await;
         let _signal = signal.clone();
         let frag = html!(<p height=_signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -96,9 +96,9 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_multiple() {
-        let mut signal = Signal::async_root(async |t| t * 2, 2).await;
+        let mut signal = signal!(@aroot async |t| t * 2, 2).await;
         let _signal = signal.clone();
-        let signal2 = signal!(@a async |s| format!("{s}px"), _signal);
+        let signal2 = signal!(@async async |s| format!("{s}px"), _signal).await;
         let frag = html!(<p width=signal2>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 

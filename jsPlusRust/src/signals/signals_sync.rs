@@ -45,12 +45,6 @@ where
     F: Fn(I) -> R,
     R: PartialEq,
 {
-    /// Create a new root signals
-    pub fn root(callback: F, init: I) -> Self {
-        let value = callback(init);
-        Self::new(callback, value)
-    }
-
     /// Run the signal with the provided input
     pub fn run(&mut self, input: I) {
         let mut _self = self.0.borrow_mut();
@@ -76,9 +70,9 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn dependency_simple() {
-        let sig_root = Signal::root(|t: u32| t + 1, 0);
-        let sig_depth1 = signal!(@s |t: &u32| t + 1, sig_root);
-        let sig_depth2 = signal!(@s |t: &u32| t + 1, sig_depth1);
+        let sig_root = signal!(@root |t: u32| t + 1, 0);
+        let sig_depth1 = signal!(@sync |t: &u32| t + 1, sig_root);
+        let sig_depth2 = signal!(@sync |t: &u32| t + 1, sig_depth1);
 
         assert_eq!(*sig_depth2.get(), 3);
     }
@@ -86,11 +80,11 @@ mod tests {
     // remember, for more than 1 variable we batch in microqueue!
     #[wasm_bindgen_test]
     fn dependency_diamond() {
-        let sig_root = signal!(@s || 1_u32);
+        let sig_root = signal!(@sync || 1_u32);
         let _sig_root = sig_root.clone();
-        let sig_1 = signal!(@s |t: &u32| t + 1, sig_root);
-        let sig_2 = signal!(@s |t: &u32| t + 3, _sig_root);
-        let sig_leaf = signal!(@s |t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
+        let sig_1 = signal!(@sync |t: &u32| t + 1, sig_root);
+        let sig_2 = signal!(@sync |t: &u32| t + 3, _sig_root);
+        let sig_leaf = signal!(@sync |t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
 
         assert_eq!(*sig_leaf.get(), 6);
     }
@@ -100,7 +94,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn self_dependency() {
         let mut v = 0;
-        let mut signal = Signal::root(|c| c + 1, v);
+        let mut signal = signal!(@root |c| c + 1, v);
         v += 2;
         signal.run(v);
 
@@ -109,14 +103,14 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
-        let mut sig_root = signal!(@s || 1);
+        let mut sig_root = signal!(@sync || 1);
         let sig_root_clone = sig_root.clone();
         let sig_root_clone2 = sig_root.clone();
-        let sig_der_1 = signal!(@s |c: &i32| *c, sig_root_clone);
+        let sig_der_1 = signal!(@sync |c: &i32| *c, sig_root_clone);
         let sig_der_1_clone = sig_der_1.clone();
-        let sig_der_2 = signal!(@s |c: &i32| { -*c }, sig_root_clone2);
+        let sig_der_2 = signal!(@sync |c: &i32| { -*c }, sig_root_clone2);
         let sig_der_2_clone = sig_der_2.clone();
-        let _sig_leaf = signal!(@s
+        let _sig_leaf = signal!(@sync
             |c1: &i32, c2: &i32| { *c1 + *c2 },
             sig_der_1_clone,
             sig_der_2_clone
@@ -124,7 +118,7 @@ mod tests {
         let runs = Rc::new(RefCell::new(0));
         let _runs = runs.clone();
 
-        let _sig_end = signal!(@s
+        let _sig_end = signal!(@sync
             |_c1, _c2| { *_runs.borrow_mut() += 1 },
             sig_der_1,
             sig_der_2

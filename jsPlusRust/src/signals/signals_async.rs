@@ -45,12 +45,6 @@ where
     F: AsyncFn(I) -> R,
     R: PartialEq,
 {
-    /// Create a new async root signals
-    pub async fn async_root(callback: F, init: I) -> Self {
-        let value = callback(init).await;
-        Self::new(callback, value)
-    }
-
     /// Run the signal with the provided inputs
     pub async fn run(&mut self, input: I) {
         // Async signals are not safe from race conditions, so we don't run them if they are borrowed
@@ -74,11 +68,12 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn one_async() {
-        let resource = signal!(@a async || {
+        let resource = signal!(@async async || {
             yield_ev(2).await;
             5
-        });
-        let signal = signal!(@s |t: &u32| t + 1, resource);
+        })
+        .await;
+        let signal = signal!(@sync |t: &u32| t + 1, resource);
 
         assert_eq!(*signal.get(), 6);
     }
@@ -86,40 +81,36 @@ mod tests {
     #[wasm_bindgen_test]
     async fn two_async() {
         let (r1, r2) = join!(
-            async {
-                signal!(@a async || {
-                    yield_ev(2).await;
-                    5
-                })
-            },
-            async {
-                signal!(@a async || {
-                    yield_ev(1).await;
-                    3
-                })
-            }
+            signal!(@async async || {
+                yield_ev(2).await;
+                5
+            }),
+            signal!(@async async || {
+                yield_ev(1).await;
+                3
+            })
         );
-        let signal = signal!(@s |t1: &u32, t2: &u32| t1 + t2, r1, r2);
+        let signal = signal!(@sync |t1: &u32, t2: &u32| t1 + t2, r1, r2);
 
         assert_eq!(*signal.get(), 8);
     }
 
     #[wasm_bindgen_test]
     async fn diamond_shape() {
-        let r1 = Signal::async_root(async |v| v + 1, 0_u32).await;
+        let r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@a async |b: &u32| b+1, _r1);
-        let r3 = signal!(@a async |b: &u32| b+3, r1);
-        let r4 = signal!(@a async |c: &u32, d: &u32| c*d, r2, r3);
+        let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
+        let r3 = signal!(@async async |b: &u32| b+3, r1).await;
+        let r4 = signal!(@async async |c: &u32, d: &u32| c*d, r2, r3).await;
 
         assert_eq!(*r4.get(), 8);
     }
 
     #[wasm_bindgen_test]
     async fn retrigger() {
-        let mut r1 = Signal::async_root(async |v| v + 1, 0_u32).await;
+        let mut r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@a async |t: &u32| t*2, _r1);
+        let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
 
         assert_eq!(*r2.get(), 2);
 

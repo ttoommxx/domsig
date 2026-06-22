@@ -94,28 +94,31 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 }
 
-//////////////////////////////////////////////////////////// Signals macro
-
-#[macro_export]
-macro_rules! __specialize_signal {
-    (@s $callback:expr $(, $sig:expr)*) => {{
-        let callback = move || {
-            ($callback)( $( &$sig.get(), )* )
-        };
-        let value = callback();
-        Signal::<_, _, $crate::signals::_SignalSync>::new(callback, value)
-    }};
-    (@a $callback:expr $(, $sig:expr)*) => {{
-        let callback = async move || {
-            ($callback)( $( &$sig.get(), )* ).await
-        };
-        let value = callback().await;
-        Signal::<_, _, $crate::signals::_SignalAsync>::new(callback, value)
-    }};
-    ($($tt:tt)*) => {
-        compile_error!("Signal type not recognized, choose between sync(s) or async(a).")
-    };
+impl<R, F, I> Signal<R, F, (_RootSignalSync, I)>
+where
+    F: Fn(I) -> R,
+    R: PartialEq,
+{
+    /// Create a new root signals
+    pub(crate) fn root(callback: F, init: I) -> Self {
+        let value = callback(init);
+        Self::new(callback, value)
+    }
 }
+
+impl<R, F, I> Signal<R, F, (_RootSignalAsync, I)>
+where
+    F: AsyncFn(I) -> R,
+    R: PartialEq,
+{
+    /// Create a new async root signals
+    pub(crate) async fn async_root(callback: F, init: I) -> Self {
+        let value = callback(init).await;
+        Self::new(callback, value)
+    }
+}
+
+//////////////////////////////////////////////////////////// Signals macro
 
 /// Create a new dependent signal. Each signal starts with
 /// @s (sync) or @a (async) followed by a function (sync or async) a list of comma separated signals.
@@ -127,20 +130,30 @@ macro_rules! __specialize_signal {
 ///
 /// ## Sync
 /// ```
-/// let signal_1 = signal!(@s || 0_u32);
-/// let signal_2 = signal!(@s |a: &u32| a+1, signal_1);
+/// let signal_1 = signal!(@sync || 0_u32);
+/// let signal_2 = signal!(@sync |a: &u32| a+1, signal_1);
 /// ```
 ///
 /// ## Async
 /// ```
-/// let signal_1 = signal!(@a async || 0_u32);
-/// let signal_2 = signal!(@s |a: &u32| a+1, signal_1);
+/// let signal_1 = signal!(@async async || 0_u32);
+/// let signal_2 = signal!(@sync |a: &u32| a+1, signal_1);
 /// ```
 ///
 /// Sync and async signals can be combined at will.
 #[macro_export]
 macro_rules! signal {
-    (@$type:ident $callback:expr $(, $sig:expr)*) => {{
+    (@root $callback:expr, $init:expr) => {{
+        use $crate::signals::Signal;
+        Signal::root($callback, $init)
+    }};
+
+    (@aroot $callback:expr, $init:expr) => { async {
+        use $crate::signals::Signal;
+        Signal::async_root($callback, $init).await
+    }};
+
+    (@sync $callback:expr $(, $sig:expr)*) => {{
         use $crate::signals::{SignalTrait, Signal};
         use std::{cell::RefCell, rc::Rc};
 
@@ -153,7 +166,11 @@ macro_rules! signal {
         ];
 
         // create the signal
-        let signal = $crate::__specialize_signal!(@$type $callback $(, $sig)*);
+        let callback = move || {
+            ($callback)( $( &$sig.get(), )* )
+        };
+        let value = callback();
+        let signal = Signal::<_, _, $crate::signals::_SignalSync>::new(callback, value);
 
         // register the signal as a dependency
         for add_dependency in add_deps {
@@ -163,4 +180,36 @@ macro_rules! signal {
         // return the signal
         signal
     }};
+
+    (@async $callback:expr $(, $sig:expr)*) => { async {
+        use $crate::signals::{SignalTrait, Signal};
+        use std::{cell::RefCell, rc::Rc};
+
+        // save callbacks to add the signal to parent signals
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+            $({
+                let sig_clone = $sig.clone();
+                Box::new(move |s| sig_clone.add_dependency(s))
+            },)*
+        ];
+
+        // create the signal
+        let callback = async move || {
+            ($callback)( $( &$sig.get(), )* ).await
+        };
+        let value = callback().await;
+        let signal = Signal::<_, _, $crate::signals::_SignalAsync>::new(callback, value);
+
+        // register the signal as a dependency
+        for add_dependency in add_deps {
+            add_dependency(signal.0.clone());
+        }
+
+        // return the signal
+        signal
+    }};
+
+    ($($tt:tt)*) => {
+        compile_error!("Signal type not recognized, choose between sync(s) or async(a).")
+    };
 }
