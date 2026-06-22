@@ -3,7 +3,7 @@ use std::{cell::OnceCell, rc::Rc};
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
-use crate::template::ParseAttrExpr;
+use crate::templates::ParseAttrExpr;
 
 /// Reference struct, pass as an attribute to nodes to insert a reference in it.
 ///
@@ -42,7 +42,7 @@ mod tests {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{html, refs::Ref, utils::doc};
+    use crate::{html, templates::Ref, utils::doc};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

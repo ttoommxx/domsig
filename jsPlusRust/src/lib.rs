@@ -1,7 +1,5 @@
-mod refs;
 mod signals;
-mod style;
-mod template;
+mod templates;
 mod utils;
 
 #[cfg(test)]

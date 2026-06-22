@@ -4,7 +4,7 @@ use web_sys::{Element, console};
 use crate::{
     signal,
     signals::{_RootSignalAsync, _RootSignalSync, _SignalAsync, _SignalSync, Signal},
-    template::ParseAttr,
+    templates::ParseAttr,
 };
 
 //////////////////////////////////////////////////////////// Templating

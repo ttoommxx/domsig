@@ -269,7 +269,7 @@ macro_rules! _H_nodes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $b:tt $($tt:tt)*
     ) => {{
-        $crate::template::ParseNode::adapt(&$b, &$n)?;
+        $crate::templates::ParseNode::adapt(&$b, &$n)?;
         $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
@@ -300,7 +300,7 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
-        $crate::template::ParseAttr::adapt($v, &$n, $crate::__to_str!($a))?;
+        $crate::templates::ParseAttr::adapt($v, &$n, $crate::__to_str!($a))?;
         $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
@@ -309,7 +309,7 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt $($tt:tt)*
     ) => {{
-        $crate::template::ParseAttrExpr::adapt(&$a, &$n)?;
+        $crate::templates::ParseAttrExpr::adapt(&$a, &$n)?;
         $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 }

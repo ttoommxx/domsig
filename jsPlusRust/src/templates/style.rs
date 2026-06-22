@@ -6,13 +6,13 @@ use web_sys::{Element, HtmlElement, console};
 use crate::{
     signal,
     signals::{_SignalSync, Signal},
-    template::ParseAttrExpr,
+    templates::ParseAttrExpr,
 };
 
 //////////////////////////////////////////////////////////// STYLE
 
 #[derive(Debug)]
-pub struct Style(HashMap<String, String>);
+pub struct Style(pub(crate) HashMap<String, String>);
 
 impl Style {
     pub fn map_mut(&mut self) -> &mut HashMap<String, String> {
@@ -40,7 +40,7 @@ macro_rules! style {
                 ($property.to_string(), $value.to_string())
             ),*
         ]);
-        $crate::style::Style(map)
+        $crate::templates::Style(map)
     }};
 }
 
