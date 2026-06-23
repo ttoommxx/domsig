@@ -2,14 +2,14 @@ use wasm_bindgen::prelude::JsValue;
 use web_sys::{Element, console};
 
 use crate::{
-    signal,
+    signals::signal,
     signals::{_RootSignalAsync, _RootSignalSync, _SignalAsync, _SignalSync, Signal},
     templates::ParseAttr,
 };
 
 //////////////////////////////////////////////////////////// Templating
 
-macro_rules! _impl_ParseAttr_adapt {
+macro_rules! impl_ParseAttr_adapt {
     () => {
         fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
             // create a new signal that changes the value of the attribute at need
@@ -32,7 +32,7 @@ impl<F> ParseAttr for Signal<String, F, _SignalSync>
 where
     F: Fn() -> String + 'static,
 {
-    _impl_ParseAttr_adapt!();
+    impl_ParseAttr_adapt!();
 }
 
 impl<F, I> ParseAttr for Signal<String, F, (_RootSignalSync, I)>
@@ -40,14 +40,14 @@ where
     F: Fn(I) -> String + 'static,
     I: 'static,
 {
-    _impl_ParseAttr_adapt!();
+    impl_ParseAttr_adapt!();
 }
 
 impl<F> ParseAttr for Signal<String, F, _SignalAsync>
 where
     F: AsyncFn() -> String + 'static,
 {
-    _impl_ParseAttr_adapt!();
+    impl_ParseAttr_adapt!();
 }
 
 impl<F, I> ParseAttr for Signal<String, F, (_RootSignalAsync, I)>
@@ -55,7 +55,7 @@ where
     F: AsyncFn(I) -> String + 'static,
     I: 'static,
 {
-    _impl_ParseAttr_adapt!();
+    impl_ParseAttr_adapt!();
 }
 
 //////////////////////////////////////////////////////////// Tests
@@ -66,7 +66,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
 
-    use crate::{html, signal, signals::Signal, utils::yield_ev};
+    use crate::{signals::signal, templates::html, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

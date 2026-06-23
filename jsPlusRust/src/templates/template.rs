@@ -17,7 +17,7 @@ pub trait ParseNode<T> {
     fn adapt(&self, node: &T) -> Result<(), JsValue>;
 }
 
-macro_rules! _impl_parse_node_methods {
+macro_rules! impl_parse_node_methods {
     ($node:ty, @array) => {
         impl ParseNode<$node> for Array {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
@@ -79,20 +79,20 @@ macro_rules! _impl_parse_node_methods {
     };
 }
 
-macro_rules! _impl_parse_node {
+macro_rules! impl_parse_node {
     ($node:ty) => {
-        _impl_parse_node_methods!($node, @array);
-        _impl_parse_node_methods!($node, @node Node);
-        _impl_parse_node_methods!($node, @node Element);
-        _impl_parse_node_methods!($node, @node DocumentFragment);
-        _impl_parse_node_methods!($node, @str String);
-        _impl_parse_node_methods!($node, @str &str);
-        _impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
+        impl_parse_node_methods!($node, @array);
+        impl_parse_node_methods!($node, @node Node);
+        impl_parse_node_methods!($node, @node Element);
+        impl_parse_node_methods!($node, @node DocumentFragment);
+        impl_parse_node_methods!($node, @str String);
+        impl_parse_node_methods!($node, @str &str);
+        impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
     };
 }
 
-_impl_parse_node!(Element);
-_impl_parse_node!(DocumentFragment);
+impl_parse_node!(Element);
+impl_parse_node!(DocumentFragment);
 
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
@@ -104,7 +104,7 @@ pub trait ParseAttr<T = ()> {
     fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue>;
 }
 
-macro_rules! _impl_into_attribute {
+macro_rules! impl_into_attribute {
     (@str $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseAttr for $t {
             fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
@@ -122,24 +122,24 @@ macro_rules! _impl_into_attribute {
     };
 }
 
-_impl_into_attribute!(@str &str);
-_impl_into_attribute!(@str &String);
-_impl_into_attribute!(@str &Cow<'a, str>, @gen 'a);
-_impl_into_attribute!(@str-owned String);
-_impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
+impl_into_attribute!(@str &str);
+impl_into_attribute!(@str &String);
+impl_into_attribute!(@str &Cow<'a, str>, @gen 'a);
+impl_into_attribute!(@str-owned String);
+impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
 
 /////////////// CALLBACKS
 
-#[wasm_bindgen(inline_js = r#"
-export function register_event(callback, element, attr) {
-    element.addEventListener(attr, callback);
-}
-"#)]
+#[wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_name = Element)]
+    pub type JsElement;
+
+    #[wasm_bindgen(method, js_name = addEventListener)]
     fn register_event(
-        callback: ScopedClosure<'static, dyn FnMut(web_sys::Event)>,
-        element: &web_sys::Element,
+        this: &JsElement,
         attr: &str,
+        callback: ScopedClosure<'static, dyn FnMut(web_sys::Event)>,
     );
 }
 
@@ -154,7 +154,8 @@ impl<F: FnMut(T) + 'static, T: JsCast> ParseAttr<(T,)> for F {
                 );
             }
         });
-        register_event(closure, node, attr);
+        let node: JsElement = node.clone().dyn_into()?;
+        node.register_event(attr, closure);
         Ok(())
     }
 }
@@ -162,7 +163,8 @@ impl<F: FnMut(T) + 'static, T: JsCast> ParseAttr<(T,)> for F {
 impl<F: FnMut() + 'static> ParseAttr for F {
     fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
         let closure = Closure::own(move |_: web_sys::Event| self());
-        register_event(closure, node, attr);
+        let node: JsElement = node.clone().dyn_into()?;
+        node.register_event(attr, closure);
         Ok(())
     }
 }
@@ -177,7 +179,7 @@ pub trait ParseAttrExpr {
     fn adapt(&self, node: &Element) -> Result<(), JsValue>;
 }
 
-macro_rules! _impl_into_attribute {
+macro_rules! impl_into_attribute {
     (@str $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseAttrExpr for $t {
             fn adapt(&self, node: &Element) -> Result<(), JsValue> {
@@ -187,10 +189,10 @@ macro_rules! _impl_into_attribute {
     };
 }
 
-_impl_into_attribute!(@str &str);
-_impl_into_attribute!(@str String);
-_impl_into_attribute!(@str Cow<'a, str>, @gen 'a);
-_impl_into_attribute!(@str str);
+impl_into_attribute!(@str &str);
+impl_into_attribute!(@str String);
+impl_into_attribute!(@str Cow<'a, str>, @gen 'a);
+impl_into_attribute!(@str str);
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
@@ -214,7 +216,7 @@ _impl_into_attribute!(@str str);
 /// let parent_node = html!(<div "my-attribute" = { let t = "something"; t }>node</div>);
 /// ```
 #[macro_export]
-macro_rules! html {
+macro_rules! __html {
     ($($tt:tt)*) => {{
         use web_sys::wasm_bindgen::JsValue;
         use web_sys::DocumentFragment;
@@ -226,6 +228,8 @@ macro_rules! html {
         })().expect("Could not create the node")
     }};
 }
+
+pub use __html as html;
 
 #[macro_export]
 macro_rules! _H_nodes {
@@ -327,7 +331,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node};
 
-    use crate::utils::doc;
+    use crate::{templates::html, utils::doc};
 
     trait ListChildren {
         fn list_children(&self) -> Vec<Node>;

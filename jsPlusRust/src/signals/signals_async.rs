@@ -37,6 +37,12 @@ where
             _self.run_async().await;
         }
     }
+
+    /// Create a new async signals
+    pub(crate) async fn async_new(callback: F) -> Self {
+        let value = callback().await;
+        Self::new(callback, value)
+    }
 }
 
 /// Implementation for root signals
@@ -53,6 +59,12 @@ where
             _self.propagate(res);
         }
     }
+
+    /// Create a new async root signals
+    pub(crate) async fn async_root(callback: F, init: I) -> Self {
+        let value = callback(init).await;
+        Self::new(callback, value)
+    }
 }
 
 //////////////////////////////////////////////////////////// Tests
@@ -62,7 +74,7 @@ mod tests {
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signal, signals::Signal, utils::yield_ev};
+    use crate::{signals::signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

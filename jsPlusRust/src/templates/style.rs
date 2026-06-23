@@ -4,8 +4,7 @@ use wasm_bindgen::{JsCast, prelude::JsValue};
 use web_sys::{Element, HtmlElement, console};
 
 use crate::{
-    signal,
-    signals::{_SignalSync, Signal},
+    signals::{_SignalSync, Signal, signal},
     templates::ParseAttrExpr,
 };
 
@@ -31,7 +30,7 @@ impl PartialEq for Style {
 }
 
 #[macro_export]
-macro_rules! style {
+macro_rules! __style {
     ($($property:tt : $value:tt),*) => {{
         use std::collections::HashMap;
 
@@ -43,6 +42,8 @@ macro_rules! style {
         $crate::templates::Style(map)
     }};
 }
+
+pub use __style as style;
 
 impl ParseAttrExpr for Style {
     fn adapt(&self, node: &Element) -> Result<(), JsValue> {
@@ -92,7 +93,11 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{CssStyleDeclaration, DocumentFragment, HtmlElement};
 
-    use crate::{html, signal, utils::yield_ev};
+    use crate::{
+        signals::signal,
+        templates::{html, style},
+        utils::yield_ev,
+    };
 
     wasm_bindgen_test_configure!(run_in_browser);
 

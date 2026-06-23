@@ -37,6 +37,12 @@ where
     pub fn run(&mut self) {
         self.0.borrow_mut().run();
     }
+
+    /// Create a new signal
+    pub(crate) fn sync_new(callback: F) -> Self {
+        let value = callback();
+        Self::new(callback, value)
+    }
 }
 
 /// Implementation for root signals
@@ -51,6 +57,12 @@ where
         let res = (_self.callback)(input);
         _self.propagate(res);
     }
+
+    /// Create a new root signals
+    pub(crate) fn sync_root(callback: F, init: I) -> Self {
+        let value = callback(init);
+        Self::new(callback, value)
+    }
 }
 
 //////////////////////////////////////////////////////////// Tests
@@ -61,8 +73,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::utils::yield_ev;
-    use crate::{signal, signals::Signal};
+    use crate::{signals::signal, utils::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

@@ -1,7 +1,8 @@
+mod htmlelement;
 mod refs;
 mod style;
 mod template;
 
 pub use refs::Ref;
-pub use style::Style;
-pub use template::{ParseAttr, ParseAttrExpr, ParseNode};
+pub use style::{Style, style};
+pub use template::{ParseAttr, ParseAttrExpr, ParseNode, html};
