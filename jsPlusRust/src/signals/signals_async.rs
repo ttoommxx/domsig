@@ -18,8 +18,12 @@ where
         self.propagate(res);
     }
 
-    fn is_queued(&mut self) -> &mut bool {
-        &mut self.is_queued
+    fn is_queued(&self) -> bool {
+        self.is_queued
+    }
+
+    fn set_queue(&mut self, value: bool) {
+        self.is_queued = value;
     }
 }
 

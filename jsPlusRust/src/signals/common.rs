@@ -33,13 +33,13 @@ where
             for dep in &self.dependencies {
                 let mut _dep = dep.borrow_mut();
                 // if not queued, move execution to the microqueue
-                if !*_dep.is_queued() {
-                    *_dep.is_queued() = true;
+                if !_dep.is_queued() {
+                    _dep.set_queue(true);
                     let dep = dep.clone();
                     spawn_local(async move {
                         let mut _dep = dep.borrow_mut();
                         _dep.schedule_async().await;
-                        *_dep.is_queued() = false;
+                        _dep.set_queue(false);
                     })
                 }
             }
@@ -55,8 +55,11 @@ pub(crate) trait SignalTrait {
     /// Trigger asynchronous execution
     async fn schedule_async(&mut self);
 
-    /// Proxy for is_queued variable from SignalInternal
-    fn is_queued(&mut self) -> &mut bool;
+    /// Returned if the signal is queued
+    fn is_queued(&self) -> bool;
+
+    /// Set queue status of the signals
+    fn set_queue(&mut self, value: bool);
 }
 
 //////////////////////////////////////////////////////////// Generic implementations
