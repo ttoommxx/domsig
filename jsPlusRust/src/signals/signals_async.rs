@@ -1,7 +1,8 @@
 use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
 
-//////////////////////////////////////////////////////////// Trait implementation
+//////////////////////////////////////////////////////////// Internal structure implementation
+/// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
 impl<R, F> SignalTrait for SignalInternal<R, F, _SignalAsync>
@@ -22,7 +23,7 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////// APIs
+//////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
 impl<R, F> Signal<R, F, _SignalAsync>
@@ -31,7 +32,7 @@ where
     R: PartialEq,
 {
     /// Run the signal with the current inputs
-    pub async fn run(&mut self) {
+    pub async fn run(&self) {
         // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
         if let Ok(mut _self) = self.0.try_borrow_mut() {
             _self.schedule_async().await;
@@ -52,7 +53,7 @@ where
     R: PartialEq,
 {
     /// Run the signal with the provided inputs
-    pub async fn run(&mut self, input: I) {
+    pub async fn run(&self, input: I) {
         // Async signals are not safe from race conditions, so we don't run them if they are borrowed
         if let Ok(mut _self) = self.0.try_borrow_mut() {
             let res = (_self.callback)(input).await;
@@ -120,7 +121,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn retrigger() {
-        let mut r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
+        let r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
         let _r1 = r1.clone();
         let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
 

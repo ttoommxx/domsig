@@ -2,7 +2,8 @@ use async_trait::async_trait;
 
 use crate::signals::{_RootSignalSync, _SignalSync, Signal, SignalInternal, SignalTrait};
 
-//////////////////////////////////////////////////////////// Trait implementation
+//////////////////////////////////////////////////////////// Internal structure implementation
+/// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
 impl<R, F> SignalTrait for SignalInternal<R, F, _SignalSync>
@@ -25,7 +26,7 @@ where
     }
 }
 
-//////////////////////////////////////////////////////////// APIs
+//////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
 impl<R, F> Signal<R, F, _SignalSync>
@@ -34,7 +35,7 @@ where
     R: PartialEq,
 {
     /// Run the signal with the current inputs
-    pub fn run(&mut self) {
+    pub fn run(&self) {
         self.0.borrow_mut().schedule_sync();
     }
 
@@ -52,7 +53,7 @@ where
     R: PartialEq,
 {
     /// Run the signal with the provided input
-    pub fn run(&mut self, input: I) {
+    pub fn run(&self, input: I) {
         let mut _self = self.0.borrow_mut();
         let res = (_self.callback)(input);
         _self.propagate(res);
@@ -105,7 +106,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn self_dependency() {
         let mut v = 0;
-        let mut signal = signal!(@root |c| c + 1, v);
+        let signal = signal!(@root |c| c + 1, v);
         v += 2;
         signal.run(v);
 
@@ -114,7 +115,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
-        let mut sig_root = signal!(@sync || 1);
+        let sig_root = signal!(@sync || 1);
         let sig_root_clone = sig_root.clone();
         let sig_root_clone2 = sig_root.clone();
         let sig_der_1 = signal!(@sync |c: &i32| *c, sig_root_clone);

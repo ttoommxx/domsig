@@ -132,7 +132,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_change_style() {
         let opacity = Cell::new(0.9);
-        let mut signal = signal!(@sync || {
+        let signal = signal!(@sync || {
             if opacity.get() > 0.5 {
                 opacity.set(0.1);
             } else {
@@ -155,7 +155,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_remove_style() {
         let exec = Cell::new(true);
-        let mut signal = signal!(@sync || {
+        let signal = signal!(@sync || {
             if exec.get() {
                 exec.set(false);
                 style! { "opacity": "0.1" }
@@ -178,7 +178,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_add_style() {
         let exec = Cell::new(true);
-        let mut signal = signal!(@sync || {
+        let signal = signal!(@sync || {
             if exec.get() {
                 exec.set(false);
                 style! { "opacity": "0.1" }

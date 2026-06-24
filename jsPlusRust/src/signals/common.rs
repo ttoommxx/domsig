@@ -75,6 +75,7 @@ impl<R, F, _T> Signal<R, F, _T> {
         Ref::map(self.0.borrow(), |s| &s.value)
     }
 
+    /// Create a new element wrapper
     pub(crate) fn new(callback: F, value: R) -> Self {
         Self(Rc::new(RefCell::new(SignalInternal {
             value,
@@ -85,6 +86,7 @@ impl<R, F, _T> Signal<R, F, _T> {
         })))
     }
 
+    /// Add dependency to the current signal
     pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
         self.0.borrow_mut().dependencies.push(sig);
     }
@@ -92,8 +94,21 @@ impl<R, F, _T> Signal<R, F, _T> {
 
 //////////////////////////////////////////////////////////// Signals macro
 
+#[macro_export]
+macro_rules! __collect_parents_signals {
+    ($($sig:expr),*) => {{
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+            $({
+                let sig_clone = $sig.clone();
+                Box::new(move |s| sig_clone.add_dependency(s))
+            },)*
+        ];
+        add_deps
+    }};
+}
+
 /// Create a new dependent signal. Each signal starts with
-/// @s (sync) or @a (async) followed by a function (sync or async) a list of comma separated signals.
+/// @sync, @async, @root or @aroot followed by a function a list of comma separated signals.
 ///
 /// The function should accept one argument per parent signal, whose type (which has to be specified),
 /// is a reference to the type. For example
@@ -129,13 +144,7 @@ macro_rules! __signal {
         use $crate::signals::{SignalTrait, Signal};
         use std::{cell::RefCell, rc::Rc};
 
-        // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
-            $({
-                let sig_clone = $sig.clone();
-                Box::new(move |s| sig_clone.add_dependency(s))
-            },)*
-        ];
+        let add_deps = $crate::__collect_parents_signals!($($sig),*);
 
         // create the signal
         let callback = move || ($callback)( $( &$sig.get(), )* );
@@ -154,13 +163,7 @@ macro_rules! __signal {
         use $crate::signals::{SignalTrait, Signal};
         use std::{cell::RefCell, rc::Rc};
 
-        // save callbacks to add the signal to parent signals
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
-            $({
-                let sig_clone = $sig.clone();
-                Box::new(move |s| sig_clone.add_dependency(s))
-            },)*
-        ];
+        let add_deps = $crate::__collect_parents_signals!($($sig),*);
 
         // create the signal
         let callback = async move || ($callback)( $( &$sig.get(), )* ).await;

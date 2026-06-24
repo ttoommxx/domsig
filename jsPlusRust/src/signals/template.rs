@@ -83,7 +83,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_async() {
-        let mut signal = signal!(@aroot async |t| format!("{t}px"), 9).await;
+        let signal = signal!(@aroot async |t| format!("{t}px"), 9).await;
         let _signal = signal.clone();
         let frag = html!(<p height=_signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -96,7 +96,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_multiple() {
-        let mut signal = signal!(@aroot async |t| t * 2, 2).await;
+        let signal = signal!(@aroot async |t| t * 2, 2).await;
         let _signal = signal.clone();
         let signal2 = signal!(@async async |s| format!("{s}px"), _signal).await;
         let frag = html!(<p width=signal2>"text"</p>);

@@ -223,7 +223,7 @@ macro_rules! __html {
 
         (|| -> Result<DocumentFragment, JsValue> {
             let fragment = $crate::utils::doc().create_document_fragment();
-            $crate::_H_nodes!([fragment __f,], $($tt)*);
+            $crate::__H_nodes!([fragment __f,], $($tt)*);
             Ok(fragment)
         })().expect("Could not create the node")
     }};
@@ -232,7 +232,7 @@ macro_rules! __html {
 pub use __html as html;
 
 #[macro_export]
-macro_rules! _H_nodes {
+macro_rules! __H_nodes {
     // COMMENT
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
@@ -241,7 +241,7 @@ macro_rules! _H_nodes {
         let text = $text; // evalute the expression
         let comment = $crate::utils::doc().create_comment(&text);
         $n.append_child(&comment)?;
-        $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - pop the element
@@ -255,7 +255,7 @@ macro_rules! _H_nodes {
             ($tag) => {compile_error!("Identifiers do not match!");};
         }
         match_ident!($tag);
-        $crate::_H_nodes!([$($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!([$($ns $nst,)*], $($tt)*);
     }};
 
     // START ELEMENT
@@ -265,7 +265,7 @@ macro_rules! _H_nodes {
     ) => {{
         let node = $crate::utils::doc().create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
-        $crate::_H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // CONTENT (passed by reference)
@@ -274,7 +274,7 @@ macro_rules! _H_nodes {
         $b:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseNode::adapt(&$b, &$n)?;
-        $crate::_H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END MACRO
@@ -282,13 +282,13 @@ macro_rules! _H_nodes {
 }
 
 #[macro_export]
-macro_rules! _H_attributes {
+macro_rules! __H_attributes {
     // END VOID ELEMENT - pop the element
     (
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         /> $($tt:tt)*
     ) => {{
-        $crate::_H_nodes!([$($ns $nst, )*], $($tt)*);
+        $crate::__H_nodes!([$($ns $nst, )*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - keep the element
@@ -296,7 +296,7 @@ macro_rules! _H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         > $($tt:tt)*
     ) => {{
-        $crate::_H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_nodes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE (passed by value)
@@ -305,7 +305,7 @@ macro_rules! _H_attributes {
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseAttr::adapt($v, &$n, $crate::__to_str!($a))?;
-        $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE EXPR (pass by reference)
@@ -314,7 +314,7 @@ macro_rules! _H_attributes {
         $a:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseAttrExpr::adapt(&$a, &$n)?;
-        $crate::_H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 }
 
