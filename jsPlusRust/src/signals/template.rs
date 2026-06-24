@@ -3,7 +3,7 @@ use web_sys::{Element, console};
 
 use crate::{
     signals::signal,
-    signals::{_RootSignalAsync, _RootSignalSync, _SignalAsync, _SignalSync, Signal},
+    signals::{_SignalAsync, _SignalSync, Signal},
     templates::ParseAttr,
 };
 
@@ -35,7 +35,7 @@ where
     impl_ParseAttr_adapt!();
 }
 
-impl<F, I> ParseAttr for Signal<String, F, (_RootSignalSync, I)>
+impl<F, I> ParseAttr for Signal<String, F, (_SignalSync, I)>
 where
     F: Fn(I) -> String + 'static,
     I: 'static,
@@ -50,7 +50,7 @@ where
     impl_ParseAttr_adapt!();
 }
 
-impl<F, I> ParseAttr for Signal<String, F, (_RootSignalAsync, I)>
+impl<F, I> ParseAttr for Signal<String, F, (_SignalAsync, I)>
 where
     F: AsyncFn(I) -> String + 'static,
     I: 'static,

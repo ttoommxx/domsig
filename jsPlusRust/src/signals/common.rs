@@ -9,10 +9,15 @@ use web_sys::js_sys::futures::spawn_local;
 
 //////////////////////////////////////////////////////////// Internal structures
 
+/// Token to scope synchronous signals.
+///
+/// (_SignalSync, I) is used for root signals, where I is the type if the input
 pub(crate) struct _SignalSync;
-pub(crate) struct _RootSignalSync;
+
+/// Token to scope synchronous signals.
+///
+/// (_SignalAsync, I) is used for root signals, where I is the type if the input
 pub(crate) struct _SignalAsync;
-pub(crate) struct _RootSignalAsync;
 
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,

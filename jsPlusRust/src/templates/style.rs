@@ -4,7 +4,7 @@ use wasm_bindgen::{JsCast, prelude::JsValue};
 use web_sys::{Element, HtmlElement, console};
 
 use crate::{
-    signals::{_SignalSync, Signal, signal},
+    signals::{_SignalAsync, _SignalSync, Signal, signal},
     templates::ParseAttrExpr,
 };
 
@@ -61,26 +61,55 @@ impl ParseAttrExpr for Style {
 
 //////////////////////////////////////////////////////////// TEMPLATING
 
+macro_rules! impl_ParseAttrExpr_adapt {
+    () => {
+        fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+            let node_clone = node.clone().dyn_into::<HtmlElement>()?;
+            let sig_clone = self.clone();
+            signal!(@sync
+                |sig_style: &Style| {
+                    let node_style = node_clone.style();
+                    for (property, value) in sig_style.map() {
+                        if let Err(e) = node_style.set_property(property, value) {
+                            console::error_1(&e);
+                        }
+                    }
+                },
+                sig_clone
+            );
+            Ok(())
+        }
+    };
+}
+
 impl<F> ParseAttrExpr for Signal<Style, F, _SignalSync>
 where
     F: Fn() -> Style + 'static,
 {
-    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
-        let node_clone = node.clone().dyn_into::<HtmlElement>()?;
-        let sig_clone = self.clone();
-        signal!(@sync
-            |sig_style: &Style| {
-                let node_style = node_clone.style();
-                for (property, value) in sig_style.map() {
-                    if let Err(e) = node_style.set_property(property, value) {
-                        console::error_1(&e);
-                    }
-                }
-            },
-            sig_clone
-        );
-        Ok(())
-    }
+    impl_ParseAttrExpr_adapt!();
+}
+
+impl<F, I> ParseAttrExpr for Signal<Style, F, (_SignalSync, I)>
+where
+    F: Fn(I) -> Style + 'static,
+    I: 'static,
+{
+    impl_ParseAttrExpr_adapt!();
+}
+
+impl<F> ParseAttrExpr for Signal<Style, F, _SignalAsync>
+where
+    F: AsyncFn() -> Style + 'static,
+{
+    impl_ParseAttrExpr_adapt!();
+}
+
+impl<F, I> ParseAttrExpr for Signal<Style, F, (_SignalAsync, I)>
+where
+    F: AsyncFn(I) -> Style + 'static,
+    I: 'static,
+{
+    impl_ParseAttrExpr_adapt!();
 }
 
 //////////////////////////////////////////////////////////// Tests

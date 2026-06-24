@@ -1,4 +1,4 @@
-use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInternal, SignalTrait};
+use crate::signals::{_SignalAsync, Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
 
 //////////////////////////////////////////////////////////// Internal structure implementation
@@ -51,7 +51,7 @@ where
 }
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, (_RootSignalAsync, I)>
+impl<R, F, I> Signal<R, F, (_SignalAsync, I)>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
