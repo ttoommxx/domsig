@@ -1,5 +1,5 @@
-// use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
-// use web_sys::js_sys::{Promise, futures::future_to_promise};
+use wasm_bindgen::prelude::wasm_bindgen;
+use web_sys::js_sys::{Promise, futures::future_to_promise};
 
 // #[wasm_bindgen]
 // pub struct HtmlConnect {
@@ -54,3 +54,22 @@
 // customElements.define("jsplus-connect", jsPlusConnect);
 // "#)]
 // extern "C" {}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = HTMLElement)]
+    pub type HTMLElement;
+
+    #[wasm_bindgen(extends = HTMLElement)]
+    pub type CustomElement;
+
+    #[wasm_bindgen(constructor)]
+    pub fn new(promise: Promise) -> CustomElement;
+
+    // #[wasm_bindgen(method, js_name = connectedCallback)]
+    // fn register_event(
+    //     this: &JsElement,
+    //     attr: &str,
+    //     callback: ScopedClosure<'static, dyn FnMut(web_sys::Event)>,
+    // );
+}

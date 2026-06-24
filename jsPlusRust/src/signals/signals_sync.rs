@@ -1,23 +1,23 @@
 use async_trait::async_trait;
 
-use crate::signals::{_RootSignalSync, _SignalSync, Signal, SignalInteral, SignalTrait};
+use crate::signals::{_RootSignalSync, _SignalSync, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Trait implementation
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInteral<R, F, _SignalSync>
+impl<R, F> SignalTrait for SignalInternal<R, F, _SignalSync>
 where
     F: Fn() -> R,
     R: PartialEq,
 {
-    fn run(&mut self) {
+    fn schedule_sync(&mut self) {
         let res = (self.callback)();
         self.propagate(res);
     }
 
     /// The internal callback is non async and so this is safe to run without concurrency problems
-    async fn run_async(&mut self) {
-        self.run();
+    async fn schedule_async(&mut self) {
+        self.schedule_sync();
     }
 
     fn is_queued(&mut self) -> &mut bool {
@@ -35,7 +35,7 @@ where
 {
     /// Run the signal with the current inputs
     pub fn run(&mut self) {
-        self.0.borrow_mut().run();
+        self.0.borrow_mut().schedule_sync();
     }
 
     /// Create a new signal

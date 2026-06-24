@@ -1,18 +1,18 @@
-use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInteral, SignalTrait};
+use crate::signals::{_RootSignalAsync, _SignalAsync, Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
 
 //////////////////////////////////////////////////////////// Trait implementation
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInteral<R, F, _SignalAsync>
+impl<R, F> SignalTrait for SignalInternal<R, F, _SignalAsync>
 where
     F: AsyncFn() -> R,
     R: PartialEq,
 {
-    fn run(&mut self) {}
+    fn schedule_sync(&mut self) {}
 
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
-    async fn run_async(&mut self) {
+    async fn schedule_async(&mut self) {
         let res = (self.callback)().await;
         self.propagate(res);
     }
@@ -34,7 +34,7 @@ where
     pub async fn run(&mut self) {
         // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
         if let Ok(mut _self) = self.0.try_borrow_mut() {
-            _self.run_async().await;
+            _self.schedule_async().await;
         }
     }
 

@@ -14,7 +14,7 @@ pub(crate) struct _RootSignalSync;
 pub(crate) struct _SignalAsync;
 pub(crate) struct _RootSignalAsync;
 
-pub(crate) struct SignalInteral<R, F, _T> {
+pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) value: R,
     pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
@@ -22,7 +22,7 @@ pub(crate) struct SignalInteral<R, F, _T> {
     pub(crate) _type: PhantomData<_T>,
 }
 
-impl<R, F, _T> SignalInteral<R, F, _T>
+impl<R, F, _T> SignalInternal<R, F, _T>
 where
     R: PartialEq,
 {
@@ -38,7 +38,7 @@ where
                     let dep = dep.clone();
                     spawn_local(async move {
                         let mut _dep = dep.borrow_mut();
-                        _dep.run_async().await;
+                        _dep.schedule_async().await;
                         *_dep.is_queued() = false;
                     })
                 }
@@ -50,10 +50,10 @@ where
 #[async_trait(?Send)]
 pub(crate) trait SignalTrait {
     /// Trigger synchronous execution (if available)
-    fn run(&mut self);
+    fn schedule_sync(&mut self);
 
     /// Trigger asynchronous execution
-    async fn run_async(&mut self);
+    async fn schedule_async(&mut self);
 
     /// Proxy for is_queued variable from SignalInternal
     fn is_queued(&mut self) -> &mut bool;
@@ -61,7 +61,7 @@ pub(crate) trait SignalTrait {
 
 //////////////////////////////////////////////////////////// Generic implementations
 
-pub struct Signal<R, F, _T>(pub(crate) Rc<RefCell<SignalInteral<R, F, _T>>>);
+pub struct Signal<R, F, _T>(pub(crate) Rc<RefCell<SignalInternal<R, F, _T>>>);
 
 impl<R, F, _T> Clone for Signal<R, F, _T> {
     fn clone(&self) -> Self {
@@ -76,7 +76,7 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     pub(crate) fn new(callback: F, value: R) -> Self {
-        Self(Rc::new(RefCell::new(SignalInteral {
+        Self(Rc::new(RefCell::new(SignalInternal {
             value,
             callback,
             dependencies: Vec::new(),
