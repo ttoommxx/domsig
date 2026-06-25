@@ -1,7 +1,7 @@
 use std::{cell::OnceCell, rc::Rc};
 
 use wasm_bindgen::JsValue;
-use web_sys::Element;
+use web_sys::{Element, js_sys::WeakRef};
 
 use crate::templates::ParseAttrExpr;
 
@@ -9,7 +9,7 @@ use crate::templates::ParseAttrExpr;
 ///
 /// It can only be set once.
 #[derive(Debug, Clone)]
-pub struct Ref(Rc<OnceCell<Element>>);
+pub struct Ref(Rc<OnceCell<WeakRef<Element>>>);
 
 impl Ref {
     /// Initialise as empty.
@@ -19,18 +19,19 @@ impl Ref {
 
     /// Get a copy of the Element node if it has been set already.
     pub fn get(&self) -> Option<Element> {
-        self.0.get().cloned()
+        self.0.get().and_then(|weak_ref| weak_ref.deref())
     }
 
     /// Set the node.
-    pub(crate) fn set(&self, t: Element) -> Result<(), Element> {
-        self.0.set(t)
+    pub(crate) fn set(&self, elem: &Element) -> Result<(), JsValue> {
+        self.0.set(WeakRef::new(elem))?;
+        Ok(())
     }
 }
 
 impl ParseAttrExpr for Ref {
     fn adapt(&self, node: &Element) -> Result<(), JsValue> {
-        self.set(node.clone())?;
+        self.set(&node)?;
         Ok(())
     }
 }
@@ -61,7 +62,7 @@ mod tests {
     fn ref_ok() {
         let node = doc().create_element("div").unwrap();
         let rf = Ref::new();
-        rf.set(node.clone()).unwrap();
+        rf.set(&node).unwrap();
         assert_eq!(rf.get(), Some(node));
     }
 

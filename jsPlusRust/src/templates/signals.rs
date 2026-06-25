@@ -1,10 +1,10 @@
 use wasm_bindgen::prelude::JsValue;
-use web_sys::{Element, console};
+use web_sys::{Element, console, js_sys::WeakRef};
 
 use crate::{
-    signals::signal,
-    signals::{_SignalAsync, _SignalSync, Signal},
+    signals::{_SignalAsync, _SignalSync, Signal, signal},
     templates::ParseAttr,
+    utils::add_element_lifecycle,
 };
 
 //////////////////////////////////////////////////////////// Templating
@@ -13,16 +13,19 @@ macro_rules! impl_ParseAttr_adapt {
     () => {
         fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
             // create a new signal that changes the value of the attribute at need
-            let node_clone = node.clone();
-            let attr_clone = attr.to_string();
-            signal!(@sync
-                |v: &str| {
-                    if let Err(e) = node_clone.set_attribute(attr_clone.as_str(), v) {
+            let weak_node = WeakRef::new(node);
+            let attr_str = attr.to_string();
+
+            let signal = signal!(@sync |v: &str| {
+                if let Some(node) = weak_node.deref() {
+                    if let Err(e) = node.set_attribute(attr_str.as_str(), v) {
                         console::error_1(&e);
                     }
-                },
-                self
-            );
+                }
+            }, self);
+
+            // register the signal to the node lifecycle
+            add_element_lifecycle(node, &signal.into())?;
             Ok(())
         }
     };

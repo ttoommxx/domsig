@@ -1,24 +1,26 @@
 use std::{
+    any::Any,
     cell::{Ref, RefCell},
     marker::PhantomData,
-    rc::Rc,
+    rc::{Rc, Weak},
 };
 
 use async_trait::async_trait;
+use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys::futures::spawn_local;
 
 //////////////////////////////////////////////////////////// Internal structures
 
-/// Token to scope synchronous signals.
+/// Token to scope synchronous signals. I=() is a derived signal.
 pub(crate) struct _SignalSync<I>(I);
 
-/// Token to scope synchronous signals.
+/// Token to scope synchronous signals. I=() is a derived signal.
 pub(crate) struct _SignalAsync<I>(I);
 
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) value: R,
-    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait<()>>>>,
+    pub(crate) dependencies: Vec<Weak<RefCell<dyn SignalTrait<()>>>>,
     pub(crate) is_queued: bool,
     pub(crate) _type: PhantomData<_T>,
 }
@@ -31,19 +33,24 @@ where
     pub(crate) fn propagate(&mut self, value: R) {
         if value != self.value {
             self.value = value;
-            for dep in &self.dependencies {
-                let mut _dep = dep.borrow_mut();
-                // if not queued, move execution to the microqueue
-                if !_dep.is_queued() {
-                    _dep.set_queue(true);
-                    let dep = dep.clone();
-                    spawn_local(async move {
-                        let mut _dep = dep.borrow_mut();
-                        _dep.schedule_async(()).await;
-                        _dep.set_queue(false);
-                    })
+            self.dependencies.retain(|dep| {
+                if let Some(dep) = dep.upgrade() {
+                    let mut _dep = dep.borrow_mut();
+                    // if not queued, move execution to the microqueue
+                    if !_dep.is_queued() {
+                        _dep.set_queue(true);
+                        let dep = dep.clone();
+                        spawn_local(async move {
+                            let mut _dep = dep.borrow_mut();
+                            _dep.schedule_async(()).await;
+                            _dep.set_queue(false);
+                        })
+                    }
+                    true
+                } else {
+                    false
                 }
-            }
+            });
         }
     }
 }
@@ -91,8 +98,22 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Add dependency to the current signal
-    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait<()>>>) {
+    pub(crate) fn add_dependency(&self, sig: Weak<RefCell<dyn SignalTrait<()>>>) {
         self.0.borrow_mut().dependencies.push(sig);
+    }
+}
+
+impl<R, F, _T> Into<JsValue> for Signal<R, F, _T>
+where
+    F: 'static,
+    R: 'static,
+    _T: 'static,
+{
+    fn into(self) -> JsValue {
+        #[wasm_bindgen]
+        struct Wrapper(Rc<dyn Any>);
+
+        Wrapper(self.0.clone()).into()
     }
 }
 
@@ -104,13 +125,14 @@ where
     F: 'static,
     _T: 'static,
 {
-    /// Register derived signal to dependencies
+    /// Register derived signal to parents (the derived signal is always of type I=())
     pub(crate) fn add_as_dependency<const N: usize>(
         &self,
-        parents: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait<()>>>)>; N],
+        parents: [Box<dyn FnOnce(Weak<RefCell<dyn SignalTrait<()>>>)>; N],
     ) {
+        let dyn_self: Rc<RefCell<dyn SignalTrait<()>>> = self.0.clone();
         for add_dep in parents {
-            add_dep(self.0.clone());
+            add_dep(Rc::downgrade(&dyn_self));
         }
     }
 }
@@ -120,7 +142,7 @@ where
 #[macro_export]
 macro_rules! __parent_signal_callbacks {
     ($($sig:expr),*) => {{
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait<()>>>)>; _] = [
+        let add_deps: [Box<dyn FnOnce(Weak<RefCell<dyn SignalTrait<()>>>)>; _] = [
             $({
                 let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))
@@ -165,7 +187,7 @@ macro_rules! __signal {
 
     (@sync $callback:expr $(, $sig:expr)*) => {{
         use $crate::signals::{SignalTrait, Signal};
-        use std::{cell::RefCell, rc::Rc};
+        use std::{cell::RefCell, rc::Weak};
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
@@ -181,7 +203,7 @@ macro_rules! __signal {
 
     (@async $callback:expr $(, $sig:expr)*) => { async {
         use $crate::signals::{SignalTrait, Signal};
-        use std::{cell::RefCell, rc::Rc};
+        use std::{cell::RefCell, rc::Weak};
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 

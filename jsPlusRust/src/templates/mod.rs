@@ -1,5 +1,6 @@
 mod htmlelement;
 mod refs;
+mod signals;
 mod style;
 mod template;
 

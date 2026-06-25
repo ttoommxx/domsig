@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 
 use wasm_bindgen::{JsCast, prelude::JsValue};
-use web_sys::{Element, HtmlElement, console};
+use web_sys::{Element, HtmlElement, console, js_sys::WeakRef};
 
 use crate::{
     signals::{_SignalAsync, _SignalSync, Signal, signal},
     templates::ParseAttrExpr,
+    utils::add_element_lifecycle,
 };
 
 //////////////////////////////////////////////////////////// STYLE
@@ -64,19 +65,25 @@ impl ParseAttrExpr for Style {
 macro_rules! impl_ParseAttrExpr_adapt {
     () => {
         fn adapt(&self, node: &Element) -> Result<(), JsValue> {
-            let node_clone = node.clone().dyn_into::<HtmlElement>()?;
+            let node = node.clone().dyn_into::<HtmlElement>()?;
+            let weak_node = WeakRef::new(&node);
+
             let sig_clone = self.clone();
-            signal!(@sync
+            let signal = signal!(@sync
                 |sig_style: &Style| {
-                    let node_style = node_clone.style();
-                    for (property, value) in sig_style.map() {
-                        if let Err(e) = node_style.set_property(property, value) {
-                            console::error_1(&e);
+                    if let Some(node) = weak_node.deref() {
+                        let node_style = node.style();
+                        for (property, value) in sig_style.map() {
+                            if let Err(e) = node_style.set_property(property, value) {
+                                console::error_1(&e);
+                            }
                         }
                     }
                 },
                 sig_clone
             );
+
+            add_element_lifecycle(&node, &signal.into())?;
             Ok(())
         }
     };

@@ -1,7 +1,9 @@
-use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
+use std::array;
+
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use web_sys::{
-    Document,
-    js_sys::{self, Promise},
+    Document, Element,
+    js_sys::{self, Array, JsString, Promise, Reflect},
     window,
 };
 
@@ -48,4 +50,19 @@ pub(crate) async fn push_macroqueue(n: usize) {
     for _ in 0..n {
         let _ = js_setTimeout(0).await;
     }
+}
+
+/// Register a Js value to an element lifecycle.
+pub(crate) fn add_element_lifecycle(elem: &Element, value: &JsValue) -> Result<(), JsValue> {
+    let key = JsString::from("__array_lifecycle");
+    let maybe_array = Reflect::get_str(elem, &key)?;
+    let array = if let Some(array) = maybe_array {
+        array.dyn_into()?
+    } else {
+        let new_array = Array::new();
+        Reflect::set_str(elem, &key, &new_array)?;
+        new_array
+    };
+    array.push(value);
+    Ok(())
 }
