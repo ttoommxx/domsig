@@ -6,19 +6,19 @@ use crate::signals::{_SignalSync, Signal, SignalInternal, SignalTrait};
 /// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInternal<R, F, _SignalSync>
+impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, (_SignalSync, I)>
 where
-    F: Fn() -> R,
+    F: Fn(I) -> R,
     R: PartialEq,
 {
-    fn schedule_sync(&mut self) {
-        let res = (self.callback)();
+    fn schedule_sync(&mut self, input: I) {
+        let res = (self.callback)(input);
         self.propagate(res);
     }
 
     /// The internal callback is non async and so this is safe to run without concurrency problems
-    async fn schedule_async(&mut self) {
-        self.schedule_sync();
+    async fn schedule_async(&mut self, input: I) {
+        self.schedule_sync(input);
     }
 
     fn is_queued(&self) -> bool {
@@ -33,39 +33,19 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, _SignalSync>
-where
-    F: Fn() -> R,
-    R: PartialEq,
-{
-    /// Run the signal with the current inputs
-    pub fn run(&self) {
-        self.0.borrow_mut().schedule_sync();
-    }
-
-    /// Create a new signal
-    pub(crate) fn sync_new(callback: F) -> Self {
-        let value = callback();
-        Self::new(callback, value)
-    }
-}
-
-/// Implementation for root signals
 impl<R, F, I> Signal<R, F, (_SignalSync, I)>
 where
     F: Fn(I) -> R,
     R: PartialEq,
 {
-    /// Run the signal with the provided input
+    /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
-        let mut _self = self.0.borrow_mut();
-        let res = (_self.callback)(input);
-        _self.propagate(res);
+        self.0.borrow_mut().schedule_sync(input);
     }
 
-    /// Create a new root signals
-    pub(crate) fn sync_root(callback: F, init: I) -> Self {
-        let value = callback(init);
+    /// Create a new signal
+    pub(crate) fn sync_new(callback: F, input: I) -> Self {
+        let value = callback(input);
         Self::new(callback, value)
     }
 }
@@ -139,7 +119,7 @@ mod tests {
             sig_der_1,
             sig_der_2
         );
-        sig_root.run();
+        sig_root.run(());
 
         yield_ev(1).await;
 

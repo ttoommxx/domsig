@@ -5,16 +5,16 @@ use async_trait::async_trait;
 /// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInternal<R, F, _SignalAsync>
+impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, (_SignalAsync, I)>
 where
-    F: AsyncFn() -> R,
+    F: AsyncFn(I) -> R,
     R: PartialEq,
 {
-    fn schedule_sync(&mut self) {}
+    fn schedule_sync(&mut self, _input: I) {}
 
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
-    async fn schedule_async(&mut self) {
-        let res = (self.callback)().await;
+    async fn schedule_async(&mut self, _input: I) {
+        let res = (self.callback)(_input).await;
         self.propagate(res);
     }
 
@@ -30,47 +30,27 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, _SignalAsync>
-where
-    F: AsyncFn() -> R,
-    R: PartialEq,
-{
-    /// Run the signal with the current inputs
-    pub async fn run(&self) {
-        // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
-        if let Ok(mut _self) = self.0.try_borrow_mut() {
-            _self.schedule_async().await;
-        }
-    }
-
-    /// Create a new async signals
-    pub(crate) async fn async_new(callback: F) -> Self {
-        let value = callback().await;
-        Self::new(callback, value)
-    }
-}
-
-/// Implementation for root signals
 impl<R, F, I> Signal<R, F, (_SignalAsync, I)>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
 {
-    /// Run the signal with the provided inputs
+    /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
-        // Async signals are not safe from race conditions, so we don't run them if they are borrowed
+        // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
         if let Ok(mut _self) = self.0.try_borrow_mut() {
-            let res = (_self.callback)(input).await;
-            _self.propagate(res);
+            _self.schedule_async(input).await;
         }
     }
 
-    /// Create a new async root signals
-    pub(crate) async fn async_root(callback: F, init: I) -> Self {
-        let value = callback(init).await;
+    /// Create a new async signals
+    pub(crate) async fn async_new(callback: F, input: I) -> Self {
+        let value = callback(input).await;
         Self::new(callback, value)
     }
 }
+
+// TODO: make trigger without arguments () for convenience on signals that depend on ()
 
 //////////////////////////////////////////////////////////// Tests
 

@@ -22,7 +22,7 @@ pub(crate) struct _SignalAsync;
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) value: R,
-    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait>>>,
+    pub(crate) dependencies: Vec<Rc<RefCell<dyn SignalTrait<()>>>>,
     pub(crate) is_queued: bool,
     pub(crate) _type: PhantomData<_T>,
 }
@@ -43,7 +43,7 @@ where
                     let dep = dep.clone();
                     spawn_local(async move {
                         let mut _dep = dep.borrow_mut();
-                        _dep.schedule_async().await;
+                        _dep.schedule_async(()).await;
                         _dep.set_queue(false);
                     })
                 }
@@ -53,12 +53,12 @@ where
 }
 
 #[async_trait(?Send)]
-pub(crate) trait SignalTrait {
+pub(crate) trait SignalTrait<I> {
     /// Trigger synchronous execution (if available)
-    fn schedule_sync(&mut self);
+    fn schedule_sync(&mut self, input: I);
 
     /// Trigger asynchronous execution
-    async fn schedule_async(&mut self);
+    async fn schedule_async(&mut self, input: I);
 
     /// Returned if the signal is queued
     fn is_queued(&self) -> bool;
@@ -95,8 +95,27 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Add dependency to the current signal
-    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait>>) {
+    pub(crate) fn add_dependency(&self, sig: Rc<RefCell<dyn SignalTrait<()>>>) {
         self.0.borrow_mut().dependencies.push(sig);
+    }
+}
+
+// this only apply to derived signals
+impl<R, F, _T> Signal<R, F, _T>
+where
+    SignalInternal<R, F, _T>: SignalTrait<()>,
+    R: 'static,
+    F: 'static,
+    _T: 'static,
+{
+    /// Register derived signal to dependencies
+    pub(crate) fn add_as_dependency<const N: usize>(
+        &self,
+        parents: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait<()>>>)>; N],
+    ) {
+        for add_dep in parents {
+            add_dep(self.0.clone());
+        }
     }
 }
 
@@ -105,7 +124,7 @@ impl<R, F, _T> Signal<R, F, _T> {
 #[macro_export]
 macro_rules! __collect_parents_signals {
     ($($sig:expr),*) => {{
-        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait>>)>; _] = [
+        let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait<()>>>)>; _] = [
             $({
                 let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))
@@ -140,12 +159,12 @@ macro_rules! __collect_parents_signals {
 macro_rules! __signal {
     (@root $callback:expr, $init:expr) => {{
         use $crate::signals::Signal;
-        Signal::sync_root($callback, $init)
+        Signal::sync_new($callback, $init)
     }};
 
     (@aroot $callback:expr, $init:expr) => { async {
         use $crate::signals::Signal;
-        Signal::async_root($callback, $init).await
+        Signal::async_new($callback, $init).await
     }};
 
     (@sync $callback:expr $(, $sig:expr)*) => {{
@@ -155,13 +174,10 @@ macro_rules! __signal {
         let add_deps = $crate::__collect_parents_signals!($($sig),*);
 
         // create the signal
-        let callback = move || ($callback)( $( &$sig.get(), )* );
-        let signal = Signal::sync_new(callback);
+        let callback = move |_: ()| ($callback)( $( &$sig.get(), )* );
+        let signal = Signal::sync_new(callback, ());
 
-        // register the signal as a dependency
-        for add_dependency in add_deps {
-            add_dependency(signal.0.clone());
-        }
+        signal.add_as_dependency(add_deps);
 
         // return the signal
         signal
@@ -174,13 +190,10 @@ macro_rules! __signal {
         let add_deps = $crate::__collect_parents_signals!($($sig),*);
 
         // create the signal
-        let callback = async move || ($callback)( $( &$sig.get(), )* ).await;
-        let signal = Signal::async_new(callback).await;
+        let callback = async move |_: ()| ($callback)( $( &$sig.get(), )* ).await;
+        let signal = Signal::async_new(callback, ()).await;
 
-        // register the signal as a dependency
-        for add_dependency in add_deps {
-            add_dependency(signal.0.clone());
-        }
+        signal.add_as_dependency(add_deps);
 
         // return the signal
         signal

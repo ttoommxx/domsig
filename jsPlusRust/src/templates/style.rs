@@ -82,24 +82,10 @@ macro_rules! impl_ParseAttrExpr_adapt {
     };
 }
 
-impl<F> ParseAttrExpr for Signal<Style, F, _SignalSync>
-where
-    F: Fn() -> Style + 'static,
-{
-    impl_ParseAttrExpr_adapt!();
-}
-
 impl<F, I> ParseAttrExpr for Signal<Style, F, (_SignalSync, I)>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
-{
-    impl_ParseAttrExpr_adapt!();
-}
-
-impl<F> ParseAttrExpr for Signal<Style, F, _SignalAsync>
-where
-    F: AsyncFn() -> Style + 'static,
 {
     impl_ParseAttrExpr_adapt!();
 }
@@ -175,7 +161,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        signal.run();
+        signal.run(());
         yield_ev(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
@@ -198,7 +184,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        signal.run();
+        signal.run(());
         yield_ev(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
@@ -222,7 +208,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
 
         // re-run and check that is changing the style
-        signal.run();
+        signal.run(());
         yield_ev(1).await;
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
