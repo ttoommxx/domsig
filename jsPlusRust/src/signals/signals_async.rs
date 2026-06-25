@@ -5,7 +5,7 @@ use async_trait::async_trait;
 /// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
-impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, (_SignalAsync, I)>
+impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, _SignalAsync<I>>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
@@ -30,7 +30,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
-impl<R, F, I> Signal<R, F, (_SignalAsync, I)>
+impl<R, F, I> Signal<R, F, _SignalAsync<I>>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
@@ -50,7 +50,17 @@ where
     }
 }
 
-// TODO: make trigger without arguments () for convenience on signals that depend on ()
+/// Implementation for derived signals
+impl<R, F> Signal<R, F, _SignalAsync<()>>
+where
+    F: AsyncFn(()) -> R,
+    R: PartialEq,
+{
+    /// Run the signal with the current inputs
+    pub async fn trigger(&self) {
+        self.run(()).await;
+    }
+}
 
 //////////////////////////////////////////////////////////// Tests
 

@@ -28,7 +28,7 @@ macro_rules! impl_ParseAttr_adapt {
     };
 }
 
-impl<F, I> ParseAttr for Signal<String, F, (_SignalSync, I)>
+impl<F, I> ParseAttr for Signal<String, F, _SignalSync<I>>
 where
     F: Fn(I) -> String + 'static,
     I: 'static,
@@ -36,7 +36,7 @@ where
     impl_ParseAttr_adapt!();
 }
 
-impl<F, I> ParseAttr for Signal<String, F, (_SignalAsync, I)>
+impl<F, I> ParseAttr for Signal<String, F, _SignalAsync<I>>
 where
     F: AsyncFn(I) -> String + 'static,
     I: 'static,

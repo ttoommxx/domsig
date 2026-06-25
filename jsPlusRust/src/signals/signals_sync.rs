@@ -6,7 +6,7 @@ use crate::signals::{_SignalSync, Signal, SignalInternal, SignalTrait};
 /// This implementation is only for signals that are dependencies, so not root signals
 
 #[async_trait(?Send)]
-impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, (_SignalSync, I)>
+impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, _SignalSync<I>>
 where
     F: Fn(I) -> R,
     R: PartialEq,
@@ -33,7 +33,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for derived signals
-impl<R, F, I> Signal<R, F, (_SignalSync, I)>
+impl<R, F, I> Signal<R, F, _SignalSync<I>>
 where
     F: Fn(I) -> R,
     R: PartialEq,
@@ -47,6 +47,18 @@ where
     pub(crate) fn sync_new(callback: F, input: I) -> Self {
         let value = callback(input);
         Self::new(callback, value)
+    }
+}
+
+/// Implementation for derived signals
+impl<R, F> Signal<R, F, _SignalSync<()>>
+where
+    F: Fn(()) -> R,
+    R: PartialEq,
+{
+    /// Run the signal with the current inputs
+    pub fn trigger(&self) {
+        self.run(());
     }
 }
 
@@ -119,7 +131,7 @@ mod tests {
             sig_der_1,
             sig_der_2
         );
-        sig_root.run(());
+        sig_root.trigger();
 
         yield_ev(1).await;
 

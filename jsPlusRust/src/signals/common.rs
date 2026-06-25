@@ -10,14 +10,10 @@ use web_sys::js_sys::futures::spawn_local;
 //////////////////////////////////////////////////////////// Internal structures
 
 /// Token to scope synchronous signals.
-///
-/// (_SignalSync, I) is used for root signals, where I is the type if the input
-pub(crate) struct _SignalSync;
+pub(crate) struct _SignalSync<I>(I);
 
 /// Token to scope synchronous signals.
-///
-/// (_SignalAsync, I) is used for root signals, where I is the type if the input
-pub(crate) struct _SignalAsync;
+pub(crate) struct _SignalAsync<I>(I);
 
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
@@ -122,7 +118,7 @@ where
 //////////////////////////////////////////////////////////// Signals macro
 
 #[macro_export]
-macro_rules! __collect_parents_signals {
+macro_rules! __parent_signal_callbacks {
     ($($sig:expr),*) => {{
         let add_deps: [Box<dyn FnOnce(Rc<RefCell<dyn SignalTrait<()>>>)>; _] = [
             $({
@@ -171,7 +167,7 @@ macro_rules! __signal {
         use $crate::signals::{SignalTrait, Signal};
         use std::{cell::RefCell, rc::Rc};
 
-        let add_deps = $crate::__collect_parents_signals!($($sig),*);
+        let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
         // create the signal
         let callback = move |_: ()| ($callback)( $( &$sig.get(), )* );
@@ -187,7 +183,7 @@ macro_rules! __signal {
         use $crate::signals::{SignalTrait, Signal};
         use std::{cell::RefCell, rc::Rc};
 
-        let add_deps = $crate::__collect_parents_signals!($($sig),*);
+        let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
         // create the signal
         let callback = async move |_: ()| ($callback)( $( &$sig.get(), )* ).await;
