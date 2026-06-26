@@ -119,7 +119,7 @@ mod tests {
     use crate::{
         signals::signal,
         templates::{html, style},
-        utils::yield_ev,
+        utils::tests::yield_ev,
     };
 
     wasm_bindgen_test_configure!(run_in_browser);

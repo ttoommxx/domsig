@@ -23,17 +23,9 @@ where
         self.schedule_sync(input);
     }
 
-    fn try_queue(&mut self) -> bool {
-        if self.is_queued {
-            false
-        } else {
-            self.is_queued = true;
-            true
-        }
-    }
-
-    fn set_free(&mut self) {
-        self.is_queued = false;
+    /// Proxy method for the is_queued variable
+    fn queue_proxy(&mut self) -> &mut bool {
+        &mut self.is_queued
     }
 }
 
@@ -77,7 +69,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signals::signal, utils::yield_ev};
+    use crate::{signals::signal, utils::tests::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

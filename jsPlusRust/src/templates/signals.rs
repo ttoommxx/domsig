@@ -55,7 +55,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::HtmlElement;
 
-    use crate::{signals::signal, templates::html, utils::yield_ev};
+    use crate::{signals::signal, templates::html, utils::tests::yield_ev};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

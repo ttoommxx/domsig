@@ -3,8 +3,7 @@ mod internals;
 mod signals_async;
 mod signals_sync;
 
-pub(crate) use apis::Wignal;
-pub(crate) use internals::{SignalInternal, SignalTrait};
+pub(crate) use internals::{SignalInternal, SignalTrait, WSignal, WeakSignal};
 pub(crate) use signals_async::_SignalAsync;
 pub(crate) use signals_sync::_SignalSync;
 

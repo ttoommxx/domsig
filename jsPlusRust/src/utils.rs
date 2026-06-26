@@ -6,7 +6,7 @@ use wasm_bindgen::{
 };
 use web_sys::{
     Document, Element, Event,
-    js_sys::{Array, JsString, Promise, Reflect},
+    js_sys::{Array, JsString, Reflect},
     window,
 };
 
@@ -36,29 +36,6 @@ pub(crate) fn doc() -> Document {
         .expect("No document found")
 }
 
-/// Yield control to the event loop n times.
-pub(crate) async fn yield_ev(n: usize) {
-    for _ in 0..n {
-        let _ = Promise::resolve(&JsValue::NULL).await;
-    }
-}
-
-#[wasm_bindgen(inline_js = r#"
-export function js_setTimeout(ms) {
-    return new Promise(r => setTimeout(r, ms));
-}
-"#)]
-extern "C" {
-    pub(crate) fn js_setTimeout(ms: u32) -> Promise;
-}
-
-/// Push current stack on the macro queue n times.
-pub(crate) async fn push_macroqueue(n: usize) {
-    for _ in 0..n {
-        let _ = js_setTimeout(0).await;
-    }
-}
-
 //////////////////////////////////////////////////////////// Element owning methods
 
 /// Register a JS value to an element lifecycle by having it own its reference.
@@ -79,6 +56,7 @@ where
 
     // Wrap the element into a container and add it to the list
     #[wasm_bindgen(private)]
+    #[allow(dead_code)]
     struct Wrapper(Box<dyn Any>);
     let wrapper = Wrapper(Box::new(value));
 
@@ -114,4 +92,37 @@ pub(crate) fn register_event(
             "Could not convert Element to an EventElement",
         )),
     }
+}
+
+//////////////////////////////////////////////////////////// Testing utilities
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use wasm_bindgen::JsValue;
+    use web_sys::js_sys::Promise;
+
+    /// Yield control to the event loop n times.
+    pub(crate) async fn yield_ev(n: usize) {
+        for _ in 0..n {
+            let _ = Promise::resolve(&JsValue::NULL).await;
+        }
+    }
+
+    // use wasm_bindgen::prelude::wasm_bindgen;
+
+    // #[wasm_bindgen(inline_js = r#"
+    // export function js_setTimeout(ms) {
+    //     return new Promise(r => setTimeout(r, ms));
+    // }
+    // "#)]
+    // extern "C" {
+    //     pub(crate) fn js_setTimeout(ms: u32) -> Promise;
+    // }
+
+    // /// Push current stack on the macro queue n times.
+    // pub(crate) async fn push_macroqueue(n: usize) {
+    //     for _ in 0..n {
+    //         let _ = js_setTimeout(0).await;
+    //     }
+    // }
 }

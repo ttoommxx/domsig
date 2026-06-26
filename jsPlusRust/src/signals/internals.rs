@@ -1,15 +1,15 @@
-use std::marker::PhantomData;
+use std::{cell::RefCell, marker::PhantomData, rc::Weak};
 
 use async_trait::async_trait;
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::Wignal;
+use crate::signals::apis::StrongSignal;
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) value: R,
-    pub(crate) dependencies: Vec<Wignal>,
+    pub(crate) dependencies: Vec<WSignal>,
     pub(crate) is_queued: bool,
     pub(crate) _type: PhantomData<_T>,
 }
@@ -23,17 +23,10 @@ where
         if value != self.value {
             self.value = value;
             self.dependencies.retain(|dep| {
-                if let Some(dep) = dep.0.upgrade() {
-                    // if not queued, move execution to the microqueue
-                    let is_free = dep
-                        .try_borrow_mut() // try borrow is important because it could be currently borrowed
-                        .map(|mut d| d.try_queue())
-                        .unwrap_or(false);
-                    if is_free {
+                if let Some(dep) = dep.upgrade() {
+                    if dep.try_queue() {
                         spawn_local(async move {
-                            let mut _dep = dep.borrow_mut();
-                            _dep.schedule_async(()).await;
-                            _dep.set_free();
+                            dep.schedule_async().await;
                         })
                     }
                     true
@@ -53,9 +46,46 @@ pub(crate) trait SignalTrait<I> {
     /// Trigger asynchronous execution
     async fn schedule_async(&mut self, input: I);
 
-    /// Try queueing the signal
-    fn try_queue(&mut self) -> bool;
+    /// Proxy for is_queued method
+    fn queue_proxy(&mut self) -> &mut bool;
+}
 
-    /// Set queue status to free
-    fn set_free(&mut self);
+/// Weak signals are simply signals that hold a weak reference to SignalInternal
+pub(crate) struct WeakSignal<S: ?Sized>(pub(crate) Weak<RefCell<S>>);
+
+/// Type alias for WeakSignal with dynamic trait implementation
+pub(crate) type WSignal = WeakSignal<dyn SignalTrait<()>>;
+
+// TODO: use me in propagate
+impl WSignal {
+    fn upgrade(&self) -> Option<DSignal> {
+        if let Some(sig) = self.0.upgrade() {
+            Some(StrongSignal(sig))
+        } else {
+            None
+        }
+    }
+}
+
+/// Type alias for StrongSignal with dynamic trait implementation
+type DSignal = StrongSignal<dyn SignalTrait<()>>;
+
+impl DSignal {
+    fn try_queue(&self) -> bool {
+        // try borrow is important because it could be currently borrowed
+        if let Ok(mut _self) = self.0.try_borrow_mut() {
+            let queue = _self.queue_proxy();
+            if !*queue {
+                *queue = true;
+                return true;
+            }
+        }
+        false
+    }
+
+    async fn schedule_async(&self) {
+        let mut _self = self.0.borrow_mut();
+        _self.schedule_async(()).await;
+        *_self.queue_proxy() = false;
+    }
 }
