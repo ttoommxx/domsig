@@ -4,72 +4,23 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use async_trait::async_trait;
-use web_sys::js_sys::futures::spawn_local;
+use crate::signals::{SignalInternal, SignalTrait};
 
-//////////////////////////////////////////////////////////// Internal structures
+//////////////////////////////////////////////////////////// Types
 
-pub(crate) struct SignalInternal<R, F, _T> {
-    pub(crate) callback: F,
-    pub(crate) value: R,
-    pub(crate) dependencies: Vec<Weak<RefCell<dyn SignalTrait<()>>>>,
-    pub(crate) is_queued: bool,
-    pub(crate) _type: PhantomData<_T>,
-}
+pub(crate) struct StrongSignal<S: ?Sized>(pub(crate) Rc<RefCell<S>>);
 
-impl<R, F, _T> SignalInternal<R, F, _T>
-where
-    R: PartialEq,
-{
-    /// Propagate a value: when the passed value is different from the produced value, update the signal and run dependencies.
-    pub(crate) fn propagate(&mut self, value: R) {
-        if value != self.value {
-            self.value = value;
-            self.dependencies.retain(|dep| {
-                if let Some(dep) = dep.upgrade() {
-                    // if not queued, move execution to the microqueue
-                    let is_free = dep
-                        .try_borrow_mut() // try borrow is important because it could be currently borrowed
-                        .map(|mut d| d.try_queue())
-                        .unwrap_or(false);
-                    if is_free {
-                        spawn_local(async move {
-                            let mut _dep = dep.borrow_mut();
-                            _dep.schedule_async(()).await;
-                            _dep.set_free();
-                        })
-                    }
-                    true
-                } else {
-                    false
-                }
-            });
-        }
-    }
-}
+pub type Signal<R, F, _T> = StrongSignal<SignalInternal<R, F, _T>>;
 
-#[async_trait(?Send)]
-pub(crate) trait SignalTrait<I> {
-    /// Trigger synchronous execution (if available)
-    fn schedule_sync(&mut self, input: I);
+pub(crate) struct WeakSignal<S: ?Sized>(pub(crate) Weak<RefCell<S>>);
 
-    /// Trigger asynchronous execution
-    async fn schedule_async(&mut self, input: I);
+pub(crate) type Wignal = WeakSignal<dyn SignalTrait<()>>;
 
-    /// Try queueing the signal
-    fn try_queue(&mut self) -> bool;
+//////////////////////////////////////////////////////////// Implementations
 
-    /// Set queue status to free
-    fn set_free(&mut self);
-}
-
-//////////////////////////////////////////////////////////// Generic implementations
-
-pub struct Signal<R, F, _T>(pub(crate) Rc<RefCell<SignalInternal<R, F, _T>>>);
-
-impl<R, F, _T> Clone for Signal<R, F, _T> {
+impl<S> Clone for StrongSignal<S> {
     fn clone(&self) -> Self {
-        Signal(self.0.clone())
+        StrongSignal(self.0.clone())
     }
 }
 
@@ -91,37 +42,39 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Add dependency to the current signal
-    pub(crate) fn add_dependency(&self, sig: Weak<RefCell<dyn SignalTrait<()>>>) {
+    pub(crate) fn add_dependency(&self, sig: Wignal) {
         self.0.borrow_mut().dependencies.push(sig);
     }
 }
 
 // this only apply to derived signals
-impl<R, F, _T> Signal<R, F, _T>
+impl<S> StrongSignal<S>
 where
-    SignalInternal<R, F, _T>: SignalTrait<()>,
-    R: 'static,
-    F: 'static,
-    _T: 'static,
+    S: SignalTrait<()> + 'static,
 {
     /// Register derived signal to parents (the derived signal is always of type I=())
-    pub(crate) fn add_as_dependency<const N: usize>(
-        &self,
-        parents: [Box<dyn FnOnce(Weak<RefCell<dyn SignalTrait<()>>>)>; N],
-    ) {
-        let dyn_self: Rc<RefCell<dyn SignalTrait<()>>> = self.0.clone();
+    pub(crate) fn add_as_dependency<const N: usize>(&self, parents: [Box<dyn FnOnce(Wignal)>; N]) {
         for add_dep in parents {
-            add_dep(Rc::downgrade(&dyn_self));
+            add_dep(self.into_weak_signal());
         }
+    }
+
+    /// Turn the signal into a weak signal
+    pub(crate) fn into_weak_signal(&self) -> Wignal {
+        let self_weak = Rc::downgrade(&self.0);
+        let self_dyn: Weak<RefCell<dyn SignalTrait<()>>> = self_weak;
+        WeakSignal(self_dyn)
     }
 }
 
-//////////////////////////////////////////////////////////// Signals macro
+//////////////////////////////////////////////////////////// Macro
 
 #[macro_export]
 macro_rules! __parent_signal_callbacks {
     ($($sig:expr),*) => {{
-        let add_deps: [Box<dyn FnOnce(Weak<RefCell<dyn SignalTrait<()>>>)>; _] = [
+        use $crate::signals::Wignal;
+
+        let add_deps: [Box<dyn FnOnce(Wignal)>; _] = [
             $({
                 let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))
@@ -165,8 +118,7 @@ macro_rules! __signal {
     }};
 
     (@sync $callback:expr $(, $sig:expr)*) => {{
-        use $crate::signals::{SignalTrait, Signal};
-        use std::{cell::RefCell, rc::Weak};
+        use $crate::signals::Signal;
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
@@ -181,8 +133,7 @@ macro_rules! __signal {
     }};
 
     (@async $callback:expr $(, $sig:expr)*) => { async {
-        use $crate::signals::{SignalTrait, Signal};
-        use std::{cell::RefCell, rc::Weak};
+        use $crate::signals::Signal;
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 

@@ -1,10 +1,7 @@
-use std::{any::type_name, borrow::Cow, str::FromStr};
+use std::{any::type_name, borrow::Cow};
 
-use wasm_bindgen::{
-    JsCast, JsValue,
-    prelude::{Closure, ScopedClosure, wasm_bindgen},
-};
-use web_sys::{DocumentFragment, Element, Event, Node, js_sys::JsString};
+use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
+use web_sys::{DocumentFragment, Element, Event, Node};
 use web_sys::{console, js_sys::Array};
 
 //////////////////////////////////////////////////////////// INTO NODES

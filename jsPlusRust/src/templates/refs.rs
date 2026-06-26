@@ -40,7 +40,6 @@ impl ParseAttrExpr for Ref {
 
 #[cfg(test)]
 mod tests {
-    use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{
