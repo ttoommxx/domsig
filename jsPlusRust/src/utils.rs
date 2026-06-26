@@ -1,19 +1,14 @@
-use std::array;
-
-use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
+use wasm_bindgen::{
+    JsCast, JsValue,
+    prelude::{ScopedClosure, wasm_bindgen},
+};
 use web_sys::{
-    Document, Element,
-    js_sys::{self, Array, JsString, Promise, Reflect},
+    Document, Element, Event,
+    js_sys::{Array, JsString, Promise, Reflect},
     window,
 };
 
-/// Return document from window.
-pub(crate) fn doc() -> Document {
-    window()
-        .expect("No window found")
-        .document()
-        .expect("No document found")
-}
+//////////////////////////////////////////////////////////// Macros
 
 /// Convert an identifier or a literal to a str.
 #[macro_export]
@@ -29,6 +24,16 @@ macro_rules! __to_str {
     };
 }
 
+//////////////////////////////////////////////////////////// DOM and JS generic utilities
+
+/// Return document from window.
+pub(crate) fn doc() -> Document {
+    window()
+        .expect("No window found")
+        .document()
+        .expect("No document found")
+}
+
 /// Yield control to the event loop n times.
 pub(crate) async fn yield_ev(n: usize) {
     for _ in 0..n {
@@ -42,7 +47,7 @@ export function js_setTimeout(ms) {
 }
 "#)]
 extern "C" {
-    pub(crate) fn js_setTimeout(ms: u32) -> js_sys::Promise;
+    pub(crate) fn js_setTimeout(ms: u32) -> Promise;
 }
 
 /// Push current stack on the macro queue n times.
@@ -52,8 +57,14 @@ pub(crate) async fn push_macroqueue(n: usize) {
     }
 }
 
-/// Register a Js value to an element lifecycle.
-pub(crate) fn add_element_lifecycle(elem: &Element, value: &JsValue) -> Result<(), JsValue> {
+//////////////////////////////////////////////////////////// Element owning methods
+
+/// Register a JS value to an element lifecycle by having it own its reference.
+pub(crate) fn add_element_lifecycle<F>(elem: &Element, value: F) -> Result<(), JsValue>
+where
+    F: 'static,
+{
+    // Read the current list of elements, if it does not exists create it on the spot
     let key = JsString::from("__array_lifecycle");
     let maybe_array = Reflect::get_str(elem, &key)?;
     let array = if let Some(array) = maybe_array {
@@ -63,6 +74,42 @@ pub(crate) fn add_element_lifecycle(elem: &Element, value: &JsValue) -> Result<(
         Reflect::set_str(elem, &key, &new_array)?;
         new_array
     };
-    array.push(value);
+
+    // Wrap the element into a container and add it to the list
+    #[wasm_bindgen(private)]
+    struct Wrapper(Box<dyn std::any::Any>);
+    let wrapper = Wrapper(Box::new(value));
+
+    array.push(&wrapper.into());
     Ok(())
+}
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = Element)]
+    pub type EventElement;
+
+    #[wasm_bindgen(method, js_name = addEventListener)]
+    fn register_event(
+        this: &EventElement,
+        attr: &str,
+        callback: ScopedClosure<'static, dyn FnMut(Event)>,
+    );
+}
+
+/// Register a callback to an Element and have it own its reference.
+pub(crate) fn register_event(
+    elem: &Element,
+    attr: &str,
+    callback: ScopedClosure<'static, dyn FnMut(Event)>,
+) -> Result<(), JsValue> {
+    match elem.dyn_ref::<EventElement>() {
+        Some(elem) => {
+            elem.register_event(attr, callback);
+            Ok(())
+        }
+        None => Err(JsValue::from_str(
+            "Could not convert Element to an EventElement",
+        )),
+    }
 }

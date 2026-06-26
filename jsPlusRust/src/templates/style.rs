@@ -83,7 +83,7 @@ macro_rules! impl_ParseAttrExpr_adapt {
                 sig_clone
             );
 
-            add_element_lifecycle(&node, &signal.into())?;
+            add_element_lifecycle(&node, signal)?;
             Ok(())
         }
     };

@@ -1,10 +1,10 @@
-use std::{any::type_name, borrow::Cow};
+use std::{any::type_name, borrow::Cow, str::FromStr};
 
 use wasm_bindgen::{
     JsCast, JsValue,
     prelude::{Closure, ScopedClosure, wasm_bindgen},
 };
-use web_sys::{DocumentFragment, Element, Node};
+use web_sys::{DocumentFragment, Element, Event, Node, js_sys::JsString};
 use web_sys::{console, js_sys::Array};
 
 //////////////////////////////////////////////////////////// INTO NODES
@@ -130,22 +130,9 @@ impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
 
 /////////////// CALLBACKS
 
-#[wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_name = Element)]
-    pub type JsElement;
-
-    #[wasm_bindgen(method, js_name = addEventListener)]
-    fn register_event(
-        this: &JsElement,
-        attr: &str,
-        callback: ScopedClosure<'static, dyn FnMut(web_sys::Event)>,
-    );
-}
-
 impl<F: FnMut(T) + 'static, T: JsCast> ParseAttr<(T,)> for F {
     fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
-        let closure = Closure::own(move |event: web_sys::Event| {
+        let closure = Closure::own(move |event: Event| {
             if let Ok(sub_event) = event.dyn_into::<T>() {
                 self(sub_event);
             } else {
@@ -154,17 +141,15 @@ impl<F: FnMut(T) + 'static, T: JsCast> ParseAttr<(T,)> for F {
                 );
             }
         });
-        let node: JsElement = node.clone().dyn_into()?;
-        node.register_event(attr, closure);
+        register_event(node, attr, closure)?;
         Ok(())
     }
 }
 
 impl<F: FnMut() + 'static> ParseAttr for F {
     fn adapt(mut self, node: &Element, attr: &str) -> Result<(), JsValue> {
-        let closure = Closure::own(move |_: web_sys::Event| self());
-        let node: JsElement = node.clone().dyn_into()?;
-        node.register_event(attr, closure);
+        let closure = Closure::own(move |_: Event| self());
+        register_event(node, attr, closure)?;
         Ok(())
     }
 }
@@ -230,6 +215,8 @@ macro_rules! __html {
 }
 
 pub use __html as html;
+
+use crate::utils::register_event;
 
 #[macro_export]
 macro_rules! __H_nodes {

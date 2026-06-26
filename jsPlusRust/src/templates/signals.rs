@@ -25,7 +25,7 @@ macro_rules! impl_ParseAttr_adapt {
             }, self);
 
             // register the signal to the node lifecycle
-            add_element_lifecycle(node, &signal.into())?;
+            add_element_lifecycle(node, signal)?;
             Ok(())
         }
     };

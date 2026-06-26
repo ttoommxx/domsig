@@ -1,8 +1,11 @@
-use crate::signals::{_SignalAsync, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 /// This implementation is only for signals that are dependencies, so not root signals
+
+/// Token to scope synchronous signals. I=() is a derived signal.
+pub(crate) struct _SignalAsync<I>(I);
 
 #[async_trait(?Send)]
 impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, _SignalAsync<I>>

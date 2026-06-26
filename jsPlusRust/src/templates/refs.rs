@@ -73,9 +73,8 @@ mod tests {
         let rf = Ref::new();
         let _ = html!(<div { rf.clone() }>"hello kitty"</div>);
         assert!(matches!(rf.get(), Some(_)));
-        let child: Result<web_sys::Element, _> = rf.get().clone().take().unwrap().dyn_into();
-        assert!(matches!(child, Ok(_)));
-        let text = child.unwrap().text_content();
+        let child: web_sys::Element = rf.get().clone().take().unwrap();
+        let text = child.text_content();
         assert_eq!(text.as_deref(), Some("hello kitty"));
     }
 }

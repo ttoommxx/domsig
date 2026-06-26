@@ -1,21 +1,13 @@
 use std::{
-    any::Any,
     cell::{Ref, RefCell},
     marker::PhantomData,
     rc::{Rc, Weak},
 };
 
 use async_trait::async_trait;
-use wasm_bindgen::{JsValue, prelude::wasm_bindgen};
 use web_sys::js_sys::futures::spawn_local;
 
 //////////////////////////////////////////////////////////// Internal structures
-
-/// Token to scope synchronous signals. I=() is a derived signal.
-pub(crate) struct _SignalSync<I>(I);
-
-/// Token to scope synchronous signals. I=() is a derived signal.
-pub(crate) struct _SignalAsync<I>(I);
 
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
@@ -101,20 +93,6 @@ impl<R, F, _T> Signal<R, F, _T> {
     /// Add dependency to the current signal
     pub(crate) fn add_dependency(&self, sig: Weak<RefCell<dyn SignalTrait<()>>>) {
         self.0.borrow_mut().dependencies.push(sig);
-    }
-}
-
-impl<R, F, _T> Into<JsValue> for Signal<R, F, _T>
-where
-    F: 'static,
-    R: 'static,
-    _T: 'static,
-{
-    fn into(self) -> JsValue {
-        #[wasm_bindgen]
-        struct Wrapper(Rc<dyn Any>);
-
-        Wrapper(self.0.clone()).into()
     }
 }
 
