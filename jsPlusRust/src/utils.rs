@@ -1,3 +1,5 @@
+use std::any::Any;
+
 use wasm_bindgen::{
     JsCast, JsValue,
     prelude::{ScopedClosure, wasm_bindgen},
@@ -77,7 +79,7 @@ where
 
     // Wrap the element into a container and add it to the list
     #[wasm_bindgen(private)]
-    struct Wrapper(Box<dyn std::any::Any>);
+    struct Wrapper(Box<dyn Any>);
     let wrapper = Wrapper(Box::new(value));
 
     array.push(&wrapper.into());

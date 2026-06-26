@@ -14,9 +14,6 @@ jobs:
       - name: Install formatter
         run: rustup component add rustfmt
 
-      - name: Install Rust Wasm target
-        run: rustup target add wasm32-unknown-unknown
-
       - uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
@@ -44,9 +41,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-
-      - name: Install Rust Wasm target
-        run: rustup target add wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
 

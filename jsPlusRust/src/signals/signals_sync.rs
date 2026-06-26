@@ -3,9 +3,8 @@ use async_trait::async_trait;
 use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
-/// This implementation is only for signals that are dependencies, so not root signals
 
-/// Token to scope synchronous signals. I=() is a derived signal.
+/// Token used to indicate synchronous signals.
 pub(crate) struct _SignalSync<I>(I);
 
 #[async_trait(?Send)]
