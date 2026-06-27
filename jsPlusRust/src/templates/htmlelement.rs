@@ -1,16 +1,17 @@
 use wasm_bindgen::{
     JsValue,
+    convert::FromWasmAbi,
     prelude::{ScopedClosure, wasm_bindgen},
 };
 use web_sys::{
-    DocumentFragment, Element, HtmlElement, Node, console,
+    DocumentFragment, HtmlElement, Node, console,
     js_sys::{Promise, futures::spawn_local},
 };
 
 use crate::{html, templates::ParseNode};
 
 #[wasm_bindgen(inline_js = r#"
-export class JsPlusConnect extends HTMLElement {
+export class JsHtmlConnect extends HTMLElement {
     #onconnect;
 
     constructor(onconnect) {
@@ -29,52 +30,48 @@ export class JsPlusConnect extends HTMLElement {
     }
 }
 
-customElements.define("jsplus-connect", JsPlusConnect);
+customElements.define("jsplus-connect", JsHtmlConnect);
 "#)]
 extern "C" {
-    #[wasm_bindgen(extends = HtmlElement, js_name = "JsPlusConnect")]
-    pub type JsPlusConnect;
+    #[wasm_bindgen(extends = HtmlElement, js_name = "JsHtmlConnect")]
+    pub type JsHtmlConnect;
 
-    #[wasm_bindgen(constructor, js_class = "JsPlusConnect")]
-    pub fn new(closure: ScopedClosure<'static, dyn FnMut(JsPlusConnect)>) -> JsPlusConnect;
+    #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
+    pub fn new(closure: ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>) -> JsHtmlConnect;
 }
 
 // TODO: above we hand control to the event loop twice, but in JS we can do this in one.
 // Find a way to fix this and change the unit tests to yield only once
 
-pub(crate) fn create_HtmlConnect(promise: &Promise) -> JsPlusConnect {
-    let promise = promise.clone();
-    let closure = ScopedClosure::once(|elem: JsPlusConnect| {
+pub(crate) fn create_JsHtmlConnect<T>(promise: Promise<T>) -> JsHtmlConnect
+where
+    T: ParseNode<DocumentFragment> + FromWasmAbi + 'static,
+{
+    let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
         spawn_local(async move {
             let chain = promise
                 .await
-                .map(Node::from) // convert the result to a node
+                .map(|res_p| html!(res_p)) // template the result
                 .and_then(|node| elem.replace_with_with_node_1(&node));
             if let Err(err) = chain {
-                elem.remove();
                 console::error_1(&err);
+                elem.remove();
             }
         })
     });
-    JsPlusConnect::new(closure)
+    JsHtmlConnect::new(closure)
 }
 
-macro_rules! impl_ParseNode_Promise {
-    ($t:ty) => {
-        impl ParseNode<$t> for Promise {
-            fn adapt(&self, node: &$t) -> Result<(), JsValue> {
-                let elem_connect: &Node = &create_HtmlConnect(self);
-                node.append_with_node_1(&elem_connect)?;
-                Ok(())
-            }
-        }
-    };
+impl<T> ParseNode<Node> for Promise<T>
+where
+    T: ParseNode<DocumentFragment> + FromWasmAbi + 'static,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        let elem_connect = create_JsHtmlConnect(self);
+        node.append_child(&elem_connect)?;
+        Ok(())
+    }
 }
-
-impl_ParseNode_Promise!(Element);
-impl_ParseNode_Promise!(DocumentFragment);
-
-// TODO: write tests
 
 #[cfg(test)]
 mod tests {
@@ -85,8 +82,8 @@ mod tests {
     use crate::{
         templates::html,
         utils::{
-            doc, generate_div,
-            tests::{ListChildren, yield_ev},
+            doc,
+            tests::{ListChildren, generate_div, yield_ev},
         },
     };
 
@@ -94,7 +91,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_simple() {
-        let ciao = Promise::resolve(&JsValue::from_str("ciao"));
+        let ciao = Promise::resolve(&JsValue::from("ciao"));
         let frag = html!(ciao);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
@@ -107,7 +104,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn promise_template() {
         // ideally this should be an array
-        let elems = Promise::resolve(&JsValue::from(html!(<p>"ciao"</p> <div>"test"</div>)));
+        let elems = Promise::resolve(&html!(<p>"ciao"</p> <div>"test"</div>));
         let frag = html!(elems);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
@@ -125,7 +122,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_node() {
-        let elem = Promise::resolve(&JsValue::from(doc().create_element("p").unwrap()));
+        let elem = Promise::resolve(&doc().create_element("p").unwrap());
         let frag = html!(elem);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();

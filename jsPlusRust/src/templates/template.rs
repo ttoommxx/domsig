@@ -2,6 +2,7 @@ use std::{any::type_name, borrow::Cow};
 
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::console;
+use web_sys::js_sys::Array;
 use web_sys::{DocumentFragment, Element, Event, Node};
 
 //////////////////////////////////////////////////////////// INTO NODES
@@ -11,19 +12,19 @@ use web_sys::{DocumentFragment, Element, Event, Node};
 /// In order to be templatable, define this for generics Element and DocumentFragment.
 pub trait ParseNode<T> {
     /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
-    fn adapt(&self, node: &T) -> Result<(), JsValue>;
+    fn adapt(self, node: &T) -> Result<(), JsValue>;
 }
 
 macro_rules! impl_parse_node_methods {
-    ($node:ty, @node $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseNode<$node> for $t {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node_1(self)
+    ($node:ty, @node $t:ty) => {
+        impl ParseNode<$node> for $t {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_node_1(&self)
             }
         }
 
-        impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+        impl ParseNode<$node> for &[$t] {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_node_1(t)?;
                 }
@@ -31,8 +32,8 @@ macro_rules! impl_parse_node_methods {
             }
         }
 
-        impl$(< $($tt)* >)? ParseNode<$node> for Vec<$t> {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+        impl ParseNode<$node> for Vec<$t> {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_node_1(t)?;
                 }
@@ -43,13 +44,13 @@ macro_rules! impl_parse_node_methods {
 
     ($node:ty, @str $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseNode<$node> for $t {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_str_1(self)
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_str_1(&self)
             }
         }
 
         impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_str_1(t)?;
                 }
@@ -58,7 +59,7 @@ macro_rules! impl_parse_node_methods {
         }
 
         impl$(< $($tt)* >)? ParseNode<$node> for Vec<$t> {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
                 for t in self.iter() {
                     node.append_with_str_1(t)?;
                 }
@@ -78,8 +79,14 @@ macro_rules! impl_parse_node {
         impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
 
         impl ParseNode<$node> for JsValue {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node_1(&self.clone().into())
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_node_1(&self.into())
+            }
+        }
+
+        impl ParseNode<$node> for Array {
+            fn adapt(self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_node(&self)
             }
         }
     };
@@ -254,7 +261,7 @@ macro_rules! __H_nodes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $b:tt $($tt:tt)*
     ) => {{
-        $crate::templates::ParseNode::adapt(&$b, &$n)?;
+        $crate::templates::ParseNode::adapt($b, &$n)?;
         $crate::__H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
@@ -371,7 +378,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_solo() {
         let node = doc().create_element("div").unwrap();
-        let frag = html!(node);
+        let frag = html!({ node.clone() });
         let children: Vec<_> = frag
             .list_children()
             .into_iter()
@@ -383,7 +390,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_flat() {
         let node = doc().create_element("div").unwrap();
-        let frag = html!(node<p>"text"</p>);
+        let frag = html!({ node.clone() }<p>"text"</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
     }
@@ -391,7 +398,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_nested() {
         let node = doc().create_element("p").unwrap();
-        let frag = html!(<div>node</div>);
+        let frag = html!(<div>{node.clone()}</div>);
         let child = frag.first_child().unwrap();
         let child_child = child.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(child_child, Ok(node));

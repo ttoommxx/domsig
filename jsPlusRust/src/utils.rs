@@ -36,17 +36,6 @@ pub(crate) fn doc() -> Document {
         .expect("No document found")
 }
 
-/// Return a random new node
-pub(crate) fn generate_div() -> Element {
-    let doc = doc();
-    let elem = doc.create_element("div").expect("Cound not create a div");
-    doc.body()
-        .expect("No body found")
-        .append_with_node_1(&elem)
-        .expect("Could not append element to body");
-    elem
-}
-
 //////////////////////////////////////////////////////////// Element owning methods
 
 /// Register a JS value to an element lifecycle by having it own its reference.
@@ -110,7 +99,9 @@ pub(crate) fn register_event(
 #[cfg(test)]
 pub(crate) mod tests {
     use wasm_bindgen::JsValue;
-    use web_sys::{Node, js_sys::Promise};
+    use web_sys::{Element, Node, js_sys::Promise};
+
+    use crate::utils::doc;
 
     /// Yield control to the event loop n times.
     pub(crate) async fn yield_ev(n: usize) {
@@ -134,6 +125,17 @@ pub(crate) mod tests {
             }
             res
         }
+    }
+
+    /// Return a random new node
+    pub(crate) fn generate_div() -> Element {
+        let doc = doc();
+        let elem = doc.create_element("div").expect("Cound not create a div");
+        doc.body()
+            .expect("No body found")
+            .append_with_node_1(&elem)
+            .expect("Could not append element to body");
+        elem
     }
 
     // #[wasm_bindgen(inline_js = r#"
