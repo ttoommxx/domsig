@@ -1,8 +1,8 @@
 use std::{any::type_name, borrow::Cow};
 
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
+use web_sys::console;
 use web_sys::{DocumentFragment, Element, Event, Node};
-use web_sys::{console, js_sys::Array};
 
 //////////////////////////////////////////////////////////// INTO NODES
 
@@ -15,14 +15,6 @@ pub trait ParseNode<T> {
 }
 
 macro_rules! impl_parse_node_methods {
-    ($node:ty, @array) => {
-        impl ParseNode<$node> for Array {
-            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node(self)
-            }
-        }
-    };
-
     ($node:ty, @node $t:ty $(, @gen $($tt:tt)* )?) => {
         impl$(< $($tt)* >)? ParseNode<$node> for $t {
             fn adapt(&self, node: &$node) -> Result<(), JsValue> {
@@ -78,13 +70,18 @@ macro_rules! impl_parse_node_methods {
 
 macro_rules! impl_parse_node {
     ($node:ty) => {
-        impl_parse_node_methods!($node, @array);
         impl_parse_node_methods!($node, @node Node);
         impl_parse_node_methods!($node, @node Element);
         impl_parse_node_methods!($node, @node DocumentFragment);
         impl_parse_node_methods!($node, @str String);
         impl_parse_node_methods!($node, @str &str);
         impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
+
+        impl ParseNode<$node> for JsValue {
+            fn adapt(&self, node: &$node) -> Result<(), JsValue> {
+                node.append_with_node_1(&self.clone().into())
+            }
+        }
     };
 }
 
@@ -313,26 +310,12 @@ mod tests {
 
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement, Node};
+    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement};
 
-    use crate::{templates::html, utils::doc};
-
-    trait ListChildren {
-        fn list_children(&self) -> Vec<Node>;
-    }
-
-    impl ListChildren for Node {
-        fn list_children(&self) -> Vec<Node> {
-            let children = self.child_nodes();
-            let mut res = Vec::with_capacity(children.length() as usize);
-            for i in 0..children.length() {
-                if let Some(n) = children.get(i) {
-                    res.push(n);
-                }
-            }
-            res
-        }
-    }
+    use crate::{
+        templates::html,
+        utils::{doc, tests::ListChildren},
+    };
 
     wasm_bindgen_test_configure!(run_in_browser);
 

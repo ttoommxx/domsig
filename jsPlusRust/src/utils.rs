@@ -36,6 +36,17 @@ pub(crate) fn doc() -> Document {
         .expect("No document found")
 }
 
+/// Return a random new node
+pub(crate) fn generate_div() -> Element {
+    let doc = doc();
+    let elem = doc.create_element("div").expect("Cound not create a div");
+    doc.body()
+        .expect("No body found")
+        .append_with_node_1(&elem)
+        .expect("Could not append element to body");
+    elem
+}
+
 //////////////////////////////////////////////////////////// Element owning methods
 
 /// Register a JS value to an element lifecycle by having it own its reference.
@@ -99,7 +110,7 @@ pub(crate) fn register_event(
 #[cfg(test)]
 pub(crate) mod tests {
     use wasm_bindgen::JsValue;
-    use web_sys::js_sys::Promise;
+    use web_sys::{Node, js_sys::Promise};
 
     /// Yield control to the event loop n times.
     pub(crate) async fn yield_ev(n: usize) {
@@ -108,7 +119,22 @@ pub(crate) mod tests {
         }
     }
 
-    // use wasm_bindgen::prelude::wasm_bindgen;
+    pub(crate) trait ListChildren {
+        fn list_children(&self) -> Vec<Node>;
+    }
+
+    impl ListChildren for Node {
+        fn list_children(&self) -> Vec<Node> {
+            let children = self.child_nodes();
+            let mut res = Vec::with_capacity(children.length() as usize);
+            for i in 0..children.length() {
+                if let Some(n) = children.get(i) {
+                    res.push(n);
+                }
+            }
+            res
+        }
+    }
 
     // #[wasm_bindgen(inline_js = r#"
     // export function js_setTimeout(ms) {
