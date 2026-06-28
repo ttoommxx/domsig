@@ -1,99 +1,107 @@
-use std::{any::type_name, borrow::Cow};
+use std::any::type_name;
 
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::console;
-use web_sys::js_sys::Array;
+use web_sys::js_sys::{Array, JsString};
 use web_sys::{DocumentFragment, Element, Event, Node};
+
+use crate::utils::doc;
 
 //////////////////////////////////////////////////////////// INTO NODES
 
 /// This trait is necessary for passing structs to the macro templating "H".
 ///
 /// In order to be templatable, define this for generics Element and DocumentFragment.
-pub trait ParseNode<T> {
+pub trait ParseNode {
     /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
-    fn adapt(self, node: &T) -> Result<(), JsValue>;
+    fn adapt(self, node: &Node) -> Result<(), JsValue>;
 }
 
-macro_rules! impl_parse_node_methods {
-    ($node:ty, @node $t:ty) => {
-        impl ParseNode<$node> for $t {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node_1(&self)
-            }
-        }
-
-        impl ParseNode<$node> for &[$t] {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                for t in self.iter() {
-                    node.append_with_node_1(t)?;
-                }
-                Ok(())
-            }
-        }
-
-        impl ParseNode<$node> for Vec<$t> {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                for t in self.iter() {
-                    node.append_with_node_1(t)?;
-                }
-                Ok(())
-            }
-        }
-    };
-
-    ($node:ty, @str $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseNode<$node> for $t {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_str_1(&self)
-            }
-        }
-
-        impl$(< $($tt)* >)? ParseNode<$node> for &[$t] {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                for t in self.iter() {
-                    node.append_with_str_1(t)?;
-                }
-                Ok(())
-            }
-        }
-
-        impl$(< $($tt)* >)? ParseNode<$node> for Vec<$t> {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                for t in self.iter() {
-                    node.append_with_str_1(t)?;
-                }
+macro_rules! impl_parse_node_node {
+    ($t:ty) => {
+        impl ParseNode for $t {
+            fn adapt(self, node: &Node) -> Result<(), JsValue> {
+                node.append_child(&self)?;
                 Ok(())
             }
         }
     };
 }
 
-macro_rules! impl_parse_node {
-    ($node:ty) => {
-        impl_parse_node_methods!($node, @node Node);
-        impl_parse_node_methods!($node, @node Element);
-        impl_parse_node_methods!($node, @node DocumentFragment);
-        impl_parse_node_methods!($node, @str String);
-        impl_parse_node_methods!($node, @str &str);
-        impl_parse_node_methods!($node, @str Cow<'a, str>, @gen 'a);
+impl_parse_node_node!(Node);
+impl_parse_node_node!(Element);
+impl_parse_node_node!(DocumentFragment);
 
-        impl ParseNode<$node> for JsValue {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node_1(&self.into())
-            }
-        }
-
-        impl ParseNode<$node> for Array {
-            fn adapt(self, node: &$node) -> Result<(), JsValue> {
-                node.append_with_node(&self)
+macro_rules! impl_parse_node_string {
+    ($t:ty) => {
+        impl ParseNode for $t {
+            fn adapt(self, node: &Node) -> Result<(), JsValue> {
+                let text = doc().create_text_node(&self);
+                node.append_child(&text)?;
+                Ok(())
             }
         }
     };
 }
 
-impl_parse_node!(Element);
-impl_parse_node!(DocumentFragment);
+impl_parse_node_string!(&str);
+impl_parse_node_string!(&String);
+impl_parse_node_string!(String);
+
+impl ParseNode for JsValue {
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        let js_value: Node = self.into();
+        ParseNode::adapt(js_value, node)
+    }
+}
+
+impl ParseNode for JsString {
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        let string: String = self.into();
+        ParseNode::adapt(string.as_str(), node)
+    }
+}
+
+/// Upgrade concrete implementations with slices
+impl<'a, T> ParseNode for &'a [T]
+where
+    &'a T: ParseNode,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        for v in self {
+            ParseNode::adapt(v, node)?;
+        }
+        Ok(())
+    }
+}
+
+/// Upgrade concrete implementations with vectors
+impl<T> ParseNode for Vec<T>
+where
+    T: ParseNode,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        for v in self {
+            ParseNode::adapt(v, node)?;
+        }
+        Ok(())
+    }
+}
+
+/// Upgrade concrete implementations with arrays
+impl<T> ParseNode for Array<T>
+where
+    T: ParseNode + JsCast,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        let array: &Array = self.unchecked_ref();
+        for v in array.iter() {
+            let v: T = v.unchecked_into();
+            ParseNode::adapt(v, node)?;
+        }
+        Ok(())
+    }
+}
 
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
@@ -106,16 +114,8 @@ pub trait ParseAttr<T = ()> {
 }
 
 macro_rules! impl_into_attribute {
-    (@str $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseAttr for $t {
-            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
-                node.set_attribute(attr, self)
-            }
-        }
-    };
-
-    (@str-owned $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseAttr for $t {
+    ($t:ty) => {
+        impl ParseAttr for $t {
             fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
                 node.set_attribute(attr, &self)
             }
@@ -123,11 +123,9 @@ macro_rules! impl_into_attribute {
     };
 }
 
-impl_into_attribute!(@str &str);
-impl_into_attribute!(@str &String);
-impl_into_attribute!(@str &Cow<'a, str>, @gen 'a);
-impl_into_attribute!(@str-owned String);
-impl_into_attribute!(@str-owned Cow<'a, str>, @gen 'a);
+impl_into_attribute!(&str);
+impl_into_attribute!(&String);
+impl_into_attribute!(String);
 
 /////////////// CALLBACKS
 
@@ -162,23 +160,22 @@ impl<F: FnMut() + 'static> ParseAttr for F {
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
 pub trait ParseAttrExpr {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(&self, node: &Element) -> Result<(), JsValue>;
+    fn adapt(self, node: &Element) -> Result<(), JsValue>;
 }
 
 macro_rules! impl_into_attribute {
-    (@str $t:ty $(, @gen $($tt:tt)* )?) => {
-        impl$(< $($tt)* >)? ParseAttrExpr for $t {
-            fn adapt(&self, node: &Element) -> Result<(), JsValue> {
-                node.set_attribute(self, "")
+    ($t:ty) => {
+        impl ParseAttrExpr for $t {
+            fn adapt(self, node: &Element) -> Result<(), JsValue> {
+                node.set_attribute(&self, "")
             }
         }
     };
 }
 
-impl_into_attribute!(@str &str);
-impl_into_attribute!(@str String);
-impl_into_attribute!(@str Cow<'a, str>, @gen 'a);
-impl_into_attribute!(@str str);
+impl_into_attribute!(&str);
+impl_into_attribute!(&String);
+impl_into_attribute!(String);
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
@@ -301,7 +298,7 @@ macro_rules! __H_attributes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt $($tt:tt)*
     ) => {{
-        $crate::templates::ParseAttrExpr::adapt(&$a, &$n)?;
+        $crate::templates::ParseAttrExpr::adapt($a, &$n)?;
         $crate::__H_attributes!([$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 }
@@ -390,7 +387,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_flat() {
         let node = doc().create_element("div").unwrap();
-        let frag = html!({ node.clone() }<p>"text"</p>);
+        let frag = html!({ node.clone() }<p>{"text".to_string()}</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
     }
@@ -398,7 +395,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_nested() {
         let node = doc().create_element("p").unwrap();
-        let frag = html!(<div>{node.clone()}</div>);
+        let frag = html!(<div>{ node.clone() }</div>);
         let child = frag.first_child().unwrap();
         let child_child = child.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(child_child, Ok(node));
@@ -452,7 +449,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn attribute_space() {
-        let frag = html!(<div custom = ("works".to_string())></div>);
+        let frag = html!(<div custom = (&"works".to_string())></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }

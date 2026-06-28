@@ -4,7 +4,7 @@ use wasm_bindgen::{
     prelude::{ScopedClosure, wasm_bindgen},
 };
 use web_sys::{
-    DocumentFragment, HtmlElement, Node, console,
+    HtmlElement, Node, console,
     js_sys::{Promise, futures::spawn_local},
 };
 
@@ -45,7 +45,7 @@ extern "C" {
 
 pub(crate) fn create_JsHtmlConnect<T>(promise: Promise<T>) -> JsHtmlConnect
 where
-    T: ParseNode<DocumentFragment> + FromWasmAbi + 'static,
+    T: ParseNode + FromWasmAbi + 'static,
 {
     let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
         spawn_local(async move {
@@ -62,9 +62,9 @@ where
     JsHtmlConnect::new(closure)
 }
 
-impl<T> ParseNode<Node> for Promise<T>
+impl<T> ParseNode for Promise<T>
 where
-    T: ParseNode<DocumentFragment> + FromWasmAbi + 'static,
+    T: ParseNode + FromWasmAbi + 'static,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
         let elem_connect = create_JsHtmlConnect(self);
@@ -77,7 +77,10 @@ where
 mod tests {
     use wasm_bindgen::{JsCast, JsValue};
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{Element, js_sys::Promise};
+    use web_sys::{
+        Element,
+        js_sys::{JsString, Promise},
+    };
 
     use crate::{
         templates::html,
@@ -91,7 +94,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_simple() {
-        let ciao = Promise::resolve(&JsValue::from("ciao"));
+        let ciao = Promise::resolve(&JsString::from("ciao"));
         let frag = html!(ciao);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();

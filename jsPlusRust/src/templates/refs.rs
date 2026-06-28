@@ -29,8 +29,15 @@ impl Ref {
     }
 }
 
+impl ParseAttrExpr for &Ref {
+    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+        self.set(&node)?;
+        Ok(())
+    }
+}
+
 impl ParseAttrExpr for Ref {
-    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element) -> Result<(), JsValue> {
         self.set(&node)?;
         Ok(())
     }
@@ -69,8 +76,8 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn template() {
-        let rf = Ref::new();
-        let _ = html!(<div { rf.clone() }>"hello kitty"</div>);
+        let rf = &Ref::new();
+        let _ = html!(<div rf>"hello kitty"</div>);
         assert!(matches!(rf.get(), Some(_)));
         let child: web_sys::Element = rf.get().clone().take().unwrap();
         let text = child.text_content();

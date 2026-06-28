@@ -47,8 +47,8 @@ macro_rules! __style {
 
 pub use __style as style;
 
-impl ParseAttrExpr for Style {
-    fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+impl ParseAttrExpr for &Style {
+    fn adapt(self, node: &Element) -> Result<(), JsValue> {
         if let Some(node) = node.dyn_ref::<HtmlElement>() {
             let style = node.style();
             for (property, value) in &self.0 {
@@ -65,11 +65,10 @@ impl ParseAttrExpr for Style {
 
 macro_rules! impl_ParseAttrExpr_adapt {
     () => {
-        fn adapt(&self, node: &Element) -> Result<(), JsValue> {
+        fn adapt(self, node: &Element) -> Result<(), JsValue> {
             let node = node.clone().dyn_into::<HtmlElement>()?;
             let weak_node = WeakRef::new(&node);
 
-            let sig_clone = self.clone();
             let signal = signal!(@sync
                 |sig_style: &Style| {
                     if let Some(node) = weak_node.deref() {
@@ -81,7 +80,7 @@ macro_rules! impl_ParseAttrExpr_adapt {
                         }
                     }
                 },
-                sig_clone
+                self
             );
 
             add_element_lifecycle(&node, signal)?;
@@ -136,7 +135,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn set_style() {
-        let st = style! {"height": "5px"};
+        let st = &style! {"height": "5px"};
         let frag = html!(<p st>"text"</p>);
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("5px"));
@@ -144,7 +143,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn set_2_styles() {
-        let st = style! { "height": 5, "opacity": 0.9 };
+        let st = &style! { "height": 5, "opacity": 0.9 };
         let frag = html!(<img st/>);
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
@@ -164,7 +163,7 @@ mod tests {
             style! { "opacity": (opacity.get()) }
         });
 
-        let frag = html!(<img style="opacity: 0.2;" signal/>);
+        let frag = html!(<img style="opacity: 0.2;" {signal.clone()}/>);
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
@@ -187,7 +186,7 @@ mod tests {
             }
         });
 
-        let frag = html!(<img signal/>);
+        let frag = html!(<img {signal.clone()}/>);
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
@@ -210,7 +209,7 @@ mod tests {
             }
         });
 
-        let frag = html!(<img signal/>);
+        let frag = html!(<img {signal.clone()}/>);
         let st_child = _get_style(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
