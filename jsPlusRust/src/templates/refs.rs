@@ -29,19 +29,19 @@ impl Ref {
     }
 }
 
-impl ParseAttrExpr for &Ref {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
-        self.set(&node)?;
-        Ok(())
-    }
+macro_rules! impl_ParseAttrExpr_Ref {
+    ($t:ty) => {
+        impl ParseAttrExpr for $t {
+            fn adapt(self, node: &Element) -> Result<(), JsValue> {
+                self.set(&node)?;
+                Ok(())
+            }
+        }
+    };
 }
 
-impl ParseAttrExpr for Ref {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
-        self.set(&node)?;
-        Ok(())
-    }
-}
+impl_ParseAttrExpr_Ref!(&Ref);
+impl_ParseAttrExpr_Ref!(Ref);
 
 //////////////////////////////////////////////////////////// Tests
 

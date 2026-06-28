@@ -47,19 +47,26 @@ macro_rules! __style {
 
 pub use __style as style;
 
-impl ParseAttrExpr for &Style {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
-        if let Some(node) = node.dyn_ref::<HtmlElement>() {
-            let style = node.style();
-            for (property, value) in &self.0 {
-                style.set_property(property, value)?;
+macro_rules! impl_parseAttrExpr_Style {
+    ($t:ty) => {
+        impl ParseAttrExpr for $t {
+            fn adapt(self, node: &Element) -> Result<(), JsValue> {
+                if let Some(node) = node.dyn_ref::<HtmlElement>() {
+                    let style = node.style();
+                    for (property, value) in &self.0 {
+                        style.set_property(property, value)?;
+                    }
+                } else {
+                    console::error_1(&"Element cannot be converted to HtmlElement".into());
+                }
+                Ok(())
             }
-        } else {
-            console::error_1(&"Element cannot be converted to HtmlElement".into());
         }
-        Ok(())
-    }
+    };
 }
+
+impl_parseAttrExpr_Style!(&Style);
+impl_parseAttrExpr_Style!(Style);
 
 //////////////////////////////////////////////////////////// TEMPLATING
 
