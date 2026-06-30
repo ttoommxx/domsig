@@ -201,6 +201,17 @@ impl_into_attribute!(String);
 #[macro_export]
 macro_rules! __html {
     ($($tt:tt)*) => {{
+        use $crate::templates::try_html;
+
+        try_html!($($tt)*).expect("Could not create the node")
+    }};
+}
+
+pub use __html as html;
+
+#[macro_export]
+macro_rules! __try_html {
+    ($($tt:tt)*) => {{
         use web_sys::wasm_bindgen::JsValue;
         use web_sys::DocumentFragment;
 
@@ -208,11 +219,11 @@ macro_rules! __html {
             let fragment = $crate::utils::doc().create_document_fragment();
             $crate::__H_nodes!([fragment __f,], $($tt)*);
             Ok(fragment)
-        })().expect("Could not create the node")
+        })()
     }};
 }
 
-pub use __html as html;
+pub use __try_html as try_html;
 
 use crate::utils::register_event;
 

@@ -56,14 +56,10 @@ pub(crate) struct WeakSignal<S: ?Sized>(pub(crate) Weak<RefCell<S>>);
 /// Type alias for WeakSignal with dynamic trait implementation
 pub(crate) type WSignal = WeakSignal<dyn SignalTrait<()>>;
 
-// TODO: use me in propagate
 impl WSignal {
+    /// Try promoting a weak signal to a string signal
     fn upgrade(&self) -> Option<DSignal> {
-        if let Some(sig) = self.0.upgrade() {
-            Some(StrongSignal(sig))
-        } else {
-            None
-        }
+        self.0.upgrade().map(StrongSignal)
     }
 }
 
@@ -71,6 +67,7 @@ impl WSignal {
 type DSignal = StrongSignal<dyn SignalTrait<()>>;
 
 impl DSignal {
+    /// Try queueing the signal propagation and return true if the action has succeeded.
     fn try_queue(&self) -> bool {
         // try borrow is important because it could be currently borrowed
         if let Ok(mut _self) = self.0.try_borrow_mut() {
@@ -83,6 +80,7 @@ impl DSignal {
         false
     }
 
+    /// Schedule an asynchronous execution of the signal
     async fn schedule_async(&self) {
         let mut _self = self.0.borrow_mut();
         _self.schedule_async(()).await;

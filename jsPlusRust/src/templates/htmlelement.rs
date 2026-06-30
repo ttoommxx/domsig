@@ -13,6 +13,7 @@ use crate::{html, templates::ParseNode};
 #[wasm_bindgen(inline_js = r#"
 export class JsHtmlConnect extends HTMLElement {
     #onconnect;
+    #disconnect;
 
     constructor(onconnect) {
         super();
@@ -20,12 +21,16 @@ export class JsHtmlConnect extends HTMLElement {
         this.setAttribute("role", "none");
 
         this.#onconnect = onconnect;
+        this.#disconnect = null;
     }
 
     connectedCallback() {
-        if (this.#onconnect != null) {
-            this.#onconnect(this);
-            this.#onconnect = null;
+        this.#disconnect = this.#onconnect(this);
+    }
+
+    disconnectedCallback() {
+        if (this.#disconnect != null) {
+            this.#disconnect(this);
         }
     }
 }
@@ -37,13 +42,20 @@ extern "C" {
     pub type JsHtmlConnect;
 
     #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
-    pub fn new(closure: ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>) -> JsHtmlConnect;
+    pub fn new(
+        closure: ScopedClosure<
+            'static,
+            dyn FnMut(JsHtmlConnect) -> Option<ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>>,
+        >,
+    ) -> JsHtmlConnect;
 }
+
+//////////////////////////////////////////////////////////// Promises
 
 // TODO: above we hand control to the event loop twice, but in JS we can do this in one.
 // Find a way to fix this and change the unit tests to yield only once
 
-pub(crate) fn create_JsHtmlConnect<T>(promise: Promise<T>) -> JsHtmlConnect
+pub(crate) fn create_JsHtmlConnect_promise<T>(promise: Promise<T>) -> JsHtmlConnect
 where
     T: ParseNode + FromWasmAbi + 'static,
 {
@@ -57,7 +69,8 @@ where
                 console::error_1(&err);
                 elem.remove();
             }
-        })
+        });
+        None
     });
     JsHtmlConnect::new(closure)
 }
@@ -67,11 +80,13 @@ where
     T: ParseNode + FromWasmAbi + 'static,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let elem_connect = create_JsHtmlConnect(self);
+        let elem_connect = create_JsHtmlConnect_promise(self);
         node.append_child(&elem_connect)?;
         Ok(())
     }
 }
+
+//////////////////////////////////////////////////////////// Callbacks
 
 #[cfg(test)]
 mod tests {
