@@ -1,14 +1,11 @@
+use futures::future::BoxFuture;
 use wasm_bindgen::{
     JsValue,
-    convert::FromWasmAbi,
     prelude::{ScopedClosure, wasm_bindgen},
 };
-use web_sys::{
-    HtmlElement, Node, console,
-    js_sys::{Promise, futures::spawn_local},
-};
+use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
 
-use crate::{html, templates::ParseNode};
+use crate::{templates::ParseNode, try_html};
 
 #[wasm_bindgen(inline_js = r#"
 export class JsHtmlConnect extends HTMLElement {
@@ -29,9 +26,7 @@ export class JsHtmlConnect extends HTMLElement {
     }
 
     disconnectedCallback() {
-        if (this.#disconnect != null) {
-            this.#disconnect(this);
-        }
+        this.#disconnect?.(this);
     }
 }
 
@@ -52,20 +47,16 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Promises
 
-// TODO: above we hand control to the event loop twice, but in JS we can do this in one.
-// Find a way to fix this and change the unit tests to yield only once
-
-pub(crate) fn create_JsHtmlConnect_promise<T>(promise: Promise<T>) -> JsHtmlConnect
+pub(crate) fn create_JsHtmlConnect_future<T>(future: BoxFuture<'static, T>) -> JsHtmlConnect
 where
-    T: ParseNode + FromWasmAbi + 'static,
+    T: ParseNode + 'static,
 {
     let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
         spawn_local(async move {
-            let chain = promise
-                .await
-                .map(|res_p| html!(res_p)) // template the result
-                .and_then(|node| elem.replace_with_with_node_1(&node));
-            if let Err(err) = chain {
+            let value = future.await;
+            // template the result and add it
+            let res = try_html!(value).and_then(|n| elem.replace_with_with_node_1(&n));
+            if let Err(err) = res {
                 console::error_1(&err);
                 elem.remove();
             }
@@ -75,12 +66,12 @@ where
     JsHtmlConnect::new(closure)
 }
 
-impl<T> ParseNode for Promise<T>
+impl<T> ParseNode for BoxFuture<'static, T>
 where
-    T: ParseNode + FromWasmAbi + 'static,
+    T: ParseNode + 'static,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let elem_connect = create_JsHtmlConnect_promise(self);
+        let elem_connect = create_JsHtmlConnect_future(self);
         node.append_child(&elem_connect)?;
         Ok(())
     }
@@ -88,14 +79,14 @@ where
 
 //////////////////////////////////////////////////////////// Callbacks
 
+// todo: maybe move this elsewhere
+
 #[cfg(test)]
 mod tests {
-    use wasm_bindgen::{JsCast, JsValue};
+    use futures::FutureExt;
+    use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{
-        Element,
-        js_sys::{JsString, Promise},
-    };
+    use web_sys::Element;
 
     use crate::{
         templates::html,
@@ -109,12 +100,11 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_simple() {
-        let ciao = Promise::resolve(&JsString::from("ciao"));
-        let frag = html!(ciao);
+        let frag = html!({ async { "ciao" }.boxed() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
-        yield_ev(2).await;
+        yield_ev(1).await;
 
         assert_eq!(div.text_content().as_deref(), Some("ciao"));
     }
@@ -122,12 +112,12 @@ mod tests {
     #[wasm_bindgen_test]
     async fn promise_template() {
         // ideally this should be an array
-        let elems = Promise::resolve(&html!(<p>"ciao"</p> <div>"test"</div>));
+        let elems = async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed();
         let frag = html!(elems);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
-        yield_ev(2).await;
+        yield_ev(1).await;
 
         let tags: Vec<_> = div
             .list_children()
@@ -140,12 +130,12 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_node() {
-        let elem = Promise::resolve(&doc().create_element("p").unwrap());
+        let elem = async { doc().create_element("p").unwrap() }.boxed();
         let frag = html!(elem);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
-        yield_ev(2).await;
+        yield_ev(1).await;
 
         let tags: Vec<_> = div
             .list_children()
@@ -158,12 +148,16 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_fail() {
-        let res = Promise::reject(&JsValue::NULL);
+        let res = async {
+            let v: Option<String> = None;
+            v
+        }
+        .boxed();
         let frag = html!(res);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
-        yield_ev(2).await;
+        yield_ev(1).await;
 
         assert_eq!(div.list_children().len(), 0);
     }

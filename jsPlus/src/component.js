@@ -56,6 +56,8 @@ document.addEventListener("_$_handshake", function ({ detail: { action } }) {
 
 ////////////////////////////////////////////////// COMPONENT
 
+let _COMPONENT_COUNT = 0;
+
 /**
  * This function is a decorator that allows creating stateful components in vanilla js.
  * Use "this" to access the state and its methods:
@@ -98,7 +100,8 @@ function _$$(fun) {
   }
 
   return function (...args) {
-    const name = `jsplus-${fun.name.toLowerCase()}`;
+    const name = `jsplus-${fun.name.toLowerCase()}-${_COMPONENT_COUNT}`;
+    _COMPONENT_COUNT++;
     if (!customElements.get(name)) {
       class jsPlusCompSub extends jsPlusComp {
         constructor(...args) {

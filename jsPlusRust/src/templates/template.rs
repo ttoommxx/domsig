@@ -2,7 +2,6 @@ use std::any::type_name;
 
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::console;
-use web_sys::js_sys::{Array, JsString};
 use web_sys::{DocumentFragment, Element, Event, Node};
 
 use crate::utils::doc;
@@ -48,19 +47,20 @@ impl_parse_node_string!(&str);
 impl_parse_node_string!(&String);
 impl_parse_node_string!(String);
 
-impl ParseNode for JsValue {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let js_value: Node = self.into();
-        ParseNode::adapt(js_value, node)
-    }
-}
+// todo: remove if not use
+// impl ParseNode for JsValue {
+//     fn adapt(self, node: &Node) -> Result<(), JsValue> {
+//         let js_value: Node = self.into();
+//         ParseNode::adapt(js_value, node)
+//     }
+// }
 
-impl ParseNode for JsString {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let string: String = self.into();
-        ParseNode::adapt(string.as_str(), node)
-    }
-}
+// impl ParseNode for JsString {
+//     fn adapt(self, node: &Node) -> Result<(), JsValue> {
+//         let string: String = self.into();
+//         ParseNode::adapt(string.as_str(), node)
+//     }
+// }
 
 /// Upgrade concrete implementations with slices
 impl<'a, T> ParseNode for &'a [T]
@@ -88,16 +88,44 @@ where
     }
 }
 
-/// Upgrade concrete implementations with arrays
-impl<T> ParseNode for Array<T>
+// /// Upgrade concrete implementations with arrays
+// impl<T> ParseNode for Array<T>
+// where
+//     T: ParseNode + JsCast,
+// {
+//     fn adapt(self, node: &Node) -> Result<(), JsValue> {
+//         let array: &Array = self.unchecked_ref();
+//         for v in array.iter() {
+//             let v: T = v.unchecked_into();
+//             ParseNode::adapt(v, node)?;
+//         }
+//         Ok(())
+//     }
+// }
+
+/// Upgrade concrete implementations with options
+impl<T> ParseNode for Option<T>
 where
-    T: ParseNode + JsCast,
+    T: ParseNode,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let array: &Array = self.unchecked_ref();
-        for v in array.iter() {
-            let v: T = v.unchecked_into();
+        if let Some(v) = self {
             ParseNode::adapt(v, node)?;
+        }
+        Ok(())
+    }
+}
+
+/// Upgrade concrete implementations with results
+impl<T, E> ParseNode for Result<T, E>
+where
+    T: ParseNode,
+    E: JsCast,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        match self {
+            Ok(v) => ParseNode::adapt(v, node)?,
+            Err(e) => console::error_1(&e.into()),
         }
         Ok(())
     }
