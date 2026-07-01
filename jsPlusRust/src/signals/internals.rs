@@ -9,7 +9,7 @@ use crate::signals::apis::StrongSignal;
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) value: R,
-    pub(crate) dependencies: Vec<WSignal>,
+    pub(crate) dependencies: Vec<WeakSignal>,
     pub(crate) is_queued: bool,
     pub(crate) _type: PhantomData<_T>,
 }
@@ -51,22 +51,19 @@ pub(crate) trait SignalTrait<I> {
 }
 
 /// Weak signals are simply signals that hold a weak reference to SignalInternal
-pub(crate) struct WeakSignal<S: ?Sized>(pub(crate) Weak<RefCell<S>>);
+pub(crate) struct WeakSignal(pub(crate) Weak<RefCell<dyn SignalTrait<()>>>);
 
-/// Type alias for WeakSignal with dynamic trait implementation
-pub(crate) type WSignal = WeakSignal<dyn SignalTrait<()>>;
-
-impl WSignal {
+impl WeakSignal {
     /// Try promoting a weak signal to a string signal
-    fn upgrade(&self) -> Option<DSignal> {
+    fn upgrade(&self) -> Option<DynamicSignal> {
         self.0.upgrade().map(StrongSignal)
     }
 }
 
 /// Type alias for StrongSignal with dynamic trait implementation
-type DSignal = StrongSignal<dyn SignalTrait<()>>;
+pub(crate) type DynamicSignal = StrongSignal<dyn SignalTrait<()>>;
 
-impl DSignal {
+impl DynamicSignal {
     /// Try queueing the signal propagation and return true if the action has succeeded.
     fn try_queue(&self) -> bool {
         // try borrow is important because it could be currently borrowed

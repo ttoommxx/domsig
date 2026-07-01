@@ -4,7 +4,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use crate::signals::{SignalInternal, SignalTrait, WSignal, WeakSignal};
+use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
 pub(crate) struct StrongSignal<S: ?Sized>(pub(crate) Rc<RefCell<S>>);
 
@@ -34,7 +34,7 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Add dependency to the current signal
-    pub(crate) fn add_dependency(&self, sig: WSignal) {
+    pub(crate) fn add_dependency(&self, sig: WeakSignal) {
         self.0.borrow_mut().dependencies.push(sig);
     }
 }
@@ -45,14 +45,17 @@ where
     S: SignalTrait<()> + 'static,
 {
     /// Register derived signal to parents (the derived signal is always of type I=())
-    pub(crate) fn add_as_dependency<const N: usize>(&self, parents: [Box<dyn FnOnce(WSignal)>; N]) {
+    pub(crate) fn add_as_dependency<const N: usize>(
+        &self,
+        parents: [Box<dyn FnOnce(WeakSignal)>; N],
+    ) {
         for add_dep in parents {
             add_dep(self.into_weak_signal());
         }
     }
 
     /// Turn the signal into a weak signal
-    pub(crate) fn into_weak_signal(&self) -> WSignal {
+    pub(crate) fn into_weak_signal(&self) -> WeakSignal {
         let self_weak = Rc::downgrade(&self.0);
         let self_dyn: Weak<RefCell<dyn SignalTrait<()>>> = self_weak;
         WeakSignal(self_dyn)
@@ -64,9 +67,9 @@ where
 #[macro_export]
 macro_rules! __parent_signal_callbacks {
     ($($sig:expr),*) => {{
-        use $crate::signals::WSignal;
+        use $crate::signals::WeakSignal;
 
-        let add_deps: [Box<dyn FnOnce(WSignal)>; _] = [
+        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
             $({
                 let sig_clone = $sig.clone();
                 Box::new(move |s| sig_clone.add_dependency(s))

@@ -1,13 +1,14 @@
-use wasm_bindgen::prelude::JsValue;
-use web_sys::{Element, console, js_sys::WeakRef};
+use wasm_bindgen::prelude::{JsCast, JsValue};
+use web_sys::{Comment, Element, Node, console, js_sys::WeakRef};
 
 use crate::{
+    ParseNode,
     signals::{_SignalAsync, _SignalSync, Signal, signal},
     templates::ParseAttr,
-    utils::add_element_lifecycle,
+    utils::{add_element_lifecycle, doc},
 };
 
-//////////////////////////////////////////////////////////// Templating
+//////////////////////////////////////////////////////////// Parse attribute
 
 macro_rules! impl_ParseAttr_adapt {
     () => {
@@ -47,6 +48,80 @@ where
     impl_ParseAttr_adapt!();
 }
 
+//////////////////////////////////////////////////////////// Parse node
+
+fn resolve_signal(
+    new_node: &Node,
+    weak_start: &WeakRef<Comment>,
+    weak_end: &WeakRef<Comment>,
+    weak_node: &WeakRef<Node>,
+) -> Option<()> {
+    let comment_start = weak_start.deref()?;
+    let comment_end = weak_end.deref().map(Node::from)?;
+    let parent = weak_node.deref()?;
+
+    // step 1: remove everything between start and end
+    loop {
+        // if the next sibling is missing or is equal to next, we stop!
+        let next_sibling = comment_start.next_sibling()?;
+        if next_sibling == comment_end {
+            break;
+        }
+        if let Err(e) = parent.remove_child(&next_sibling) {
+            console::error_1(&e);
+            return None;
+        }
+    }
+
+    // step 2: add the new node
+    if let Err(e) = comment_start.after_with_node_1(new_node) {
+        console::error_1(&e);
+        return None;
+    }
+
+    None
+}
+
+macro_rules! impl_ParseNode_adapt {
+    () => {
+        fn adapt(self, node: &Node) -> Result<(), JsValue> {
+            let comment_start = doc().create_comment("[");
+            let comment_end = doc().create_comment("]");
+            node.append_child(&comment_start)?;
+            node.append_child(&comment_end)?;
+
+            let weak_node = WeakRef::new(node);
+            let weak_start = WeakRef::new(&comment_start);
+            let weak_end = WeakRef::new(&comment_end);
+
+            let signal = signal!(@sync |new_node: &Node| {
+                // we don't care of expanding the result here
+                resolve_signal(new_node, &weak_start, &weak_end, &weak_node);
+            }, self);
+
+            // register the signal to the node lifecycle
+            add_element_lifecycle(node, signal)?;
+            Ok(())
+        }
+    };
+}
+
+impl<F, I> ParseNode for Signal<Node, F, _SignalSync<I>>
+where
+    F: Fn(I) -> Node + 'static,
+    I: 'static,
+{
+    impl_ParseNode_adapt!();
+}
+
+impl<F, I> ParseNode for Signal<Node, F, _SignalAsync<I>>
+where
+    F: AsyncFn(I) -> Node + 'static,
+    I: 'static,
+{
+    impl_ParseNode_adapt!();
+}
+
 //////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
@@ -59,7 +134,7 @@ mod tests {
 
     wasm_bindgen_test_configure!(run_in_browser);
 
-    // TEMPLATING
+    // Attributes
 
     #[wasm_bindgen_test]
     fn root_sync() {
@@ -96,4 +171,8 @@ mod tests {
         yield_ev(1).await;
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("20px"));
     }
+
+    // Nodes
+
+    // TODO: do something here
 }

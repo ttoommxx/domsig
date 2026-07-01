@@ -22,11 +22,17 @@ export class JsHtmlConnect extends HTMLElement {
     }
 
     connectedCallback() {
-        this.#disconnect = this.#onconnect(this);
+        if (this.#onconnect != null) {
+            this.#disconnect = this.#onconnect(this);
+            this.#onconnect = null;
+        }
     }
 
     disconnectedCallback() {
-        this.#disconnect?.(this);
+        if (this.#disconnect != null) {
+            this.#disconnect(this);
+            this.#disconnect = null;
+        }
     }
 }
 
@@ -47,7 +53,7 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Promises
 
-pub(crate) fn create_JsHtmlConnect_future<T>(future: BoxFuture<'static, T>) -> JsHtmlConnect
+pub(crate) fn new_JsHtmlConnect_future<T>(future: BoxFuture<'static, T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
@@ -71,7 +77,7 @@ where
     T: ParseNode + 'static,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let elem_connect = create_JsHtmlConnect_future(self);
+        let elem_connect = new_JsHtmlConnect_future(self);
         node.append_child(&elem_connect)?;
         Ok(())
     }
@@ -79,7 +85,52 @@ where
 
 //////////////////////////////////////////////////////////// Callbacks
 
-// todo: maybe move this elsewhere
+pub(crate) fn new_JsHtmlConnect_lifecycle(lifecycle: LifeCycle) -> JsHtmlConnect {
+    let closure = ScopedClosure::once(|_| {
+        let cleanups = lifecycle.resolve();
+        if cleanups.len() > 0 {
+            Some(ScopedClosure::once(|_| {
+                for cleanup in cleanups {
+                    cleanup();
+                }
+            }))
+        } else {
+            None
+        }
+    });
+    JsHtmlConnect::new(closure)
+}
+
+pub struct LifeCycle {
+    callbacks: Vec<Box<dyn Fn() -> Option<Box<dyn Fn()>>>>,
+}
+
+impl LifeCycle {
+    pub fn new() -> Self {
+        Self {
+            callbacks: Vec::with_capacity(1),
+        }
+    }
+
+    pub fn register(&mut self, callback: Box<dyn Fn() -> Option<Box<dyn Fn()>>>) {
+        self.callbacks.push(callback);
+    }
+
+    fn resolve(self) -> Vec<Box<dyn Fn()>> {
+        self.callbacks
+            .into_iter()
+            .flat_map(|post_render| post_render())
+            .collect()
+    }
+}
+
+impl ParseNode for LifeCycle {
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        let elem_connect = new_JsHtmlConnect_lifecycle(self);
+        node.append_child(&elem_connect)?;
+        Ok(())
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -97,6 +148,8 @@ mod tests {
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
+
+    // Promises
 
     #[wasm_bindgen_test]
     async fn promise_simple() {
@@ -161,4 +214,8 @@ mod tests {
 
         assert_eq!(div.list_children().len(), 0);
     }
+
+    // Lifecycles
+
+    // TODO: test me
 }

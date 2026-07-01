@@ -5,7 +5,7 @@ use wasm_bindgen::{
     prelude::{ScopedClosure, wasm_bindgen},
 };
 use web_sys::{
-    Document, Element, Event,
+    Document, Element, Event, Node,
     js_sys::{Array, JsString, Reflect},
     window,
 };
@@ -39,7 +39,7 @@ pub(crate) fn doc() -> Document {
 //////////////////////////////////////////////////////////// Element owning methods
 
 /// Register a JS value to an element lifecycle by having it own its reference.
-pub(crate) fn add_element_lifecycle<F>(elem: &Element, value: F) -> Result<(), JsValue>
+pub(crate) fn add_element_lifecycle<F>(elem: &Node, value: F) -> Result<(), JsValue>
 where
     F: 'static,
 {
