@@ -101,11 +101,8 @@ pub(crate) fn new_JsHtmlConnect_lifecycle(lifecycle: LifeCycle) -> JsHtmlConnect
     JsHtmlConnect::new(closure)
 }
 
-type CallbackCleanup = Box<dyn Fn()>;
-type CallbackRender = Box<dyn Fn() -> Option<CallbackCleanup>>;
-
 pub struct LifeCycle {
-    callbacks: Vec<CallbackRender>,
+    callbacks: Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>,
 }
 
 impl LifeCycle {
@@ -115,15 +112,15 @@ impl LifeCycle {
         }
     }
 
-    pub fn from_vec(callbacks: Vec<CallbackRender>) -> Self {
+    pub fn from_vec(callbacks: Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>) -> Self {
         Self { callbacks }
     }
 
-    pub fn register(&mut self, callback: CallbackRender) {
+    pub fn register(&mut self, callback: Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>) {
         self.callbacks.push(callback);
     }
 
-    fn resolve(self) -> Vec<CallbackCleanup> {
+    fn resolve(self) -> Vec<Box<dyn FnOnce()>> {
         self.callbacks
             .into_iter()
             .flat_map(|post_render| post_render())
@@ -141,13 +138,15 @@ impl ParseNode for LifeCycle {
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::RefCell, rc::Rc};
+
     use futures::FutureExt;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::Element;
 
     use crate::{
-        templates::html,
+        templates::{html, htmlelement::LifeCycle},
         utils::{
             doc,
             tests::{ListChildren, generate_div, yield_ev},
@@ -224,5 +223,68 @@ mod tests {
 
     // Lifecycles
 
-    // TODO: test me
+    #[wasm_bindgen_test]
+    async fn post_render() {
+        let res = Rc::new(RefCell::new(false));
+        let _res = res.clone();
+        let lc = LifeCycle::from_vec(vec![Box::new(move || {
+            *_res.borrow_mut() = true;
+            None
+        })]);
+
+        let frag = html!(lc);
+        generate_div().append_child(&frag).unwrap();
+
+        assert!(*res.borrow());
+    }
+
+    #[wasm_bindgen_test]
+    async fn multi_ordered_post_render() {
+        let res = Rc::new(RefCell::new(0));
+        let res1 = res.clone();
+        let res2 = res.clone();
+        let lc = LifeCycle::from_vec(vec![
+            Box::new(move || {
+                let mut v = res1.borrow_mut();
+                if *v == 0 {
+                    *v = 1;
+                }
+                None
+            }),
+            Box::new(move || {
+                let mut v = res2.borrow_mut();
+                if *v == 1 {
+                    *v = 2;
+                }
+                None
+            }),
+        ]);
+
+        let frag = html!(lc);
+        generate_div().append_child(&frag).unwrap();
+
+        assert_eq!(*res.borrow(), 2)
+    }
+
+    #[wasm_bindgen_test]
+    async fn cleanup() {
+        let cleaned = Rc::new(RefCell::new(false));
+        let _cleaned = cleaned.clone();
+        let lc = LifeCycle::from_vec(vec![Box::new(|| {
+            Some(Box::new(move || {
+                *_cleaned.borrow_mut() = true;
+            }))
+        })]);
+
+        let frag = html!(lc);
+        let div = generate_div();
+        div.append_child(&frag).unwrap();
+
+        // remove it to trigger the cleanup
+        div.remove();
+
+        assert!(*cleaned.borrow());
+    }
+
+    // todo: multi_cleanup in render_test.js and forward
 }
