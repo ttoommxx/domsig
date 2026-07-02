@@ -1,5 +1,7 @@
-use wasm_bindgen::prelude::{JsCast, JsValue};
-use web_sys::{Comment, Element, Node, console, js_sys::WeakRef};
+use std::borrow::Cow;
+
+use wasm_bindgen::prelude::JsValue;
+use web_sys::{Comment, DocumentFragment, Element, Node, console, js_sys::WeakRef};
 
 use crate::{
     ParseNode,
@@ -32,24 +34,33 @@ macro_rules! impl_ParseAttr_adapt {
     };
 }
 
-impl<F, I> ParseAttr for Signal<String, F, _SignalSync<I>>
-where
-    F: Fn(I) -> String + 'static,
-    I: 'static,
-{
-    impl_ParseAttr_adapt!();
+macro_rules! impl_ParseAttr_adapt_per_type {
+    ($t:ty) => {
+        impl<F, I> ParseAttr for Signal<$t, F, _SignalSync<I>>
+        where
+            F: Fn(I) -> $t + 'static,
+            I: 'static,
+        {
+            impl_ParseAttr_adapt!();
+        }
+
+        impl<F, I> ParseAttr for Signal<$t, F, _SignalAsync<I>>
+        where
+            F: AsyncFn(I) -> $t + 'static,
+            I: 'static,
+        {
+            impl_ParseAttr_adapt!();
+        }
+    };
 }
 
-impl<F, I> ParseAttr for Signal<String, F, _SignalAsync<I>>
-where
-    F: AsyncFn(I) -> String + 'static,
-    I: 'static,
-{
-    impl_ParseAttr_adapt!();
-}
+impl_ParseAttr_adapt_per_type!(String);
+impl_ParseAttr_adapt_per_type!(Cow<'static, str>);
+impl_ParseAttr_adapt_per_type!(&'static str);
 
 //////////////////////////////////////////////////////////// Parse node
 
+/// Internal function of signals that resolve to nodes
 fn resolve_signal(
     new_node: &Node,
     weak_start: &WeakRef<Comment>,
@@ -106,21 +117,29 @@ macro_rules! impl_ParseNode_adapt {
     };
 }
 
-impl<F, I> ParseNode for Signal<Node, F, _SignalSync<I>>
-where
-    F: Fn(I) -> Node + 'static,
-    I: 'static,
-{
-    impl_ParseNode_adapt!();
+macro_rules! impl_ParseNode_nodes {
+    ($t:ty) => {
+        impl<F, I> ParseNode for Signal<$t, F, _SignalSync<I>>
+        where
+            F: Fn(I) -> $t + 'static,
+            I: 'static,
+        {
+            impl_ParseNode_adapt!();
+        }
+
+        impl<F, I> ParseNode for Signal<$t, F, _SignalAsync<I>>
+        where
+            F: AsyncFn(I) -> $t + 'static,
+            I: 'static,
+        {
+            impl_ParseNode_adapt!();
+        }
+    };
 }
 
-impl<F, I> ParseNode for Signal<Node, F, _SignalAsync<I>>
-where
-    F: AsyncFn(I) -> Node + 'static,
-    I: 'static,
-{
-    impl_ParseNode_adapt!();
-}
+impl_ParseNode_nodes!(Node);
+impl_ParseNode_nodes!(DocumentFragment);
+impl_ParseNode_nodes!(Element);
 
 //////////////////////////////////////////////////////////// Tests
 
@@ -128,9 +147,16 @@ where
 mod tests {
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::HtmlElement;
+    use web_sys::{Element, HtmlElement};
 
-    use crate::{signals::signal, templates::html, utils::tests::yield_ev};
+    use crate::{
+        signals::signal,
+        templates::html,
+        utils::{
+            doc,
+            tests::{ListChildren, generate_div, yield_ev},
+        },
+    };
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -172,7 +198,54 @@ mod tests {
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("20px"));
     }
 
+    // Attributes
+
+    #[wasm_bindgen_test]
+    async fn signal_id_attribute() {
+        let signal = signal!(@root |id| id, "random1");
+        let frag = html!(<p id={ signal.clone() }>"found you"</p>);
+        generate_div().append_child(&frag).unwrap();
+
+        yield_ev(1).await;
+
+        let res = doc().query_selector("#random1");
+        assert!(matches!(res, Ok(Some(_))));
+        let res = res.unwrap().unwrap();
+
+        assert_eq!(res.text_content().as_deref(), Some("found you"));
+    }
+
     // Nodes
 
-    // TODO: do something here
+    #[wasm_bindgen_test]
+    async fn signal_node() {
+        let signal = signal!(@root |text| html!(<p>text</p>), "one");
+        let frag = html!(<div>{ signal.clone() }</div>);
+        let div = generate_div();
+        div.append_child(&frag).unwrap();
+
+        // override div with the nested div
+        let div = div.first_child().unwrap();
+
+        yield_ev(1).await;
+
+        // the structure is: comment, node1, node2, ..., comment
+        let elements = div.list_children();
+        assert_eq!(elements.len(), 3);
+
+        let p: Element = elements.get(1).unwrap().clone().dyn_into().unwrap();
+        assert_eq!(p.tag_name(), "P");
+        assert_eq!(p.text_content().as_deref(), Some("one"));
+
+        // change the signal output and re-run the checks
+        signal.run("two");
+        yield_ev(1).await;
+
+        let elements = div.list_children();
+        assert_eq!(elements.len(), 3);
+
+        let p: Element = elements.get(1).unwrap().clone().dyn_into().unwrap();
+        assert_eq!(p.tag_name(), "P");
+        assert_eq!(p.text_content().as_deref(), Some("two"));
+    }
 }

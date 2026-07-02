@@ -101,8 +101,11 @@ pub(crate) fn new_JsHtmlConnect_lifecycle(lifecycle: LifeCycle) -> JsHtmlConnect
     JsHtmlConnect::new(closure)
 }
 
+type CallbackCleanup = Box<dyn Fn()>;
+type CallbackRender = Box<dyn Fn() -> Option<CallbackCleanup>>;
+
 pub struct LifeCycle {
-    callbacks: Vec<Box<dyn Fn() -> Option<Box<dyn Fn()>>>>,
+    callbacks: Vec<CallbackRender>,
 }
 
 impl LifeCycle {
@@ -112,11 +115,15 @@ impl LifeCycle {
         }
     }
 
-    pub fn register(&mut self, callback: Box<dyn Fn() -> Option<Box<dyn Fn()>>>) {
+    pub fn from_vec(callbacks: Vec<CallbackRender>) -> Self {
+        Self { callbacks }
+    }
+
+    pub fn register(&mut self, callback: CallbackRender) {
         self.callbacks.push(callback);
     }
 
-    fn resolve(self) -> Vec<Box<dyn Fn()>> {
+    fn resolve(self) -> Vec<CallbackCleanup> {
         self.callbacks
             .into_iter()
             .flat_map(|post_render| post_render())

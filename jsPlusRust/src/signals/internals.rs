@@ -3,7 +3,7 @@ use std::{cell::RefCell, marker::PhantomData, rc::Weak};
 use async_trait::async_trait;
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::apis::StrongSignal;
+use crate::signals::apis::BaseSignal;
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
@@ -56,12 +56,12 @@ pub(crate) struct WeakSignal(pub(crate) Weak<RefCell<dyn SignalTrait<()>>>);
 impl WeakSignal {
     /// Try promoting a weak signal to a string signal
     fn upgrade(&self) -> Option<DynamicSignal> {
-        self.0.upgrade().map(StrongSignal)
+        self.0.upgrade().map(BaseSignal)
     }
 }
 
-/// Type alias for StrongSignal with dynamic trait implementation
-pub(crate) type DynamicSignal = StrongSignal<dyn SignalTrait<()>>;
+/// Type alias for BaseSignal with dynamic trait implementation
+pub(crate) type DynamicSignal = BaseSignal<dyn SignalTrait<()>>;
 
 impl DynamicSignal {
     /// Try queueing the signal propagation and return true if the action has succeeded.

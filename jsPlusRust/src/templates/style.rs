@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::{borrow::Cow, collections::HashMap};
 
 use wasm_bindgen::{JsCast, prelude::JsValue};
 use web_sys::{Element, HtmlElement, console, js_sys::WeakRef};
@@ -9,17 +9,17 @@ use crate::{
     utils::add_element_lifecycle,
 };
 
-//////////////////////////////////////////////////////////// STYLE
+//////////////////////////////////////////////////////////// Style objects
 
 #[derive(Debug)]
-pub struct Style(pub(crate) HashMap<String, String>);
+pub struct Style(pub(crate) HashMap<Cow<'static, str>, String>);
 
 impl Style {
-    pub fn map_mut(&mut self) -> &mut HashMap<String, String> {
+    pub fn map_mut(&mut self) -> &mut HashMap<Cow<'static, str>, String> {
         &mut self.0
     }
 
-    pub fn map(&self) -> &HashMap<String, String> {
+    pub fn map(&self) -> &HashMap<Cow<'static, str>, String> {
         &self.0
     }
 }
@@ -31,14 +31,17 @@ impl PartialEq for Style {
 }
 
 #[macro_export]
+/// Create a style object by passing a dictionary like list {a: b, c: d, ...}.
+///
+/// The keys (a, c) are converted to string literals, the values (b, d) are simply converted to String by calling to_string().
 macro_rules! __style {
-    ($($property:tt : $value:tt),*) => {{
-        use std::collections::HashMap;
-        use crate::templates::Style;
+    ($($property:tt : $value:expr),*) => {{
+        use std::{collections::HashMap, borrow::Cow};
+        use $crate::{templates::Style, __to_str};
 
-        let map: HashMap<String, String> = HashMap::from([
+        let map: HashMap<Cow<'static, str>, String> = HashMap::from([
             $(
-                ($property.to_string(), $value.to_string())
+                (Cow::from(__to_str!($property)), $value.to_string())
             ),*
         ]);
         Style(map)
@@ -46,6 +49,10 @@ macro_rules! __style {
 }
 
 pub use __style as style;
+
+//////////////////////////////////////////////////////////// Templates implementations
+
+// Parse style
 
 macro_rules! impl_parseAttrExpr_Style {
     ($t:ty) => {
@@ -68,9 +75,9 @@ macro_rules! impl_parseAttrExpr_Style {
 impl_parseAttrExpr_Style!(&Style);
 impl_parseAttrExpr_Style!(Style);
 
-//////////////////////////////////////////////////////////// TEMPLATING
+// Parse signal holding a style
 
-macro_rules! impl_ParseAttrExpr_adapt {
+macro_rules! impl_ParseAttrExpr_signal {
     () => {
         fn adapt(self, node: &Element) -> Result<(), JsValue> {
             let node = node.clone().dyn_into::<HtmlElement>()?;
@@ -101,7 +108,7 @@ where
     F: Fn(I) -> Style + 'static,
     I: 'static,
 {
-    impl_ParseAttrExpr_adapt!();
+    impl_ParseAttrExpr_signal!();
 }
 
 impl<F, I> ParseAttrExpr for Signal<Style, F, _SignalAsync<I>>
@@ -109,7 +116,7 @@ where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,
 {
-    impl_ParseAttrExpr_adapt!();
+    impl_ParseAttrExpr_signal!();
 }
 
 //////////////////////////////////////////////////////////// Tests
@@ -120,17 +127,17 @@ mod tests {
 
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{CssStyleDeclaration, DocumentFragment, HtmlElement};
+    use web_sys::{CssStyleDeclaration, HtmlElement, Node};
 
     use crate::{
         signals::signal,
         templates::{html, style},
-        utils::tests::yield_ev,
+        utils::tests::{generate_div, yield_ev},
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
 
-    fn _get_style(frag: &DocumentFragment) -> CssStyleDeclaration {
+    fn _style_first_child(frag: &Node) -> CssStyleDeclaration {
         frag.first_child()
             .unwrap()
             .dyn_into::<HtmlElement>()
@@ -138,13 +145,13 @@ mod tests {
             .style()
     }
 
-    // STYLING TESTS
+    // Macro
 
     #[wasm_bindgen_test]
     fn set_style() {
         let st = &style! {"height": "5px"};
         let frag = html!(<p st>"text"</p>);
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("5px"));
     }
 
@@ -152,11 +159,11 @@ mod tests {
     fn set_2_styles() {
         let st = &style! { "height": 5, "opacity": 0.9 };
         let frag = html!(<img st/>);
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
 
-    // TEMPLATING TESTS
+    // Templates
 
     #[wasm_bindgen_test]
     async fn template_change_style() {
@@ -171,13 +178,13 @@ mod tests {
         });
 
         let frag = html!(<img style="opacity: 0.2;" {signal.clone()}/>);
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
         signal.trigger();
         yield_ev(1).await;
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
 
@@ -194,13 +201,13 @@ mod tests {
         });
 
         let frag = html!(<img {signal.clone()}/>);
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
         signal.trigger();
         yield_ev(1).await;
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
     }
 
@@ -217,15 +224,36 @@ mod tests {
         });
 
         let frag = html!(<img {signal.clone()}/>);
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
 
         // re-run and check that is changing the style
         signal.trigger();
         yield_ev(1).await;
-        let st_child = _get_style(&frag);
+        let st_child = _style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));
+    }
+
+    // Signals
+
+    #[wasm_bindgen_test]
+    async fn signal_style() {
+        let style_signal = signal!(@root |value: f32| style!{ opacity: value }, 0.2);
+        let frag = html!(<p { style_signal.clone() }>"ciao"</p>);
+
+        // create a div and append the node
+        let div = generate_div();
+        div.append_child(&frag).unwrap();
+
+        // wait one tick because of the signal scheduler
+        yield_ev(1).await;
+
+        style_signal.run(0.8);
+        yield_ev(1).await;
+
+        let st_child = _style_first_child(&div);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.8"));
     }
 }

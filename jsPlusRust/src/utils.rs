@@ -31,9 +31,9 @@ macro_rules! __to_str {
 /// Return document from window.
 pub(crate) fn doc() -> Document {
     window()
-        .expect("No window found")
+        .expect("Window not found")
         .document()
-        .expect("No document found")
+        .expect("Document not found")
 }
 
 //////////////////////////////////////////////////////////// Element owning methods

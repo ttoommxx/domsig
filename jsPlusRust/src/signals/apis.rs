@@ -6,13 +6,13 @@ use std::{
 
 use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
-pub(crate) struct StrongSignal<S: ?Sized>(pub(crate) Rc<RefCell<S>>);
+pub(crate) struct BaseSignal<S: ?Sized>(pub(crate) Rc<RefCell<S>>);
 
-pub type Signal<R, F, _T> = StrongSignal<SignalInternal<R, F, _T>>;
+pub type Signal<R, F, _T> = BaseSignal<SignalInternal<R, F, _T>>;
 
-impl<S> Clone for StrongSignal<S> {
+impl<S> Clone for BaseSignal<S> {
     fn clone(&self) -> Self {
-        StrongSignal(self.0.clone())
+        BaseSignal(self.0.clone())
     }
 }
 
@@ -40,7 +40,7 @@ impl<R, F, _T> Signal<R, F, _T> {
 }
 
 // this only apply to derived signals
-impl<S> StrongSignal<S>
+impl<S> BaseSignal<S>
 where
     S: SignalTrait<()> + 'static,
 {
@@ -143,7 +143,7 @@ macro_rules! __signal {
     }};
 
     ($($tt:tt)*) => {
-        compile_error!("Signal type not recognized, choose between sync(s) or async(a).")
+        compile_error!("Signal type not recognized, choose between {root, sync, aroot, async}.")
     };
 }
 
