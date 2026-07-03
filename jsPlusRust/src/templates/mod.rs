@@ -1,4 +1,4 @@
-mod htmlelement;
+mod htmlconnect;
 mod refs;
 mod signals;
 mod style;

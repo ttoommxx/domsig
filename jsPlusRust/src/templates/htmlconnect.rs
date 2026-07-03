@@ -53,18 +53,19 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Promises
 
+#[allow(non_snake_case)]
 pub(crate) fn new_JsHtmlConnect_future<T>(future: BoxFuture<'static, T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
-    let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
+    let closure = ScopedClosure::once(|elem_connect: JsHtmlConnect| {
         spawn_local(async move {
             let value = future.await;
             // template the result and add it
-            let res = try_html!(value).and_then(|n| elem.replace_with_with_node_1(&n));
+            let res = try_html!(value).and_then(|n| elem_connect.replace_with_with_node_1(&n));
             if let Err(err) = res {
                 console::error_1(&err);
-                elem.remove();
+                elem_connect.remove();
             }
         });
         None
@@ -85,6 +86,7 @@ where
 
 //////////////////////////////////////////////////////////// Callbacks
 
+#[allow(non_snake_case)]
 pub(crate) fn new_JsHtmlConnect_lifecycle(lifecycle: LifeCycle) -> JsHtmlConnect {
     let closure = ScopedClosure::once(|_| {
         let cleanups = lifecycle.resolve();
@@ -146,7 +148,7 @@ mod tests {
     use web_sys::Element;
 
     use crate::{
-        templates::{html, htmlelement::LifeCycle},
+        templates::{html, htmlconnect::LifeCycle},
         utils::{
             doc,
             tests::{ListChildren, generate_div, yield_ev},
@@ -286,5 +288,37 @@ mod tests {
         assert!(*cleaned.borrow());
     }
 
-    // todo: multi_cleanup in render_test.js and forward
+    #[wasm_bindgen_test]
+    async fn multi_cleanup() {
+        let res = Rc::new(RefCell::new(0));
+        let res1 = res.clone();
+        let res2 = res.clone();
+        let lc = LifeCycle::from_vec(vec![
+            Box::new(|| {
+                Some(Box::new(move || {
+                    let mut v = res1.borrow_mut();
+                    if *v == 0 {
+                        *v = 1;
+                    }
+                }))
+            }),
+            Box::new(|| {
+                Some(Box::new(move || {
+                    let mut v = res2.borrow_mut();
+                    if *v == 1 {
+                        *v = 2;
+                    }
+                }))
+            }),
+        ]);
+
+        let frag = html!(lc);
+        let div = generate_div();
+        div.append_child(&frag).unwrap();
+
+        // remove it to trigger the cleanup
+        div.remove();
+
+        assert_eq!(*res.borrow(), 2)
+    }
 }

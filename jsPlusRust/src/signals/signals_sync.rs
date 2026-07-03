@@ -77,7 +77,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn dependency_simple() {
-        let sig_root = signal!(@root |t: u32| t + 1, 0);
+        let sig_root = signal!(@sync 0 => |t: u32| t + 1);
         let sig_depth1 = signal!(@sync |t: &u32| t + 1, sig_root);
         let sig_depth2 = signal!(@sync |t: &u32| t + 1, sig_depth1);
 
@@ -101,7 +101,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn self_dependency() {
         let mut v = 0;
-        let signal = signal!(@root |c| c + 1, v);
+        let signal = signal!(@sync v => |c| c + 1);
         v += 2;
         signal.run(v);
 

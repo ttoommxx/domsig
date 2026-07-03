@@ -102,7 +102,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn diamond_shape() {
-        let r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
+        let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
         let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
         let r3 = signal!(@async async |b: &u32| b+3, r1).await;
@@ -113,7 +113,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn retrigger() {
-        let r1 = signal!(@aroot async |v| v + 1, 0_u32).await;
+        let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
         let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
 

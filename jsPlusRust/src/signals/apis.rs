@@ -80,7 +80,9 @@ macro_rules! __parent_signal_callbacks {
 }
 
 /// Create a new dependent signal. Each signal starts with
-/// @sync, @async, @root or @aroot followed by a function a list of comma separated signals.
+/// @sync or @async followed by either:
+/// - {function}, {signal1}, {signal2}, ... (derived signals)
+/// - {initial value} => {function} (root signals)
 ///
 /// The function should accept one argument per parent signal, whose type (which has to be specified),
 /// is a reference to the type. For example
@@ -91,23 +93,27 @@ macro_rules! __parent_signal_callbacks {
 /// ```
 /// let signal_1 = signal!(@sync || 0_u32);
 /// let signal_2 = signal!(@sync |a: &u32| a+1, signal_1);
+/// let signal_3 = signal!(@sync 1_i32 => |j| j*2);
 /// ```
 ///
 /// ## Async
 /// ```
-/// let signal_1 = signal!(@async async || 0_u32);
-/// let signal_2 = signal!(@sync |a: &u32| a+1, signal_1);
+/// async {
+///     let signal_1 = signal!(@async async || 1_u32).await;
+///     let signal_2 = signal!(@async "tommaso_n" => async |s| s.to_string()).await;
+///     let signal_3 = signal!(@sync |n: &u32, name: &String| format!("{name}_{n}"), signal_1, signal_2);
+/// }
 /// ```
 ///
 /// Sync and async signals can be combined at will.
 #[macro_export]
 macro_rules! __signal {
-    (@root $callback:expr, $init:expr) => {{
+    (@sync $init:expr => $callback:expr) => {{
         use $crate::signals::Signal;
         Signal::sync_new($callback, $init)
     }};
 
-    (@aroot $callback:expr, $init:expr) => { async {
+    (@async $init:expr => $callback:expr) => { async {
         use $crate::signals::Signal;
         Signal::async_new($callback, $init).await
     }};
@@ -117,13 +123,11 @@ macro_rules! __signal {
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
-        // create the signal
         let callback = move |_: ()| ($callback)( $( &$sig.get(), )* );
         let signal = Signal::sync_new(callback, ());
 
         signal.add_as_dependency(add_deps);
 
-        // return the signal
         signal
     }};
 
@@ -132,18 +136,16 @@ macro_rules! __signal {
 
         let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
 
-        // create the signal
         let callback = async move |_: ()| ($callback)( $( &$sig.get(), )* ).await;
         let signal = Signal::async_new(callback, ()).await;
 
         signal.add_as_dependency(add_deps);
 
-        // return the signal
         signal
     }};
 
     ($($tt:tt)*) => {
-        compile_error!("Signal type not recognized, choose between {root, sync, aroot, async}.")
+        compile_error!("Signal type not recognized, choose between sync and async.")
     };
 }
 

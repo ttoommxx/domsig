@@ -240,7 +240,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn signal_style() {
-        let style_signal = signal!(@root |value: f32| style!{ opacity: value }, 0.2);
+        let style_signal = signal!(@sync 0.2 => |value: f32| style!{ opacity: value });
         let frag = html!(<p { style_signal.clone() }>"ciao"</p>);
 
         // create a div and append the node
