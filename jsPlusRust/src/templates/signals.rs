@@ -1,12 +1,11 @@
 use std::borrow::Cow;
 
-use wasm_bindgen::prelude::JsValue;
-use web_sys::{Comment, DocumentFragment, Element, Node, console, js_sys::WeakRef};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js_sys::WeakRef};
 
 use crate::{
-    ParseNode,
     signals::{_SignalAsync, _SignalSync, Signal, signal},
-    templates::ParseAttr,
+    templates::{ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::{add_element_lifecycle, doc},
 };
 
@@ -141,20 +140,66 @@ impl_ParseNode_nodes!(Node);
 impl_ParseNode_nodes!(DocumentFragment);
 impl_ParseNode_nodes!(Element);
 
+//////////////////////////////////////////////////////////// Style
+
+macro_rules! impl_ParseAttrExpr_signal {
+    () => {
+        fn adapt(self, node: &Element) -> Result<(), JsValue> {
+            let node = node.clone().dyn_into::<HtmlElement>()?;
+            let weak_node = WeakRef::new(&node);
+
+            let signal = signal!(@sync
+                |sig_style: &Style| {
+                    if let Some(node) = weak_node.deref() {
+                        let node_style = node.style();
+                        for (property, value) in sig_style.map() {
+                            if let Err(e) = node_style.set_property(property, value) {
+                                console::error_1(&e);
+                            }
+                        }
+                    }
+                },
+                self
+            );
+
+            add_element_lifecycle(&node, signal)?;
+            Ok(())
+        }
+    };
+}
+
+impl<F, I> ParseAttrExpr for Signal<Style, F, _SignalSync<I>>
+where
+    F: Fn(I) -> Style + 'static,
+    I: 'static,
+{
+    impl_ParseAttrExpr_signal!();
+}
+
+impl<F, I> ParseAttrExpr for Signal<Style, F, _SignalAsync<I>>
+where
+    F: AsyncFn(I) -> Style + 'static,
+    I: 'static,
+{
+    impl_ParseAttrExpr_signal!();
+}
+
 //////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{Element, HtmlElement};
 
     use crate::{
         signals::signal,
-        templates::html,
+        templates::{html, style},
         utils::{
             doc,
-            tests::{ListChildren, generate_div, yield_ev},
+            tests::{ListChildren, generate_div, style_first_child, yield_ev},
         },
     };
 
@@ -247,5 +292,99 @@ mod tests {
         let p: Element = elements.get(1).unwrap().clone().dyn_into().unwrap();
         assert_eq!(p.tag_name(), "P");
         assert_eq!(p.text_content().as_deref(), Some("two"));
+    }
+
+    // Style
+
+    #[wasm_bindgen_test]
+    async fn template_change_style() {
+        let opacity = Cell::new(0.9);
+        let signal = signal!(@sync || {
+            if opacity.get() > 0.5 {
+                opacity.set(0.1);
+            } else {
+                opacity.set(0.9);
+            }
+            style! { "opacity": (opacity.get()) }
+        });
+
+        let frag = html!(<img style="opacity: 0.2;" {signal.clone()}/>);
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+
+        // re-run and check that is changing the style
+        signal.trigger();
+        yield_ev(1).await;
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
+    }
+
+    #[wasm_bindgen_test]
+    async fn template_remove_style() {
+        let exec = Cell::new(true);
+        let signal = signal!(@sync || {
+            if exec.get() {
+                exec.set(false);
+                style! { "opacity": "0.1" }
+            } else {
+                style! { "opacity": "" }
+            }
+        });
+
+        let frag = html!(<img {signal.clone()}/>);
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+
+        // re-run and check that is changing the style
+        signal.trigger();
+        yield_ev(1).await;
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
+    }
+
+    #[wasm_bindgen_test]
+    async fn template_add_style() {
+        let exec = Cell::new(true);
+        let signal = signal!(@sync || {
+            if exec.get() {
+                exec.set(false);
+                style! { "opacity": "0.1" }
+            } else {
+                style! { "height": "4px" }
+            }
+        });
+
+        let frag = html!(<img {signal.clone()}/>);
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+        assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
+
+        // re-run and check that is changing the style
+        signal.trigger();
+        yield_ev(1).await;
+        let st_child = style_first_child(&frag);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
+        assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));
+    }
+
+    // Signals
+
+    #[wasm_bindgen_test]
+    async fn signal_style() {
+        let style_signal = signal!(@sync 0.2 => |value: f32| style!{ opacity: value });
+        let frag = html!(<p { style_signal.clone() }>"ciao"</p>);
+
+        // create a div and append the node
+        let div = generate_div();
+        div.append_child(&frag).unwrap();
+
+        // wait one tick because of the signal scheduler
+        yield_ev(1).await;
+
+        style_signal.run(0.8);
+        yield_ev(1).await;
+
+        let st_child = style_first_child(&div);
+        assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.8"));
     }
 }

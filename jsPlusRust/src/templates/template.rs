@@ -1,8 +1,7 @@
 use std::any::type_name;
 
-use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
-use web_sys::console;
-use web_sys::{DocumentFragment, Element, Event, Node};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{DocumentFragment, Element, Event, Node, console};
 
 use crate::utils::doc;
 

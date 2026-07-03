@@ -1,9 +1,6 @@
 use std::any::Any;
 
-use wasm_bindgen::{
-    JsCast, JsValue,
-    prelude::{ScopedClosure, wasm_bindgen},
-};
+use wasm_bindgen::{JsCast, JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
 use web_sys::{
     Document, Element, Event, Node,
     js_sys::{Array, JsString, Reflect},
@@ -98,8 +95,8 @@ pub(crate) fn register_event(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use wasm_bindgen::JsValue;
-    use web_sys::{Element, Node, js_sys::Promise};
+    use wasm_bindgen::{JsCast, JsValue};
+    use web_sys::{CssStyleDeclaration, Element, HtmlElement, Node, js_sys::Promise};
 
     use crate::utils::doc;
 
@@ -136,6 +133,15 @@ pub(crate) mod tests {
             .append_with_node_1(&elem)
             .expect("Could not append element to body");
         elem
+    }
+
+    /// Given a node (for example a fragment), get the style of the first child
+    pub(crate) fn style_first_child(frag: &Node) -> CssStyleDeclaration {
+        frag.first_child()
+            .expect("First child not found")
+            .dyn_into::<HtmlElement>()
+            .expect("Cannot convert to HtmlElement")
+            .style()
     }
 
     // #[wasm_bindgen(inline_js = r#"

@@ -1,8 +1,5 @@
 use futures::future::BoxFuture;
-use wasm_bindgen::{
-    JsValue,
-    prelude::{ScopedClosure, wasm_bindgen},
-};
+use wasm_bindgen::{JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
 use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
 
 use crate::{templates::ParseNode, try_html};
