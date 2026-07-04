@@ -33,11 +33,11 @@ impl PartialEq for Style {
 macro_rules! __style {
     ($($property:tt : $value:expr),*) => {{
         use std::{collections::HashMap, borrow::Cow};
-        use $crate::{templates::Style, __to_str};
+        use $crate::templates::Style;
 
         let map: HashMap<Cow<'static, str>, String> = HashMap::from([
             $(
-                (Cow::from(__to_str!($property)), $value.to_string())
+                (Cow::from($crate::__to_str!($property)), $value.to_string())
             ),*
         ]);
         Style(map)

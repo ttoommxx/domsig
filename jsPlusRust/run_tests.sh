@@ -2,4 +2,4 @@
 
 set -eu
 
-wasm-pack test --chrome
+wasm-pack test --chrome --headless

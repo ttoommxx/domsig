@@ -188,7 +188,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_node() {
-        let elem = async { doc().create_element("p").unwrap() }.boxed();
+        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed();
         let frag = html!(elem);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();

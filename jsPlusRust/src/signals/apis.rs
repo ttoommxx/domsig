@@ -110,11 +110,13 @@ macro_rules! __parent_signal_callbacks {
 macro_rules! __signal {
     (@sync $init:expr => $callback:expr) => {{
         use $crate::signals::Signal;
+
         Signal::sync_new($callback, $init)
     }};
 
     (@async $init:expr => $callback:expr) => { async {
         use $crate::signals::Signal;
+
         Signal::async_new($callback, $init).await
     }};
 

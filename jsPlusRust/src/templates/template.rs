@@ -34,7 +34,7 @@ macro_rules! impl_parse_node_string {
     ($t:ty) => {
         impl ParseNode for $t {
             fn adapt(self, node: &Node) -> Result<(), JsValue> {
-                let text = doc().create_text_node(&self);
+                let text = doc()?.create_text_node(&self);
                 node.append_child(&text)?;
                 Ok(())
             }
@@ -228,9 +228,7 @@ impl_into_attribute!(String);
 #[macro_export]
 macro_rules! __html {
     ($($tt:tt)*) => {{
-        use $crate::templates::try_html;
-
-        try_html!($($tt)*).expect("Could not create the node")
+        $crate::__try_html!($($tt)*).expect("Could not create the node")
     }};
 }
 
@@ -243,7 +241,7 @@ macro_rules! __try_html {
         use web_sys::DocumentFragment;
 
         (|| -> Result<DocumentFragment, JsValue> {
-            let fragment = $crate::utils::doc().create_document_fragment();
+            let fragment = $crate::utils::doc()?.create_document_fragment();
             $crate::__H_nodes!([fragment __f,], $($tt)*);
             Ok(fragment)
         })()
@@ -262,7 +260,7 @@ macro_rules! __H_nodes {
         <!-- $text:tt --> $($tt:tt)*
     ) => {{
         let text = $text; // evalute the expression
-        let comment = $crate::utils::doc().create_comment(&text);
+        let comment = $crate::utils::doc()?.create_comment(&text);
         $n.append_child(&comment)?;
         $crate::__H_nodes!([$n $nt, $($ns $nst,)*], $($tt)*);
     }};
@@ -286,7 +284,7 @@ macro_rules! __H_nodes {
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         < $tag:tt $($tt:tt)*
     ) => {{
-        let node = $crate::utils::doc().create_element($crate::__to_str!($tag))?;
+        let node = $crate::utils::doc()?.create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
         $crate::__H_attributes!([node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
@@ -412,7 +410,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn add_node_solo() {
-        let node = doc().create_element("div").unwrap();
+        let node = doc().unwrap().create_element("div").unwrap();
         let frag = html!({ node.clone() });
         let children: Vec<_> = frag
             .list_children()
@@ -424,7 +422,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn add_node_flat() {
-        let node = doc().create_element("div").unwrap();
+        let node = doc().unwrap().create_element("div").unwrap();
         let frag = html!({ node.clone() }<p>{"text".to_string()}</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
@@ -432,7 +430,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn add_node_nested() {
-        let node = doc().create_element("p").unwrap();
+        let node = doc().unwrap().create_element("p").unwrap();
         let frag = html!(<div>{ node.clone() }</div>);
         let child = frag.first_child().unwrap();
         let child_child = child.first_child().unwrap().dyn_into::<Element>();

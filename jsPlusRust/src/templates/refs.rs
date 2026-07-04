@@ -66,7 +66,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn ref_ok() {
-        let node = doc().create_element("div").unwrap();
+        let node = doc().unwrap().create_element("div").unwrap();
         let rf = Ref::new();
         rf.set(&node).unwrap();
         assert_eq!(rf.get(), Some(node));

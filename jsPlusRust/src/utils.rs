@@ -26,11 +26,11 @@ macro_rules! __to_str {
 //////////////////////////////////////////////////////////// DOM and JS generic utilities
 
 /// Return document from window.
-pub(crate) fn doc() -> Document {
+pub(crate) fn doc() -> Result<Document, JsValue> {
     window()
-        .expect("Window not found")
+        .ok_or_else(|| JsValue::from("Window not found"))?
         .document()
-        .expect("Document not found")
+        .ok_or_else(|| JsValue::from("Document not found"))
 }
 
 //////////////////////////////////////////////////////////// Element owning methods
@@ -107,6 +107,7 @@ pub(crate) mod tests {
         }
     }
 
+    /// Trait to return a vector of children
     pub(crate) trait ListChildren {
         fn list_children(&self) -> Vec<Node>;
     }
@@ -126,13 +127,15 @@ pub(crate) mod tests {
 
     /// Return a random new node
     pub(crate) fn generate_div() -> Element {
-        let doc = doc();
-        let elem = doc.create_element("div").expect("Cound not create a div");
-        doc.body()
-            .expect("No body found")
-            .append_with_node_1(&elem)
-            .expect("Could not append element to body");
-        elem
+        (|| -> Result<Element, JsValue> {
+            let doc = doc()?;
+            let elem = doc.create_element("div")?;
+            doc.body()
+                .ok_or_else(|| JsValue::from("Body not found"))?
+                .append_with_node_1(&elem)?;
+            Ok(elem)
+        })()
+        .unwrap()
     }
 
     /// Given a node (for example a fragment), get the style of the first child

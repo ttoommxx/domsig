@@ -95,8 +95,8 @@ fn resolve_signal(
 macro_rules! impl_ParseNode_adapt {
     () => {
         fn adapt(self, node: &Node) -> Result<(), JsValue> {
-            let comment_start = doc().create_comment("[");
-            let comment_end = doc().create_comment("]");
+            let comment_start = doc()?.create_comment("[");
+            let comment_end = doc()?.create_comment("]");
             node.append_child(&comment_start)?;
             node.append_child(&comment_end)?;
 
@@ -253,7 +253,7 @@ mod tests {
 
         yield_ev(1).await;
 
-        let res = doc().query_selector("#random1");
+        let res = doc().unwrap().query_selector("#random1");
         assert!(matches!(res, Ok(Some(_))));
         let res = res.unwrap().unwrap();
 
