@@ -2,4 +2,17 @@
 
 set -eu
 
-wasm-pack test --chrome --headless
+headless=""
+
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        -h)
+            headless="--headless"
+            shift
+            ;;
+        *)
+            ;;
+    esac
+done
+
+wasm-pack test --chrome $headless

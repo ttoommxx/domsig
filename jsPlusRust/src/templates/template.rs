@@ -3,7 +3,7 @@ use std::any::type_name;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{DocumentFragment, Element, Event, Node, console};
 
-use crate::utils::doc;
+use crate::{templates::JsHtmlConnect, utils::doc};
 
 //////////////////////////////////////////////////////////// INTO NODES
 
@@ -13,6 +13,12 @@ use crate::utils::doc;
 pub trait ParseNode {
     /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
     fn adapt(self, node: &Node) -> Result<(), JsValue>;
+}
+
+impl ParseNode for () {
+    fn adapt(self, _node: &Node) -> Result<(), JsValue> {
+        Ok(())
+    }
 }
 
 macro_rules! impl_parse_node_node {
@@ -29,6 +35,7 @@ macro_rules! impl_parse_node_node {
 impl_parse_node_node!(Node);
 impl_parse_node_node!(Element);
 impl_parse_node_node!(DocumentFragment);
+impl_parse_node_node!(JsHtmlConnect);
 
 macro_rules! impl_parse_node_string {
     ($t:ty) => {
@@ -531,8 +538,4 @@ mod tests {
 
         assert_eq!(*ev.borrow(), 2);
     }
-
-    // PASSING PROMISES
-
-    // TODO: from here
 }
