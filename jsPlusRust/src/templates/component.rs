@@ -35,7 +35,7 @@ pub struct Ctx {
 
 impl Ctx {
     /// Generate a new context
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             values: Vec::new(),
             callbacks: Vec::new(),
@@ -65,7 +65,7 @@ impl Ctx {
     }
 
     /// Register a value to own and cleanup on disconnect
-    fn register_value(&mut self, value: impl Any) {
+    pub(crate) fn register_value(&mut self, value: impl Any) {
         self.values.push(Box::new(value));
     }
 

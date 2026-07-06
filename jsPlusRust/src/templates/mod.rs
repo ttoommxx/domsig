@@ -10,3 +10,4 @@ pub(crate) use htmlconnect::JsHtmlConnect;
 pub use refs::Ref;
 pub use style::{Style, style};
 pub use template::{ParseAttr, ParseAttrExpr, ParseNode, html, try_html};
+pub(crate) use template::{ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx};
