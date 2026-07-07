@@ -195,9 +195,8 @@ mod tests {
     use web_sys::{Element, HtmlElement};
 
     use crate::{
-        Ctx,
         signals::signal,
-        templates::{html, style},
+        templates::{Ctx, html, style},
         utils::{
             doc,
             tests::{ListChildren, generate_div, style_first_child, yield_ev},

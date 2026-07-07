@@ -77,9 +77,9 @@ pub(crate) mod tests {
     /// Given a node (for example a fragment), get the style of the first child
     pub(crate) fn style_first_child(frag: &Node) -> CssStyleDeclaration {
         frag.first_child()
-            .expect("First child not found")
+            .unwrap()
             .dyn_into::<HtmlElement>()
-            .expect("Cannot convert to HtmlElement")
+            .unwrap()
             .style()
     }
 }

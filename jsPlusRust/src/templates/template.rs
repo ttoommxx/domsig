@@ -32,6 +32,7 @@ pub trait ParseNode {
     fn adapt(self, node: &Node) -> Result<(), JsValue>;
 }
 
+/// No-op which allows to template empty ().
 impl ParseNode for () {
     fn adapt(self, _node: &Node) -> Result<(), JsValue> {
         Ok(())
@@ -407,8 +408,7 @@ mod tests {
     use web_sys::{Comment, Element, HtmlElement, HtmlFormElement};
 
     use crate::{
-        Ctx,
-        templates::html,
+        templates::{Ctx, html},
         utils::{doc, tests::ListChildren},
     };
 

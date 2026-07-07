@@ -3,7 +3,7 @@ use std::any::Any;
 use wasm_bindgen::prelude::ScopedClosure;
 use web_sys::console;
 
-use crate::{ParseNode, templates::JsHtmlConnect, try_html};
+use crate::templates::{JsHtmlConnect, ParseNode, try_html};
 
 //////////////////////////////////////////////////////////// Callbacks traits
 ///
