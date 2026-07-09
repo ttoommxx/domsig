@@ -39,7 +39,6 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 }
 
-// this only apply to derived signals
 impl<S> BaseSignal<S>
 where
     S: SignalTrait<()> + 'static,

@@ -12,8 +12,6 @@ where
     F: AsyncFn(I) -> R,
     R: PartialEq,
 {
-    fn schedule_sync(&mut self, _input: I) {}
-
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
     async fn schedule_async(&mut self, _input: I) {
         let res = (self.callback)(_input).await;

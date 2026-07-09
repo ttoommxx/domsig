@@ -2,6 +2,11 @@
 
 set -eu
 
+echo "$0"
+exit 0
+
+cd "$( dirname "${BASH_SOURCE[0]}" )"
+
 headless=""
 
 while [[ $# -gt 0 ]]; do

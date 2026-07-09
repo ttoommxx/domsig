@@ -13,14 +13,10 @@ where
     F: Fn(I) -> R,
     R: PartialEq,
 {
-    fn schedule_sync(&mut self, input: I) {
-        let res = (self.callback)(input);
-        self.propagate(res);
-    }
-
     /// The internal callback is non async and so this is safe to run without concurrency problems
     async fn schedule_async(&mut self, input: I) {
-        self.schedule_sync(input);
+        let res = (self.callback)(input);
+        self.propagate(res);
     }
 
     /// Proxy method for the is_queued variable
@@ -39,7 +35,9 @@ where
 {
     /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
-        self.0.borrow_mut().schedule_sync(input);
+        let mut _self = self.0.borrow_mut();
+        let res = (_self.callback)(input);
+        _self.propagate(res);
     }
 
     /// Create a new signal
