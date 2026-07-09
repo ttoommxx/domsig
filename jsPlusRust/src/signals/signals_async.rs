@@ -27,7 +27,7 @@ where
 
 //////////////////////////////////////////////////////////// Signal type APIs
 
-/// Implementation for derived signals
+/// Implementation for root signals
 impl<R, F, I> Signal<R, F, _SignalAsync<I>>
 where
     F: AsyncFn(I) -> R,
@@ -78,7 +78,7 @@ mod tests {
             5
         })
         .await;
-        let signal = signal!(@sync |t: &u32| t + 1, resource);
+        let signal = signal!(|t: &u32| t + 1, resource);
 
         assert_eq!(*signal.get(), 6);
     }
@@ -95,7 +95,7 @@ mod tests {
                 3
             })
         );
-        let signal = signal!(@sync |t1: &u32, t2: &u32| t1 + t2, r1, r2);
+        let signal = signal!(|t1: &u32, t2: &u32| t1 + t2, r1, r2);
 
         assert_eq!(*signal.get(), 8);
     }

@@ -18,13 +18,16 @@ macro_rules! impl_ParseAttrCtx_adapt {
             let weak_node = WeakRef::new(node);
             let attr_str = attr.to_string();
 
-            let signal = signal!(@sync |v: &str| {
-                if let Some(node) = weak_node.deref() {
-                    if let Err(e) = node.set_attribute(attr_str.as_str(), v) {
-                        console::error_1(&e);
+            let signal = signal!(
+                |v: &str| {
+                    if let Some(node) = weak_node.deref() {
+                        if let Err(e) = node.set_attribute(attr_str.as_str(), v) {
+                            console::error_1(&e);
+                        }
                     }
-                }
-            }, self);
+                },
+                self
+            );
 
             // register the signal to the node lifecycle
             ctx.register_value(signal);
@@ -104,10 +107,13 @@ macro_rules! impl_ParseNodeCtx_adapt {
             let weak_start = WeakRef::new(&comment_start);
             let weak_end = WeakRef::new(&comment_end);
 
-            let signal = signal!(@sync |new_node: &Node| {
-                // we don't care of expanding the result here
-                resolve_signal(new_node, &weak_start, &weak_end, &weak_node);
-            }, self);
+            let signal = signal!(
+                |new_node: &Node| {
+                    // we don't care of expanding the result here
+                    resolve_signal(new_node, &weak_start, &weak_end, &weak_node);
+                },
+                self
+            );
 
             // register the signal to the node lifecycle
             ctx.register_value(signal);
@@ -148,7 +154,7 @@ macro_rules! impl_ParseAttrExprCtx_signal {
             let node = node.clone().dyn_into::<HtmlElement>()?;
             let weak_node = WeakRef::new(&node);
 
-            let signal = signal!(@sync
+            let signal = signal!(
                 |sig_style: &Style| {
                     if let Some(node) = weak_node.deref() {
                         let node_style = node.style();
@@ -209,7 +215,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn root_sync() {
-        let signal = signal!(@sync 9 => |t| format!("{t}px"));
+        let signal = signal!(9 => |t| format!("{t}px"));
         let ctx = &mut Ctx::new();
         let frag = html!(@ctx, <p height=signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -250,7 +256,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn signal_id_attribute() {
-        let signal = signal!(@sync "random1" => |id| id);
+        let signal = signal!("random1" => |id| id);
         let ctx = &mut Ctx::new();
         let frag = html!(@ctx, <p id={ signal.clone() }>"found you"</p>);
         generate_div().append_child(&frag).unwrap();
@@ -268,7 +274,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn signal_node() {
-        let signal = signal!(@sync "one" => |text| html!(<p>text</p>));
+        let signal = signal!("one" => |text| html!(<p>text</p>));
         let ctx = &mut Ctx::new();
         let frag = html!(@ctx, <div>{ signal.clone() }</div>);
         let div = generate_div();
@@ -304,7 +310,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_change_style() {
         let opacity = Cell::new(0.9);
-        let signal = signal!(@sync || {
+        let signal = signal!(|| {
             if opacity.get() > 0.5 {
                 opacity.set(0.1);
             } else {
@@ -328,7 +334,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_remove_style() {
         let exec = Cell::new(true);
-        let signal = signal!(@sync || {
+        let signal = signal!(|| {
             if exec.get() {
                 exec.set(false);
                 style! { "opacity": "0.1" }
@@ -352,7 +358,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn template_add_style() {
         let exec = Cell::new(true);
-        let signal = signal!(@sync || {
+        let signal = signal!(|| {
             if exec.get() {
                 exec.set(false);
                 style! { "opacity": "0.1" }
@@ -379,7 +385,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn signal_style() {
-        let style_signal = signal!(@sync 0.2 => |value: f32| style!{ opacity: value });
+        let style_signal = signal!(0.2 => |value: f32| style!{ opacity: value });
         let ctx = &mut Ctx::new();
         let frag = html!(@ctx, <p { style_signal.clone() }>"ciao"</p>);
 

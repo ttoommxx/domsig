@@ -33,9 +33,9 @@ impl<R, F, _T> Signal<R, F, _T> {
         })))
     }
 
-    /// Add dependency to the current signal
-    pub(crate) fn add_dependency(&self, sig: WeakSignal) {
-        self.0.borrow_mut().dependencies.push(sig);
+    /// Turn the signal in a callback that adds to its dependencies
+    pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
+        Box::new(move |s| self.0.borrow_mut().dependencies.push(s))
     }
 }
 
@@ -64,23 +64,8 @@ where
 
 //////////////////////////////////////////////////////////// Macro
 
-#[macro_export]
-macro_rules! __parent_signal_callbacks {
-    ($($sig:expr),*) => {{
-        use $crate::signals::WeakSignal;
-
-        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
-            $({
-                let sig_clone = $sig.clone();
-                Box::new(move |s| sig_clone.add_dependency(s))
-            },)*
-        ];
-        add_deps
-    }};
-}
-
 /// Create a new dependent signal. Each signal starts with
-/// @sync or @async followed by either:
+/// - optional {@async} if the provided function needs to be awaited, followed by either:
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
 ///
@@ -91,9 +76,9 @@ macro_rules! __parent_signal_callbacks {
 ///
 /// ## Sync
 /// ```
-/// let signal_1 = signal!(@sync || 0_u32);
-/// let signal_2 = signal!(@sync |a: &u32| a+1, signal_1);
-/// let signal_3 = signal!(@sync 1_i32 => |j| j*2);
+/// let signal_1 = signal!(|| 0_u32);
+/// let signal_2 = signal!(|a: &u32| a+1, signal_1);
+/// let signal_3 = signal!(1_i32 => |j| j*2);
 /// ```
 ///
 /// ## Async
@@ -101,14 +86,14 @@ macro_rules! __parent_signal_callbacks {
 /// async {
 ///     let signal_1 = signal!(@async async || 1_u32).await;
 ///     let signal_2 = signal!(@async "tommaso_n" => async |s| s.to_string()).await;
-///     let signal_3 = signal!(@sync |n: &u32, name: &String| format!("{name}_{n}"), signal_1, signal_2);
+///     let signal_3 = signal!(|n: &u32, name: &String| format!("{name}_{n}"), signal_1, signal_2);
 /// }
 /// ```
 ///
 /// Sync and async signals can be combined at will.
 #[macro_export]
 macro_rules! __signal {
-    (@sync $init:expr => $callback:expr) => {{
+    ($init:expr => $callback:expr) => {{
         use $crate::signals::Signal;
 
         Signal::sync_new($callback, $init)
@@ -120,10 +105,12 @@ macro_rules! __signal {
         Signal::async_new($callback, $init).await
     }};
 
-    (@sync $callback:expr $(, $sig:expr)*) => {{
-        use $crate::signals::Signal;
+    ($callback:expr $(, $sig:expr)*) => {{
+        use $crate::signals::{Signal, WeakSignal};
 
-        let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
+        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
+            $( $sig.clone().into_callback_add_dependencies() ,)*
+        ];
 
         let callback = move |_: ()| ($callback)( $( &$sig.get(), )* );
         let signal = Signal::sync_new(callback, ());
@@ -134,9 +121,11 @@ macro_rules! __signal {
     }};
 
     (@async $callback:expr $(, $sig:expr)*) => { async {
-        use $crate::signals::Signal;
+        use $crate::signals::{Signal, WeakSignal};
 
-        let add_deps = $crate::__parent_signal_callbacks!($($sig),*);
+        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
+            $( $sig.clone().into_callback_add_dependencies() ,)*
+        ];
 
         let callback = async move |_: ()| ($callback)( $( &$sig.get(), )* ).await;
         let signal = Signal::async_new(callback, ()).await;
