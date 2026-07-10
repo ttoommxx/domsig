@@ -20,14 +20,14 @@ impl<R, F, _T> Clone for Signal<R, F, _T> {
 impl<R, F, _T> Signal<R, F, _T> {
     /// Get the current element
     pub fn get(&self) -> Ref<'_, R> {
-        self.0.value.borrow()
+        self.0.result.borrow()
     }
 
     /// Create a new element wrapper
     pub(crate) fn new(callback: F, value: R) -> Self {
         Self(Rc::new(SignalInternal {
             callback,
-            value: RefCell::new(value),
+            result: RefCell::new(value),
             dependencies: RefCell::new(Vec::new()),
             queue_token: QueuedToken::new(),
             _type: PhantomData,
@@ -37,19 +37,6 @@ impl<R, F, _T> Signal<R, F, _T> {
     /// Turn the signal in a callback that adds to its dependencies
     pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
         Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
-    }
-
-    /// Turn the signal into a weak signal
-    pub(crate) fn into_weak_signal(&self) -> WeakSignal
-    where
-        SignalInternal<R, F, _T>: SignalTrait<()>,
-        F: 'static,
-        R: 'static,
-        _T: 'static,
-    {
-        let self_weak = Rc::downgrade(&self.0);
-        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
-        WeakSignal(self_dyn)
     }
 
     /// Register derived signal to parents (the derived signal is always of type I=())
@@ -63,7 +50,7 @@ impl<R, F, _T> Signal<R, F, _T> {
         _T: 'static,
     {
         for add_dep in parents {
-            add_dep(self.into_weak_signal());
+            add_dep(self.into());
         }
     }
 }
@@ -90,26 +77,27 @@ impl<R, F, _T> Signal<R, F, _T> {
 /// ## Async
 /// ```
 /// async {
-///     let signal_1 = signal!(@async async || 1_u32).await;
+///     let signal_1 = signal!(async || 1_u32).await;
 ///     let signal_2 = signal!(@async "tommaso_n" => async |s| s.to_string()).await;
-///     let signal_3 = signal!(|n: &u32, name: &String| format!("{name}_{n}"), signal_1, signal_2);
+///     let signal_3 = signal!(@async |n: u32, name: String| format!("{name}_{n}"), signal_1, signal_2);
 /// }
 /// ```
 ///
 /// Sync and async signals can be combined at will.
+///
+/// Synchronous signals will receive a reference to the parent value.
+///
+/// Asynchronous signals will receive a clone of the parent value.
+/// If this is expensive, it is recommended to wrap via Rc.
 #[macro_export]
 macro_rules! __signal {
-    ($init:expr => $callback:expr) => {{
-        use $crate::signals::Signal;
+    ($init:expr => $callback:expr) => {
+        $crate::signals::Signal::sync_new($callback, $init)
+    };
 
-        Signal::sync_new($callback, $init)
-    }};
-
-    (@async $init:expr => $callback:expr) => { async {
-        use $crate::signals::Signal;
-
-        Signal::async_new($callback, $init).await
-    }};
+    (@async $init:expr => $callback:expr) => {
+        $crate::signals::Signal::async_new($callback, $init)
+    };
 
     ($callback:expr $(, $sig:expr)*) => {{
         use $crate::signals::{Signal, WeakSignal};
@@ -118,7 +106,7 @@ macro_rules! __signal {
             $( $sig.clone().into_callback_add_dependencies() ,)*
         ];
 
-        let callback = move |_: ()| ($callback)( $( &$sig.get(), )* );
+        let callback = move |_: ()| ($callback)( $( &*$sig.get(), )* );
         let signal = Signal::sync_new(callback, ());
 
         signal.add_as_dependency(add_deps);
@@ -133,7 +121,7 @@ macro_rules! __signal {
             $( $sig.clone().into_callback_add_dependencies() ,)*
         ];
 
-        let callback = async move |_: ()| ($callback)( $( &$sig.get(), )* ).await;
+        let callback = move |_: ()| ($callback)( $( Clone::clone(&*$sig.get()), )* );
         let signal = Signal::async_new(callback, ()).await;
 
         signal.add_as_dependency(add_deps);

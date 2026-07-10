@@ -7,14 +7,14 @@ use std::{
 use async_trait::async_trait;
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::utils::QueuedToken;
+use crate::{Signal, utils::QueuedToken};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
-    pub(crate) value: RefCell<R>,
+    pub(crate) result: RefCell<R>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
     pub(crate) queue_token: QueuedToken,
     pub(crate) _type: PhantomData<_T>,
@@ -35,9 +35,9 @@ where
     ///
     /// Returns true if the value was updated.
     fn update_value(&self, value: R) -> bool {
-        let mut old_value = self.value.borrow_mut();
-        if value != *old_value {
-            *old_value = value;
+        let mut result = self.result.borrow_mut();
+        if value != *result {
+            *result = value;
             true
         } else {
             false
@@ -78,6 +78,20 @@ impl WeakSignal {
     /// Try promoting a weak signal
     fn upgrade(&self) -> Option<DynamicSignal> {
         self.0.upgrade().map(DynamicSignal)
+    }
+}
+
+impl<R, F, _T> Into<WeakSignal> for &Signal<R, F, _T>
+where
+    SignalInternal<R, F, _T>: SignalTrait<()>,
+    F: 'static,
+    R: 'static,
+    _T: 'static,
+{
+    fn into(self) -> WeakSignal {
+        let self_weak = Rc::downgrade(&self.0);
+        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
+        WeakSignal(self_dyn)
     }
 }
 

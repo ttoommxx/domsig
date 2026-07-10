@@ -101,18 +101,18 @@ mod tests {
     async fn diamond_shape() {
         let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
-        let r3 = signal!(@async async |b: &u32| b+3, r1).await;
-        let r4 = signal!(@async async |c: &u32, d: &u32| c*d, r2, r3).await;
+        let r2 = signal!(@async async |b: u32| b+1, _r1).await;
+        let r3 = signal!(@async async |b: u32| format!("{}", b+3), r1).await;
+        let r4 = signal!(@async async |c: u32, d: String| format!("{} {}",c,d), r2, r3).await;
 
-        assert_eq!(*r4.get(), 8);
+        assert_eq!(*r4.get(), "2 4");
     }
 
     #[wasm_bindgen_test]
     async fn retrigger() {
         let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
+        let r2 = signal!(@async async |t: u32| t*2, _r1).await;
 
         assert_eq!(*r2.get(), 2);
 
