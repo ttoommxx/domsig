@@ -1,3 +1,5 @@
+use std::{cell::Cell, rc::Rc};
+
 use wasm_bindgen::JsValue;
 use web_sys::{Document, window};
 
@@ -15,6 +17,36 @@ macro_rules! __to_str {
     ($($tt:tt)*) => {
         compile_error!("Cannot convert token to string.");
     };
+}
+
+//////////////////////////////////////////////////////////// Mini struct to flag queued state
+
+pub(crate) struct QueuedToken(Rc<Cell<bool>>);
+
+impl QueuedToken {
+    pub(crate) fn new() -> Self {
+        QueuedToken(Rc::new(Cell::new(false)))
+    }
+
+    pub(crate) fn try_queue(&self) -> Option<Self> {
+        if self.0.get() {
+            None
+        } else {
+            self.0.set(true);
+            Some(QueuedToken(self.0.clone()))
+        }
+    }
+}
+
+impl Drop for QueuedToken {
+    fn drop(&mut self) {
+        self.0.set(false);
+    }
+}
+
+#[cfg(test)]
+mod tests_queue {
+    // TODO: TEST ME
 }
 
 //////////////////////////////////////////////////////////// DOM and JS generic utilities

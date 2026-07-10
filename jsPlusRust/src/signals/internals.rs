@@ -1,23 +1,22 @@
 use std::{
-    cell::{RefCell, RefMut},
+    cell::RefCell,
     marker::PhantomData,
-    rc::Weak,
+    rc::{Rc, Weak},
 };
 
 use async_trait::async_trait;
-// use futures::lock::Mutex;
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::apis::BaseSignal;
+use crate::utils::QueuedToken;
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
-    pub(crate) callback: F, // THIS SHOULD BE A futures::lock::Mutex
+    pub(crate) callback: F,
     pub(crate) value: RefCell<R>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
-    pub(crate) is_queued: RefCell<bool>,
+    pub(crate) queue_token: QueuedToken,
     pub(crate) _type: PhantomData<_T>,
 }
 
@@ -25,22 +24,36 @@ impl<R, F, _T> SignalInternal<R, F, _T>
 where
     R: PartialEq,
 {
-    /// Propagate a value: when the passed value is different from the produced value, update the signal and run dependencies.
-    pub(crate) fn propagate(&self, new_value: R) {
-        let mut old_value = self.value.borrow_mut();
-        if new_value != *old_value {
-            *old_value = new_value;
-            self.dependencies.borrow_mut().retain(|dep| {
-                if let Some(dep) = dep.upgrade() {
-                    if dep.try_set_queue() {
-                        dep.move_to_microqueue();
-                    }
-                    true
-                } else {
-                    false
-                }
-            });
+    /// Update the current value and, when differnet, run dependencies.
+    pub(crate) fn propagate(&self, value: R) {
+        if self.update_value(value) {
+            self.run_dependencies();
         }
+    }
+
+    /// Update the currently held value if new.
+    ///
+    /// Returns true if the value was updated.
+    fn update_value(&self, value: R) -> bool {
+        let mut old_value = self.value.borrow_mut();
+        if value != *old_value {
+            *old_value = value;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs dependencies and clear stale dependencies in the process.
+    fn run_dependencies(&self) {
+        self.dependencies.borrow_mut().retain(|dep| {
+            if let Some(dep) = dep.upgrade() {
+                dep.try_run();
+                true
+            } else {
+                false
+            }
+        });
     }
 }
 
@@ -50,8 +63,8 @@ pub(crate) trait SignalTrait<I> {
     /// Trigger asynchronous execution
     async fn schedule_async(&self, input: I);
 
-    /// Proxy for is_queued method
-    fn queue_proxy(&self) -> RefMut<'_, bool>;
+    /// Proxy for queue_token method
+    fn queue_proxy(&self) -> &QueuedToken;
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -62,9 +75,9 @@ pub(crate) trait SignalTrait<I> {
 pub(crate) struct WeakSignal(pub(crate) Weak<dyn SignalTrait<()>>);
 
 impl WeakSignal {
-    /// Try promoting a weak signal to a string signal
+    /// Try promoting a weak signal
     fn upgrade(&self) -> Option<DynamicSignal> {
-        self.0.upgrade().map(BaseSignal)
+        self.0.upgrade().map(DynamicSignal)
     }
 }
 
@@ -74,26 +87,28 @@ impl WeakSignal {
 /// If successfully upgraded, the Dynamic signal can be used to propagate the signal.
 
 /// Type alias for BaseSignal with dynamic trait implementation
-pub(crate) type DynamicSignal = BaseSignal<dyn SignalTrait<()>>;
+pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait<()>>);
 
 impl DynamicSignal {
-    /// Try setting queue to True and return true if the action has succeeded.
-    fn try_set_queue(&self) -> bool {
-        // try borrow is important because it could be currently borrowed
-        let mut queue = self.0.queue_proxy();
-        if !*queue {
-            *queue = true;
-            true
-        } else {
-            false
-        }
+    /// Try queueing the element.
+    ///
+    /// Returns true and the queue token if the operation is successful.
+    fn try_queue(&self) -> Option<QueuedToken> {
+        self.0.queue_proxy().try_queue()
     }
 
-    /// Schedule an asynchronous execution of the signal
-    fn move_to_microqueue(self) {
-        spawn_local(async move {
-            self.0.schedule_async(()).await;
-            *self.0.queue_proxy() = false;
-        });
+    /// Schedule an async run of the signal.
+    async fn schedule_async(&self) {
+        self.0.schedule_async(()).await;
+    }
+
+    /// Try running the signal if it's not already queued.
+    fn try_run(self) {
+        if let Some(queue) = self.try_queue() {
+            spawn_local(async move {
+                let _queue = queue;
+                self.schedule_async().await;
+            });
+        }
     }
 }

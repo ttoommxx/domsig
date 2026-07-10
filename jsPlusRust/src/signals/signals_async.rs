@@ -1,6 +1,7 @@
-use std::cell::RefMut;
-
-use crate::signals::{Signal, SignalInternal, SignalTrait};
+use crate::{
+    signals::{Signal, SignalInternal, SignalTrait},
+    utils::QueuedToken,
+};
 use async_trait::async_trait;
 
 //////////////////////////////////////////////////////////// Internal structure implementation
@@ -14,14 +15,13 @@ where
     F: AsyncFn(I) -> R,
     R: PartialEq,
 {
-    /// This function is not safe for concurrency so always trigger via "run" from Signal initially
     async fn schedule_async(&self, _input: I) {
         let res = (self.callback)(_input).await;
         self.propagate(res);
     }
 
-    fn queue_proxy(&self) -> RefMut<'_, bool> {
-        self.is_queued.borrow_mut()
+    fn queue_proxy(&self) -> &QueuedToken {
+        &self.queue_token
     }
 }
 

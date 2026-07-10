@@ -4,15 +4,16 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
+use crate::{
+    signals::{SignalInternal, SignalTrait, WeakSignal},
+    utils::QueuedToken,
+};
 
-pub(crate) struct BaseSignal<S: ?Sized>(pub(crate) Rc<S>);
+pub struct Signal<R, F, _T>(pub(crate) Rc<SignalInternal<R, F, _T>>);
 
-pub type Signal<R, F, _T> = BaseSignal<SignalInternal<R, F, _T>>;
-
-impl<S> Clone for BaseSignal<S> {
+impl<R, F, _T> Clone for Signal<R, F, _T> {
     fn clone(&self) -> Self {
-        BaseSignal(self.0.clone())
+        Signal(self.0.clone())
     }
 }
 
@@ -28,7 +29,7 @@ impl<R, F, _T> Signal<R, F, _T> {
             callback,
             value: RefCell::new(value),
             dependencies: RefCell::new(Vec::new()),
-            is_queued: RefCell::new(false),
+            queue_token: QueuedToken::new(),
             _type: PhantomData,
         }))
     }
@@ -37,27 +38,33 @@ impl<R, F, _T> Signal<R, F, _T> {
     pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
         Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
     }
-}
 
-impl<S> BaseSignal<S>
-where
-    S: SignalTrait<()> + 'static,
-{
+    /// Turn the signal into a weak signal
+    pub(crate) fn into_weak_signal(&self) -> WeakSignal
+    where
+        SignalInternal<R, F, _T>: SignalTrait<()>,
+        F: 'static,
+        R: 'static,
+        _T: 'static,
+    {
+        let self_weak = Rc::downgrade(&self.0);
+        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
+        WeakSignal(self_dyn)
+    }
+
     /// Register derived signal to parents (the derived signal is always of type I=())
     pub(crate) fn add_as_dependency<const N: usize>(
         &self,
         parents: [Box<dyn FnOnce(WeakSignal)>; N],
-    ) {
+    ) where
+        SignalInternal<R, F, _T>: SignalTrait<()>,
+        F: 'static,
+        R: 'static,
+        _T: 'static,
+    {
         for add_dep in parents {
             add_dep(self.into_weak_signal());
         }
-    }
-
-    /// Turn the signal into a weak signal
-    pub(crate) fn into_weak_signal(&self) -> WeakSignal {
-        let self_weak = Rc::downgrade(&self.0);
-        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
-        WeakSignal(self_dyn)
     }
 }
 

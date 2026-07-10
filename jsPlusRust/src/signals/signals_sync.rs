@@ -1,8 +1,9 @@
-use std::cell::RefMut;
-
 use async_trait::async_trait;
 
-use crate::signals::{Signal, SignalInternal, SignalTrait};
+use crate::{
+    signals::{Signal, SignalInternal, SignalTrait},
+    utils::QueuedToken,
+};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -15,15 +16,14 @@ where
     F: Fn(I) -> R,
     R: PartialEq,
 {
-    /// The internal callback is non async and so this is safe to run without concurrency problems
     async fn schedule_async(&self, input: I) {
         let res = (self.callback)(input);
         self.propagate(res);
     }
 
-    /// Proxy method for the is_queued variable
-    fn queue_proxy(&self) -> RefMut<'_, bool> {
-        self.is_queued.borrow_mut()
+    /// Proxy method for the queue_token variable
+    fn queue_proxy(&self) -> &QueuedToken {
+        &self.queue_token
     }
 }
 
