@@ -1,3 +1,5 @@
+use std::cell::RefMut;
+
 use async_trait::async_trait;
 
 use crate::signals::{Signal, SignalInternal, SignalTrait};
@@ -14,14 +16,14 @@ where
     R: PartialEq,
 {
     /// The internal callback is non async and so this is safe to run without concurrency problems
-    async fn schedule_async(&mut self, input: I) {
+    async fn schedule_async(&self, input: I) {
         let res = (self.callback)(input);
         self.propagate(res);
     }
 
     /// Proxy method for the is_queued variable
-    fn queue_proxy(&mut self) -> &mut bool {
-        &mut self.is_queued
+    fn queue_proxy(&self) -> RefMut<'_, bool> {
+        self.is_queued.borrow_mut()
     }
 }
 
@@ -35,9 +37,8 @@ where
 {
     /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
-        let mut _self = self.0.borrow_mut();
-        let res = (_self.callback)(input);
-        _self.propagate(res);
+        let res = (self.0.callback)(input);
+        self.0.propagate(res);
     }
 
     /// Create a new signal

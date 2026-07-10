@@ -1,4 +1,8 @@
-use std::{cell::RefCell, marker::PhantomData, rc::Weak};
+use std::{
+    cell::{RefCell, RefMut},
+    marker::PhantomData,
+    rc::Weak,
+};
 
 use async_trait::async_trait;
 // use futures::lock::Mutex;
@@ -10,10 +14,10 @@ use crate::signals::apis::BaseSignal;
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
-    pub(crate) callback: F,
-    pub(crate) value: R,
-    pub(crate) dependencies: Vec<WeakSignal>,
-    pub(crate) is_queued: bool,
+    pub(crate) callback: F, // THIS SHOULD BE A futures::lock::Mutex
+    pub(crate) value: RefCell<R>,
+    pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
+    pub(crate) is_queued: RefCell<bool>,
     pub(crate) _type: PhantomData<_T>,
 }
 
@@ -22,10 +26,11 @@ where
     R: PartialEq,
 {
     /// Propagate a value: when the passed value is different from the produced value, update the signal and run dependencies.
-    pub(crate) fn propagate(&mut self, value: R) {
-        if value != self.value {
-            self.value = value;
-            self.dependencies.retain(|dep| {
+    pub(crate) fn propagate(&self, new_value: R) {
+        let mut old_value = self.value.borrow_mut();
+        if new_value != *old_value {
+            *old_value = new_value;
+            self.dependencies.borrow_mut().retain(|dep| {
                 if let Some(dep) = dep.upgrade() {
                     if dep.try_set_queue() {
                         dep.move_to_microqueue();
@@ -43,10 +48,10 @@ where
 #[async_trait(?Send)]
 pub(crate) trait SignalTrait<I> {
     /// Trigger asynchronous execution
-    async fn schedule_async(&mut self, input: I);
+    async fn schedule_async(&self, input: I);
 
     /// Proxy for is_queued method
-    fn queue_proxy(&mut self) -> &mut bool;
+    fn queue_proxy(&self) -> RefMut<'_, bool>;
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -54,7 +59,7 @@ pub(crate) trait SignalTrait<I> {
 /// They are used as dependencies of other signals, so as to avoid circular dependencies.
 
 /// Weak signals are simply signals that hold a weak reference to SignalInternal
-pub(crate) struct WeakSignal(pub(crate) Weak<RefCell<dyn SignalTrait<()>>>);
+pub(crate) struct WeakSignal(pub(crate) Weak<dyn SignalTrait<()>>);
 
 impl WeakSignal {
     /// Try promoting a weak signal to a string signal
@@ -75,22 +80,20 @@ impl DynamicSignal {
     /// Try setting queue to True and return true if the action has succeeded.
     fn try_set_queue(&self) -> bool {
         // try borrow is important because it could be currently borrowed
-        if let Ok(mut _self) = self.0.try_borrow_mut() {
-            let queue = _self.queue_proxy();
-            if !*queue {
-                *queue = true;
-                return true;
-            }
+        let mut queue = self.0.queue_proxy();
+        if !*queue {
+            *queue = true;
+            true
+        } else {
+            false
         }
-        false
     }
 
     /// Schedule an asynchronous execution of the signal
     fn move_to_microqueue(self) {
         spawn_local(async move {
-            let mut _self = self.0.borrow_mut();
-            _self.schedule_async(()).await;
-            *_self.queue_proxy() = false;
+            self.0.schedule_async(()).await;
+            *self.0.queue_proxy() = false;
         });
     }
 }

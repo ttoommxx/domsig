@@ -6,7 +6,7 @@ use std::{
 
 use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
-pub(crate) struct BaseSignal<S: ?Sized>(pub(crate) Rc<RefCell<S>>);
+pub(crate) struct BaseSignal<S: ?Sized>(pub(crate) Rc<S>);
 
 pub type Signal<R, F, _T> = BaseSignal<SignalInternal<R, F, _T>>;
 
@@ -19,23 +19,23 @@ impl<S> Clone for BaseSignal<S> {
 impl<R, F, _T> Signal<R, F, _T> {
     /// Get the current element
     pub fn get(&self) -> Ref<'_, R> {
-        Ref::map(self.0.borrow(), |s| &s.value)
+        self.0.value.borrow()
     }
 
     /// Create a new element wrapper
     pub(crate) fn new(callback: F, value: R) -> Self {
-        Self(Rc::new(RefCell::new(SignalInternal {
-            value,
+        Self(Rc::new(SignalInternal {
             callback,
-            dependencies: Vec::new(),
-            is_queued: false,
+            value: RefCell::new(value),
+            dependencies: RefCell::new(Vec::new()),
+            is_queued: RefCell::new(false),
             _type: PhantomData,
-        })))
+        }))
     }
 
     /// Turn the signal in a callback that adds to its dependencies
     pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
-        Box::new(move |s| self.0.borrow_mut().dependencies.push(s))
+        Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
     }
 }
 
@@ -56,7 +56,7 @@ where
     /// Turn the signal into a weak signal
     pub(crate) fn into_weak_signal(&self) -> WeakSignal {
         let self_weak = Rc::downgrade(&self.0);
-        let self_dyn: Weak<RefCell<dyn SignalTrait<()>>> = self_weak;
+        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
         WeakSignal(self_dyn)
     }
 }

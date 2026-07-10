@@ -1,3 +1,5 @@
+use std::cell::RefMut;
+
 use crate::signals::{Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
 
@@ -13,13 +15,13 @@ where
     R: PartialEq,
 {
     /// This function is not safe for concurrency so always trigger via "run" from Signal initially
-    async fn schedule_async(&mut self, _input: I) {
+    async fn schedule_async(&self, _input: I) {
         let res = (self.callback)(_input).await;
         self.propagate(res);
     }
 
-    fn queue_proxy(&mut self) -> &mut bool {
-        &mut self.is_queued
+    fn queue_proxy(&self) -> RefMut<'_, bool> {
+        self.is_queued.borrow_mut()
     }
 }
 
@@ -33,10 +35,7 @@ where
 {
     /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
-        // I might be borrowing when I am awaiting on the callback to finish, so in this case we skip.
-        if let Ok(mut _self) = self.0.try_borrow_mut() {
-            _self.schedule_async(input).await;
-        }
+        self.0.schedule_async(input).await;
     }
 
     /// Create a new async signals
