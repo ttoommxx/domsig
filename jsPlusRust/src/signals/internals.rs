@@ -13,7 +13,7 @@ use crate::{Signal, signals::scheduler::schedule_signal};
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
-    pub(crate) result: RefCell<R>,
+    pub(crate) result: RefCell<Rc<R>>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
     pub(crate) _type: PhantomData<_T>,
 }
@@ -24,7 +24,7 @@ where
 {
     /// Update the current value and, when differnet, run dependencies.
     pub(crate) fn propagate(&self, value: R) {
-        if self.update_value(value) {
+        if self.update_result(value) {
             self.run_dependencies();
         }
     }
@@ -32,27 +32,33 @@ where
     /// Update the currently held value if new.
     ///
     /// Returns true if the value was updated.
-    fn update_value(&self, value: R) -> bool {
+    fn update_result(&self, value: R) -> bool {
         let mut result = self.result.borrow_mut();
-        if value != *result {
-            *result = value;
+        if result.as_ref() != &value {
+            *result = Rc::new(value);
             true
         } else {
             false
         }
     }
 
-    /// Runs dependencies and clear stale dependencies in the process.
+    /// Clear stale dependencies and run those that can be upgraded.
     fn run_dependencies(&self) {
-        // todo: maybe collect the deps outside so that the self.dependencies does not stay open
+        let mut strong_dependecies = Vec::new();
+
+        // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                schedule_signal(dep);
+                strong_dependecies.push(dep);
                 true
             } else {
                 false
             }
         });
+
+        for dep in strong_dependecies {
+            schedule_signal(dep);
+        }
     }
 }
 
@@ -60,7 +66,7 @@ where
 #[async_trait(?Send)]
 pub(crate) trait SignalTrait {
     /// Schedule execution
-    fn schedule(self: Rc<Self>);
+    fn execute_schedule(self: Rc<Self>);
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -101,8 +107,8 @@ pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
     /// Schedule a run of the dynamic signal
-    pub(crate) fn schedule(self) {
-        self.0.schedule();
+    pub(crate) fn execute_schedule(self) {
+        self.0.execute_schedule();
     }
 }
 

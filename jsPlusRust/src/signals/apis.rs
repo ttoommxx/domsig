@@ -1,8 +1,4 @@
-use std::{
-    cell::{Ref, RefCell},
-    marker::PhantomData,
-    rc::Rc,
-};
+use std::{cell::RefCell, marker::PhantomData, rc::Rc};
 
 use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
@@ -16,15 +12,15 @@ impl<R, F, _T> Clone for Signal<R, F, _T> {
 
 impl<R, F, _T> Signal<R, F, _T> {
     /// Get the current element
-    pub fn get(&self) -> Ref<'_, R> {
-        self.0.result.borrow()
+    pub fn get(&self) -> Rc<R> {
+        self.0.result.borrow().clone()
     }
 
     /// Create a new element wrapper
     pub(crate) fn new(callback: F, value: R) -> Self {
         Self(Rc::new(SignalInternal {
             callback,
-            result: RefCell::new(value),
+            result: RefCell::new(Rc::new(value)),
             dependencies: RefCell::new(Vec::new()),
             _type: PhantomData,
         }))
@@ -117,7 +113,7 @@ macro_rules! __signal {
             $( $sig.clone().into_callback_add_dependencies() ,)*
         ];
 
-        let callback = move |_: ()| ($callback)( $( Clone::clone(&*$sig.get()), )* );
+        let callback = async move |_: ()| ($callback)( $( &*$sig.get(), )* ).await;
         let signal = Signal::async_new(callback, ()).await;
 
         signal.add_as_dependency(add_deps);

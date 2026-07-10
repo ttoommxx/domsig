@@ -15,7 +15,7 @@ where
     F: Fn(()) -> R,
     R: PartialEq,
 {
-    fn schedule(self: Rc<Self>) {
+    fn execute_schedule(self: Rc<Self>) {
         let res = (self.callback)(());
         self.propagate(res);
     }

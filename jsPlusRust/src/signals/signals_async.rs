@@ -15,7 +15,7 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn schedule(self: Rc<Self>) {
+    fn execute_schedule(self: Rc<Self>) {
         spawn_local(async move {
             let res = (self.callback)(()).await;
             self.propagate(res);
@@ -76,7 +76,7 @@ mod tests {
         .await;
         let signal = signal!(|t: &u32| t + 1, resource);
 
-        assert_eq!(*signal.get(), 6);
+        assert_eq!(*signal.get().as_ref(), 6);
     }
 
     #[wasm_bindgen_test]
@@ -93,31 +93,31 @@ mod tests {
         );
         let signal = signal!(|t1: &u32, t2: &u32| t1 + t2, r1, r2);
 
-        assert_eq!(*signal.get(), 8);
+        assert_eq!(*signal.get().as_ref(), 8);
     }
 
     #[wasm_bindgen_test]
     async fn diamond_shape() {
         let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |b: u32| b+1, _r1).await;
-        let r3 = signal!(@async async |b: u32| format!("{}", b+3), r1).await;
-        let r4 = signal!(@async async |c: u32, d: String| format!("{} {}",c,d), r2, r3).await;
+        let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
+        let r3 = signal!(@async async |b: &u32| format!("{}", b+3), r1).await;
+        let r4 = signal!(@async async |c: &u32, d: &String| format!("{} {}",c,d), r2, r3).await;
 
-        assert_eq!(*r4.get(), "2 4");
+        assert_eq!(*r4.get().as_ref(), "2 4");
     }
 
     #[wasm_bindgen_test]
     async fn retrigger() {
         let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |t: u32| t*2, _r1).await;
+        let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
 
-        assert_eq!(*r2.get(), 2);
+        assert_eq!(*r2.get().as_ref(), 2);
 
         r1.run(2).await;
         // need to wait, we push new signal callbacks on the micro queue
         yield_ev(1).await;
-        assert_eq!(*r2.get(), 6);
+        assert_eq!(*r2.get().as_ref(), 6);
     }
 }

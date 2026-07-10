@@ -37,29 +37,27 @@ impl SchedulerState {
     fn pop_signal(&self) -> Option<DynamicSignal> {
         if let Some(signal) = self.signals.borrow_mut().pop_front() {
             let ptr = &Rc::as_ptr(&signal.0).addr();
-            let was_present = self.pointers.borrow_mut().remove(ptr);
-            debug_assert!(
-                was_present,
-                "Memory address of signal was not present in the set"
-            );
+            let present = self.pointers.borrow_mut().remove(ptr);
+            debug_assert!(present, "Signal memory address not found in the hashset");
             Some(signal)
         } else {
             None
         }
     }
 
-    /// Lock the current execution to prevent increase stack size while scheduling the signals
-    fn lock_run(&self) -> Result<RefMut<'_, ()>, ()> {
-        // Borrow mut allows only one execution, borrow only would have always returned Ok(_)
+    /// Create a barrier for the current execution to run only once.
+    /// This prevents the stack size to increase while scheduling more signals.
+    fn run_fist_time(&self) -> Result<RefMut<'_, ()>, ()> {
+        // borrow_mut() allows only one execution, borrow() instead would have always returned Ok(_)
         // We could also use a Cell, but this is more compact and provides RAII which is cleaner and safer to use.
         self.run_state.try_borrow_mut().map_err(|_| ())
     }
 
-    /// Run all signals in the queue by popping them from the left, respecting the order.
+    /// Run all signals in the queue following a BFS algorithm (pop from the left).
     fn run_all(&self) {
-        if let Ok(_block) = self.lock_run() {
+        if let Ok(_barrier) = self.run_fist_time() {
             while let Some(signal) = self.pop_signal() {
-                signal.schedule();
+                signal.execute_schedule();
             }
         }
     }
