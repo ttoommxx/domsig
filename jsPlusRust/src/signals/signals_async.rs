@@ -1,8 +1,8 @@
-use crate::{
-    signals::{Signal, SignalInternal, SignalTrait},
-    utils::QueuedToken,
-};
+use std::rc::Rc;
+
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 use async_trait::async_trait;
+use web_sys::js_sys::futures::spawn_local;
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -10,18 +10,16 @@ use async_trait::async_trait;
 pub(crate) struct _SignalAsync<I>(I);
 
 #[async_trait(?Send)]
-impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, _SignalAsync<I>>
+impl<R, F> SignalTrait for SignalInternal<R, F, _SignalAsync<()>>
 where
-    F: AsyncFn(I) -> R,
-    R: PartialEq,
+    F: AsyncFn(()) -> R + 'static,
+    R: PartialEq + 'static,
 {
-    async fn schedule_async(&self, _input: I) {
-        let res = (self.callback)(_input).await;
-        self.propagate(res);
-    }
-
-    fn queue_proxy(&self) -> &QueuedToken {
-        &self.queue_token
+    fn schedule(self: Rc<Self>) {
+        spawn_local(async move {
+            let res = (self.callback)(()).await;
+            self.propagate(res);
+        });
     }
 }
 
@@ -35,7 +33,8 @@ where
 {
     /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
-        self.0.schedule_async(input).await;
+        let res = (self.0.callback)(input).await;
+        self.0.propagate(res);
     }
 
     /// Create a new async signals

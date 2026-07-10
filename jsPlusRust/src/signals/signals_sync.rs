@@ -1,9 +1,8 @@
+use std::rc::Rc;
+
 use async_trait::async_trait;
 
-use crate::{
-    signals::{Signal, SignalInternal, SignalTrait},
-    utils::QueuedToken,
-};
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -11,19 +10,14 @@ use crate::{
 pub(crate) struct _SignalSync<I>(I);
 
 #[async_trait(?Send)]
-impl<R, F, I> SignalTrait<I> for SignalInternal<R, F, _SignalSync<I>>
+impl<R, F> SignalTrait for SignalInternal<R, F, _SignalSync<()>>
 where
-    F: Fn(I) -> R,
+    F: Fn(()) -> R,
     R: PartialEq,
 {
-    async fn schedule_async(&self, input: I) {
-        let res = (self.callback)(input);
+    fn schedule(self: Rc<Self>) {
+        let res = (self.callback)(());
         self.propagate(res);
-    }
-
-    /// Proxy method for the queue_token variable
-    fn queue_proxy(&self) -> &QueuedToken {
-        &self.queue_token
     }
 }
 
@@ -68,7 +62,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signals::signal, utils::tests::yield_ev};
+    use crate::signals::signal;
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -130,8 +124,6 @@ mod tests {
             sig_der_2
         );
         sig_root.trigger();
-
-        yield_ev(1).await;
 
         assert_eq!(*runs.borrow(), 1);
     }

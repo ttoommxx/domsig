@@ -1,5 +1,6 @@
 mod apis;
 mod internals;
+mod scheduler;
 mod signals_async;
 mod signals_sync;
 

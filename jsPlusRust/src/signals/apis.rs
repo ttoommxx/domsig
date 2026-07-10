@@ -1,13 +1,10 @@
 use std::{
     cell::{Ref, RefCell},
     marker::PhantomData,
-    rc::{Rc, Weak},
+    rc::Rc,
 };
 
-use crate::{
-    signals::{SignalInternal, SignalTrait, WeakSignal},
-    utils::QueuedToken,
-};
+use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
 pub struct Signal<R, F, _T>(pub(crate) Rc<SignalInternal<R, F, _T>>);
 
@@ -29,7 +26,6 @@ impl<R, F, _T> Signal<R, F, _T> {
             callback,
             result: RefCell::new(value),
             dependencies: RefCell::new(Vec::new()),
-            queue_token: QueuedToken::new(),
             _type: PhantomData,
         }))
     }
@@ -44,7 +40,7 @@ impl<R, F, _T> Signal<R, F, _T> {
         &self,
         parents: [Box<dyn FnOnce(WeakSignal)>; N],
     ) where
-        SignalInternal<R, F, _T>: SignalTrait<()>,
+        SignalInternal<R, F, _T>: SignalTrait,
         F: 'static,
         R: 'static,
         _T: 'static,

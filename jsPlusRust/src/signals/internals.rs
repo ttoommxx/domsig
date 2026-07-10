@@ -5,9 +5,8 @@ use std::{
 };
 
 use async_trait::async_trait;
-use web_sys::js_sys::futures::spawn_local;
 
-use crate::{Signal, utils::QueuedToken};
+use crate::{Signal, signals::scheduler::schedule_signal};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
@@ -16,7 +15,6 @@ pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) result: RefCell<R>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
-    pub(crate) queue_token: QueuedToken,
     pub(crate) _type: PhantomData<_T>,
 }
 
@@ -46,9 +44,10 @@ where
 
     /// Runs dependencies and clear stale dependencies in the process.
     fn run_dependencies(&self) {
+        // todo: maybe collect the deps outside so that the self.dependencies does not stay open
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                dep.try_run();
+                schedule_signal(dep);
                 true
             } else {
                 false
@@ -59,12 +58,9 @@ where
 
 /// This trait is implemented on Synchronous and Asynchronous signals.
 #[async_trait(?Send)]
-pub(crate) trait SignalTrait<I> {
-    /// Trigger asynchronous execution
-    async fn schedule_async(&self, input: I);
-
-    /// Proxy for queue_token method
-    fn queue_proxy(&self) -> &QueuedToken;
+pub(crate) trait SignalTrait {
+    /// Schedule execution
+    fn schedule(self: Rc<Self>);
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -72,7 +68,7 @@ pub(crate) trait SignalTrait<I> {
 /// They are used as dependencies of other signals, so as to avoid circular dependencies.
 
 /// Weak signals are simply signals that hold a weak reference to SignalInternal
-pub(crate) struct WeakSignal(pub(crate) Weak<dyn SignalTrait<()>>);
+pub(crate) struct WeakSignal(pub(crate) Weak<dyn SignalTrait>);
 
 impl WeakSignal {
     /// Try promoting a weak signal
@@ -83,14 +79,14 @@ impl WeakSignal {
 
 impl<R, F, _T> Into<WeakSignal> for &Signal<R, F, _T>
 where
-    SignalInternal<R, F, _T>: SignalTrait<()>,
+    SignalInternal<R, F, _T>: SignalTrait,
     F: 'static,
     R: 'static,
     _T: 'static,
 {
     fn into(self) -> WeakSignal {
         let self_weak = Rc::downgrade(&self.0);
-        let self_dyn: Weak<dyn SignalTrait<()>> = self_weak;
+        let self_dyn: Weak<dyn SignalTrait> = self_weak;
         WeakSignal(self_dyn)
     }
 }
@@ -100,29 +96,19 @@ where
 /// Weak signals can be upgraded to Dynamic signals to use their internals.
 /// If successfully upgraded, the Dynamic signal can be used to propagate the signal.
 
-/// Type alias for BaseSignal with dynamic trait implementation
-pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait<()>>);
+/// Dynamic trait for signal, it's the upgraded counterpart of WeakSignal
+pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
-    /// Try queueing the element.
-    ///
-    /// Returns true and the queue token if the operation is successful.
-    fn try_queue(&self) -> Option<QueuedToken> {
-        self.0.queue_proxy().try_queue()
+    /// Schedule a run of the dynamic signal
+    pub(crate) fn schedule(self) {
+        self.0.schedule();
     }
+}
 
-    /// Schedule an async run of the signal.
-    async fn schedule_async(&self) {
-        self.0.schedule_async(()).await;
-    }
-
-    /// Try running the signal if it's not already queued.
-    fn try_run(self) {
-        if let Some(queue) = self.try_queue() {
-            spawn_local(async move {
-                let _queue = queue;
-                self.schedule_async().await;
-            });
-        }
+impl PartialEq for DynamicSignal {
+    /// Two dynamic traits are equal if they point to the same struct
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
     }
 }
