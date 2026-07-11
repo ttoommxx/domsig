@@ -1,7 +1,5 @@
 use std::rc::Rc;
 
-use async_trait::async_trait;
-
 use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
@@ -9,7 +7,6 @@ use crate::signals::{Signal, SignalInternal, SignalTrait};
 /// Token used to indicate synchronous signals.
 pub(crate) struct SignalSync<I>(I);
 
-#[async_trait(?Send)]
 impl<R, F> SignalTrait for SignalInternal<R, F, SignalSync<()>>
 where
     F: Fn(()) -> R,

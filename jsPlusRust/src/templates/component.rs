@@ -9,7 +9,8 @@ use crate::templates::{JsHtmlConnect, ParseNode, try_html};
 ///
 /// We use trait to convert () to None and a closure to a Box<dyn FnOnce()> at compile time.
 
-/// LifeCycleCallback is a trait used to identify whether the resut of a life cycle callback is a closure ( FnOnce() ) or nothing ( () ).
+/// LifeCycleCallback is a trait used to identify if
+/// the resut of a life cycle callback is a closure ( FnOnce() ) or nothing ( () ).
 trait LifeCycleCallback {
     fn adapt(self) -> Option<Box<dyn FnOnce()>>;
 }
@@ -64,12 +65,13 @@ impl Ctx {
         ctx.generate_component(value)
     }
 
-    /// Register a value to own and cleanup on disconnect
-    pub(crate) fn register_value(&mut self, value: impl Any) {
+    /// Register a value to own and cleanup on disconnect.
+    pub fn register_value(&mut self, value: impl Any) {
         self.values.push(Box::new(value));
     }
 
     /// Register a callback that will run after the element is connected to the document.
+    #[allow(private_bounds)]
     pub fn register_callback<F, R>(&mut self, callback: F)
     where
         F: FnOnce() -> R + 'static,

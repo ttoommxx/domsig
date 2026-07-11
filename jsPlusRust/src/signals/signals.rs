@@ -81,6 +81,10 @@ impl<R, F, _T> Signal<R, F, _T> {
 ///
 /// Asynchronous signals will receive a clone of the parent value.
 /// If this is expensive, it is recommended to wrap via Rc.
+///
+/// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
+/// tie them to the lifetime of another object if they don't have children.
+/// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
 #[macro_export]
 macro_rules! __signal {
     ($init:expr => $callback:expr) => {

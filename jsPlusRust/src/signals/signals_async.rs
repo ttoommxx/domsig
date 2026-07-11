@@ -1,15 +1,14 @@
 use std::rc::Rc;
 
-use crate::signals::{Signal, SignalInternal, SignalTrait};
-use async_trait::async_trait;
 use web_sys::js_sys::futures::spawn_local;
+
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
 /// Token used to indicate asynchronous signals.
 pub(crate) struct SignalAsync<I>(I);
 
-#[async_trait(?Send)]
 impl<R, F> SignalTrait for SignalInternal<R, F, SignalAsync<()>>
 where
     F: AsyncFn(()) -> R + 'static,

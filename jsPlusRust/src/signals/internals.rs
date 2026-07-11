@@ -4,9 +4,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use async_trait::async_trait;
-
-use crate::signals::{Signal, schedule_signal};
+use crate::signals::{Signal, schedule_signals};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
@@ -56,14 +54,11 @@ where
             }
         });
 
-        for dep in strong_dependecies {
-            schedule_signal(dep);
-        }
+        schedule_signals(strong_dependecies);
     }
 }
 
 /// This trait is implemented on Synchronous and Asynchronous signals.
-#[async_trait(?Send)]
 pub(crate) trait SignalTrait {
     /// Schedule execution
     fn execute_schedule(self: Rc<Self>);
@@ -110,11 +105,9 @@ impl DynamicSignal {
     pub(crate) fn execute_schedule(self) {
         self.0.execute_schedule();
     }
-}
 
-impl PartialEq for DynamicSignal {
-    /// Two dynamic traits are equal if they point to the same struct
-    fn eq(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.0, &other.0)
+    /// Return the pointer of the underlying allocation
+    pub(crate) fn ptr(&self) -> *const () {
+        Rc::as_ptr(&self.0) as *const ()
     }
 }
