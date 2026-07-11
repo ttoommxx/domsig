@@ -6,7 +6,7 @@ use std::{
 
 use async_trait::async_trait;
 
-use crate::{Signal, signals::scheduler::schedule_signal};
+use crate::signals::{Signal, schedule_signal};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
@@ -22,7 +22,7 @@ impl<R, F, _T> SignalInternal<R, F, _T>
 where
     R: PartialEq,
 {
-    /// Update the current value and, when differnet, run dependencies.
+    /// Update the current result and, if different, run dependencies.
     pub(crate) fn propagate(&self, value: R) {
         if self.update_result(value) {
             self.run_dependencies();

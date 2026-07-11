@@ -20,7 +20,7 @@ macro_rules! __to_str {
 //////////////////////////////////////////////////////////// DOM and JS generic utilities
 
 /// Return document from window.
-pub(crate) fn doc() -> Result<Document, JsValue> {
+pub fn doc() -> Result<Document, JsValue> {
     window()
         .ok_or_else(|| JsValue::from("Window not found"))?
         .document()

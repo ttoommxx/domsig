@@ -7,10 +7,10 @@ use web_sys::js_sys::futures::spawn_local;
 //////////////////////////////////////////////////////////// Internal structure implementation
 
 /// Token used to indicate asynchronous signals.
-pub(crate) struct _SignalAsync<I>(I);
+pub(crate) struct SignalAsync<I>(I);
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInternal<R, F, _SignalAsync<()>>
+impl<R, F> SignalTrait for SignalInternal<R, F, SignalAsync<()>>
 where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -26,7 +26,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, _SignalAsync<I>>
+impl<R, F, I> Signal<R, F, SignalAsync<I>>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
@@ -45,7 +45,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, _SignalAsync<()>>
+impl<R, F> Signal<R, F, SignalAsync<()>>
 where
     F: AsyncFn(()) -> R,
     R: PartialEq,

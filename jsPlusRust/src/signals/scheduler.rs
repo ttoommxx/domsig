@@ -4,7 +4,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::signals::internals::DynamicSignal;
+use crate::signals::DynamicSignal;
 
 struct SchedulerState {
     pointers: RefCell<HashSet<usize>>,
@@ -25,12 +25,26 @@ impl SchedulerState {
         }
     }
 
+    /// Schedule execution of a signal on the scheduler.
+    fn schedule_signal(&self, signal: DynamicSignal) {
+        self.add_signal(signal);
+        self.run_all();
+    }
+
     /// Add signal. If there is only one, then run, otherwise don't becasue it will be running from the previous execution.
     fn add_signal(&self, signal: DynamicSignal) {
         let ptr = Rc::as_ptr(&signal.0).addr();
         if self.pointers.borrow_mut().insert(ptr) {
             self.signals.borrow_mut().push_back(signal);
         }
+    }
+
+    /// Create a barrier for the current execution to run only once.
+    /// This prevents the stack size to increase while scheduling more signals.
+    fn block_one_execution(&self) -> Result<RefMut<'_, ()>, ()> {
+        // borrow_mut() allows only one execution, borrow() instead would have always returned Ok(_)
+        // We could also use a Cell, but this is more compact and provides RAII which is cleaner and safer to use.
+        self.run_state.try_borrow_mut().map_err(|_| ())
     }
 
     /// Pop a signal from the front
@@ -45,17 +59,9 @@ impl SchedulerState {
         }
     }
 
-    /// Create a barrier for the current execution to run only once.
-    /// This prevents the stack size to increase while scheduling more signals.
-    fn run_fist_time(&self) -> Result<RefMut<'_, ()>, ()> {
-        // borrow_mut() allows only one execution, borrow() instead would have always returned Ok(_)
-        // We could also use a Cell, but this is more compact and provides RAII which is cleaner and safer to use.
-        self.run_state.try_borrow_mut().map_err(|_| ())
-    }
-
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
     fn run_all(&self) {
-        if let Ok(_barrier) = self.run_fist_time() {
+        if let Ok(_barrier) = self.block_one_execution() {
             while let Some(signal) = self.pop_signal() {
                 signal.execute_schedule();
             }
@@ -63,12 +69,9 @@ impl SchedulerState {
     }
 }
 
-/// Schedule a run for signal.
+/// Schedule a run for signal on the global scheduler.
 pub(crate) fn schedule_signal(signal: DynamicSignal) {
-    SCHEDULER_STATE.with(|scheduler| {
-        scheduler.add_signal(signal);
-        scheduler.run_all();
-    });
+    SCHEDULER_STATE.with(|scheduler| scheduler.schedule_signal(signal));
 }
 
 // TODO: add some test here - it is quite hard actually but might as well

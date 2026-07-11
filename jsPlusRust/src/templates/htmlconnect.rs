@@ -2,7 +2,7 @@ use futures::future::BoxFuture;
 use wasm_bindgen::{JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
 use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
 
-use crate::{templates::ParseNode, try_html};
+use crate::templates::{ParseNode, try_html};
 
 #[wasm_bindgen(inline_js = r#"
 export class JsHtmlConnect extends HTMLElement {

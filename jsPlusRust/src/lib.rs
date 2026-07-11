@@ -1,6 +1,5 @@
-mod signals;
-mod templates;
+pub mod signals;
+pub mod templates;
 mod utils;
 
-pub use signals::{Signal, signal};
-pub use templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Ref, Style, html, style, try_html};
+pub use utils::doc;

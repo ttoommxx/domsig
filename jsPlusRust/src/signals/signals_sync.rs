@@ -7,10 +7,10 @@ use crate::signals::{Signal, SignalInternal, SignalTrait};
 //////////////////////////////////////////////////////////// Internal structure implementation
 
 /// Token used to indicate synchronous signals.
-pub(crate) struct _SignalSync<I>(I);
+pub(crate) struct SignalSync<I>(I);
 
 #[async_trait(?Send)]
-impl<R, F> SignalTrait for SignalInternal<R, F, _SignalSync<()>>
+impl<R, F> SignalTrait for SignalInternal<R, F, SignalSync<()>>
 where
     F: Fn(()) -> R,
     R: PartialEq,
@@ -24,7 +24,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, _SignalSync<I>>
+impl<R, F, I> Signal<R, F, SignalSync<I>>
 where
     F: Fn(I) -> R,
     R: PartialEq,
@@ -43,7 +43,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, _SignalSync<()>>
+impl<R, F> Signal<R, F, SignalSync<()>>
 where
     F: Fn(()) -> R,
     R: PartialEq,
