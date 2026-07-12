@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     marker::PhantomData,
+    pin::Pin,
     rc::{Rc, Weak},
 };
 
@@ -58,10 +59,14 @@ where
     }
 }
 
+pub(crate) type MaybeFuture = Option<Pin<Box<dyn Future<Output = ()>>>>;
+
 /// This trait is implemented on Synchronous and Asynchronous signals.
+///
+/// It optionally returns a future if the signal is async.
 pub(crate) trait SignalTrait {
     /// Schedule execution
-    fn execute_schedule(self: Rc<Self>);
+    fn execute_schedule(self: Rc<Self>) -> MaybeFuture;
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -102,8 +107,8 @@ pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
     /// Schedule a run of the dynamic signal
-    pub(crate) fn execute_schedule(self) {
-        self.0.execute_schedule();
+    pub(crate) fn execute_schedule(self) -> MaybeFuture {
+        self.0.execute_schedule()
     }
 
     /// Return the pointer of the underlying allocation

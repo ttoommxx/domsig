@@ -1,14 +1,17 @@
 use std::{
-    cell::{RefCell, RefMut},
+    cell::{Cell, RefCell},
     collections::{HashSet, VecDeque},
 };
+
+use futures::future::join_all;
+use web_sys::js_sys::futures::spawn_local;
 
 use crate::signals::DynamicSignal;
 
 struct SchedulerState {
     pointers: RefCell<HashSet<*const ()>>, // pointers to the data held by Rc
     signals: RefCell<VecDeque<DynamicSignal>>,
-    run_state: RefCell<()>,
+    is_running: Cell<bool>,
 }
 
 impl SchedulerState {
@@ -16,7 +19,7 @@ impl SchedulerState {
         Self {
             pointers: RefCell::new(HashSet::new()),
             signals: RefCell::new(VecDeque::new()),
-            run_state: RefCell::new(()),
+            is_running: Cell::new(false),
         }
     }
 
@@ -27,15 +30,6 @@ impl SchedulerState {
                 self.signals.borrow_mut().push_back(signal);
             }
         }
-    }
-
-    /// Create a barrier for the current schedule execution to run only once.
-    /// This prevents the stack size to increase while signals schedule more signals.
-    fn block_one_execution(&self) -> Result<RefMut<'_, ()>, ()> {
-        // borrow_mut() permits only one borrow at the time.
-        // We could also use a Cell and set true and false at need,
-        // but this is more compact and provides RAII which is cleaner and safer to use.
-        self.run_state.try_borrow_mut().map_err(|_| ())
     }
 
     /// Pop a signal from the front
@@ -51,10 +45,21 @@ impl SchedulerState {
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
     fn run(&self) {
-        if let Ok(_barrier) = self.block_one_execution() {
+        if !self.is_running.get() {
+            self.is_running.set(true);
+
+            // execute all signals and collect the futures to be run on the next tick
+            let mut async_signals = Vec::new();
             while let Some(signal) = self.pop_signal() {
-                signal.execute_schedule();
+                if let Some(future) = signal.execute_schedule() {
+                    async_signals.push(future);
+                };
             }
+            spawn_local(async move {
+                join_all(async_signals).await;
+            });
+
+            self.is_running.set(false);
         }
     }
 }
