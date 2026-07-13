@@ -3,13 +3,15 @@ use std::{
     collections::{HashSet, VecDeque},
 };
 
-use futures::future::join_all;
+use futures::stream::{FuturesUnordered, StreamExt};
 use web_sys::js_sys::futures::spawn_local;
 
 use crate::signals::DynamicSignal;
 
 struct SchedulerState {
-    pointers: RefCell<HashSet<*const ()>>, // pointers to the data held by Rc
+    // pointers to the data held by Rc - using default hashser I can use HashSet::with_hasher
+    // which is a const function and so can be used in the global scope
+    pointers: RefCell<HashSet<*const ()>>,
     signals: RefCell<VecDeque<DynamicSignal>>,
     is_running: Cell<bool>,
 }
@@ -25,46 +27,52 @@ impl SchedulerState {
 
     /// Add signal. If there is only one, then run, otherwise don't becasue it will be running from the previous execution.
     fn push_signals(&self, signals: Vec<DynamicSignal>) {
+        let mut pointers = self.pointers.borrow_mut();
+        let mut current_signals = self.signals.borrow_mut();
+
         for signal in signals {
-            if self.pointers.borrow_mut().insert(signal.ptr()) {
-                self.signals.borrow_mut().push_back(signal);
+            if pointers.insert(signal.ptr()) {
+                current_signals.push_back(signal);
             }
         }
     }
 
     /// Pop a signal from the front
     fn pop_signal(&self) -> Option<DynamicSignal> {
-        if let Some(signal) = self.signals.borrow_mut().pop_front() {
-            let ptr_exists = self.pointers.borrow_mut().remove(&signal.ptr());
-            debug_assert!(ptr_exists, "Signal pointer not found in the hashset");
-            Some(signal)
-        } else {
-            None
-        }
+        let signal = self.signals.borrow_mut().pop_front()?;
+        let ptr_exists = self.pointers.borrow_mut().remove(&signal.ptr());
+        debug_assert!(ptr_exists, "Signal pointer not found in the set.");
+        Some(signal)
     }
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
-    fn run(&self) {
-        if !self.is_running.get() {
-            self.is_running.set(true);
-
-            // execute all signals and collect the futures to be run on the next tick
-            let mut async_signals = Vec::new();
-            while let Some(signal) = self.pop_signal() {
-                if let Some(future) = signal.execute_schedule() {
-                    async_signals.push(future);
-                };
-            }
-            spawn_local(async move {
-                join_all(async_signals).await;
-            });
-
-            self.is_running.set(false);
+    fn run_all(&self) {
+        if self.is_running.get() {
+            return;
         }
+        self.is_running.set(true);
+
+        // execute all signals and collect the futures to be run on the next tick
+        let mut async_signals = FuturesUnordered::new();
+        while let Some(signal) = self.pop_signal() {
+            if let Some(future) = signal.execute_schedule() {
+                async_signals.push(future);
+            };
+        }
+        if !async_signals.is_empty() {
+            spawn_local(async move { while async_signals.next().await.is_some() {} });
+        }
+
+        debug_assert!(
+            self.pointers.borrow().is_empty(),
+            "The set of pointers is not empty when the signal execution has finished."
+        );
+        self.is_running.set(false);
     }
 }
 
 thread_local! {
+    /// Global state that collects the graph that is being executed.
     static SCHEDULER_STATE: SchedulerState = SchedulerState::new();
 }
 
@@ -72,8 +80,8 @@ thread_local! {
 pub(crate) fn schedule_signals(signals: Vec<DynamicSignal>) {
     SCHEDULER_STATE.with(|scheduler| {
         scheduler.push_signals(signals);
-        scheduler.run();
-    });
+        scheduler.run_all();
+    })
 }
 
 #[cfg(test)]
