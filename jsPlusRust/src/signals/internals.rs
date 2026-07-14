@@ -5,7 +5,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use crate::signals::{Signal, schedule_signals};
+use crate::signals::{SchedulerState, Signal};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
@@ -55,7 +55,7 @@ where
             }
         });
 
-        schedule_signals(strong_dependecies);
+        SchedulerState::schedule_signals(strong_dependecies);
     }
 }
 

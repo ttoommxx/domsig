@@ -8,10 +8,16 @@ use web_sys::js_sys::futures::spawn_local;
 
 use crate::signals::DynamicSignal;
 
-struct SchedulerState {
+thread_local! {
+    /// Global state that collects the graph that is being executed.
+    static SCHEDULER_STATE: SchedulerState = SchedulerState::new();
+}
+
+pub struct SchedulerState {
     // pointers to the data held by Rc - using default hashser I can use HashSet::with_hasher
     // which is a const function and so can be used in the global scope
     pointers: RefCell<HashSet<*const ()>>,
+
     signals: RefCell<VecDeque<DynamicSignal>>,
     is_running: Cell<bool>,
 }
@@ -25,7 +31,17 @@ impl SchedulerState {
         }
     }
 
-    /// Add signal. If there is only one, then run, otherwise don't becasue it will be running from the previous execution.
+    /// Add and run signals from the queue
+    pub fn schedule_signals(signals: Vec<DynamicSignal>) {
+        SCHEDULER_STATE.with(|scheduler| {
+            scheduler.push_signals(signals);
+            scheduler.run_all();
+        })
+    }
+
+    //////////////////////////////////////////////////////////// Synchronous signals
+
+    /// Add multiple signals to the queue
     fn push_signals(&self, signals: Vec<DynamicSignal>) {
         let mut pointers = self.pointers.borrow_mut();
         let mut current_signals = self.signals.borrow_mut();
@@ -69,19 +85,6 @@ impl SchedulerState {
         );
         self.is_running.set(false);
     }
-}
-
-thread_local! {
-    /// Global state that collects the graph that is being executed.
-    static SCHEDULER_STATE: SchedulerState = SchedulerState::new();
-}
-
-/// Schedule a run for signal on the global scheduler.
-pub(crate) fn schedule_signals(signals: Vec<DynamicSignal>) {
-    SCHEDULER_STATE.with(|scheduler| {
-        scheduler.push_signals(signals);
-        scheduler.run_all();
-    })
 }
 
 #[cfg(test)]
