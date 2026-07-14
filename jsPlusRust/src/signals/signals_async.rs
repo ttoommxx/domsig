@@ -15,10 +15,19 @@ where
     R: PartialEq + 'static,
 {
     fn execute(self: Rc<Self>) {
+        let run_number = self.runs.get() + 1;
+        self.runs.set(run_number);
         spawn_local(async move {
+            // in async, we always run new callbacks and only keep the result if it was the latest
             let res = (self.callback)(()).await;
-            self.propagate(res);
+            if self.runs.get() == run_number {
+                self.propagate(res);
+            }
         });
+    }
+
+    fn try_queue(&self) -> bool {
+        true
     }
 }
 
@@ -75,7 +84,7 @@ mod tests {
         .await;
         let signal = signal!(|t: &u32| t + 1, resource);
 
-        assert_eq!(*signal.get().as_ref(), 6);
+        assert_eq!(*signal.get(), 6);
     }
 
     #[wasm_bindgen_test]
@@ -92,7 +101,7 @@ mod tests {
         );
         let signal = signal!(|t1: &u32, t2: &u32| t1 + t2, r1, r2);
 
-        assert_eq!(*signal.get().as_ref(), 8);
+        assert_eq!(*signal.get(), 8);
     }
 
     #[wasm_bindgen_test]
@@ -103,7 +112,7 @@ mod tests {
         let r3 = signal!(@async async |b: &u32| format!("{}", b+3), r1).await;
         let r4 = signal!(@async async |c: &u32, d: &String| format!("{} {}",c,d), r2, r3).await;
 
-        assert_eq!(*r4.get().as_ref(), "2 4");
+        assert_eq!(*r4.get(), "2 4");
     }
 
     #[wasm_bindgen_test]
@@ -112,11 +121,30 @@ mod tests {
         let _r1 = r1.clone();
         let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
 
-        assert_eq!(*r2.get().as_ref(), 2);
+        assert_eq!(*r2.get(), 2);
 
         r1.run(2).await;
         // need to wait, we push new signal callbacks on the micro queue
         yield_ev(1).await;
-        assert_eq!(*r2.get().as_ref(), 6);
+        assert_eq!(*r2.get(), 6);
+    }
+
+    #[wasm_bindgen_test]
+    async fn latest_wins() {
+        let r1 = signal!(0_usize => |i| i);
+        let _r1 = r1.clone();
+        let r2 = signal!(@async async |&i| {
+            yield_ev(i).await;
+            i
+        }, _r1)
+        .await;
+
+        r1.run(5);
+        r1.run(3);
+
+        yield_ev(10).await;
+
+        // 3 should win the race and 5 will never be set
+        assert_eq!(*r2.get(), 3);
     }
 }

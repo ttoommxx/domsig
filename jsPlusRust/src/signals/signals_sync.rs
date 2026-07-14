@@ -14,7 +14,17 @@ where
 {
     fn execute(self: Rc<Self>) {
         let res = (self.callback)(());
+        self.runs.set(0);
         self.propagate(res);
+    }
+
+    fn try_queue(&self) -> bool {
+        if self.runs.get() == 0 {
+            self.runs.set(1);
+            true
+        } else {
+            false
+        }
     }
 }
 

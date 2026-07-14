@@ -1,4 +1,8 @@
-use std::{cell::RefCell, marker::PhantomData, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+    rc::Rc,
+};
 
 use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
@@ -22,6 +26,7 @@ impl<R, F, _T> Signal<R, F, _T> {
             callback,
             result: RefCell::new(Rc::new(value)),
             dependencies: RefCell::new(Vec::new()),
+            runs: Cell::new(0),
             _type: PhantomData,
         }))
     }

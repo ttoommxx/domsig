@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     marker::PhantomData,
     rc::{Rc, Weak},
 };
@@ -13,6 +13,7 @@ pub(crate) struct SignalInternal<R, F, _T> {
     pub(crate) callback: F,
     pub(crate) result: RefCell<Rc<R>>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
+    pub(crate) runs: Cell<usize>,
     pub(crate) _type: PhantomData<_T>,
 }
 
@@ -46,13 +47,15 @@ where
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                signals_to_run.push(dep);
+                if dep.try_queue() {
+                    signals_to_run.push(dep);
+                }
                 true
             } else {
                 false
             }
         });
-        SchedulerState::run_signals(signals_to_run);
+        SchedulerState::execute(signals_to_run);
     }
 }
 
@@ -62,6 +65,9 @@ where
 pub(crate) trait SignalTrait {
     /// Schedule execution
     fn execute(self: Rc<Self>);
+
+    /// Try queue the signal
+    fn try_queue(&self) -> bool;
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -105,8 +111,8 @@ impl DynamicSignal {
         self.0.execute()
     }
 
-    /// Return the pointer of the underlying allocation
-    pub(crate) fn ptr(&self) -> *const () {
-        Rc::as_ptr(&self.0) as *const ()
+    /// Try queueing the signal and return true if successful
+    fn try_queue(&self) -> bool {
+        self.0.try_queue()
     }
 }

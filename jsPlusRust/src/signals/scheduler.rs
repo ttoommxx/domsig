@@ -1,6 +1,6 @@
 use std::{
     cell::{Cell, RefCell},
-    collections::{HashSet, VecDeque},
+    collections::VecDeque,
 };
 
 use crate::signals::DynamicSignal;
@@ -11,9 +11,6 @@ thread_local! {
 }
 
 pub(crate) struct SchedulerState {
-    // pointers to the data held by Rc - using default hashser I can use HashSet::with_hasher
-    // which is a const function and so can be used in the global scope
-    pointers: RefCell<HashSet<*const ()>>,
     signals: RefCell<VecDeque<DynamicSignal>>,
     is_running: Cell<bool>,
 }
@@ -21,36 +18,27 @@ pub(crate) struct SchedulerState {
 impl SchedulerState {
     fn new() -> Self {
         Self {
-            pointers: RefCell::new(HashSet::new()),
             signals: RefCell::new(VecDeque::new()),
             is_running: Cell::new(false),
         }
     }
 
-    /// Add signals to the queue
-    pub(crate) fn run_signals(signals: Vec<DynamicSignal>) {
+    /// Add signals and run the scheduler
+    pub(crate) fn execute(signals: Vec<DynamicSignal>) {
         SCHEDULER_STATE.with(|scheduler| {
             scheduler.push_signals(signals);
             scheduler.run_all();
         })
     }
 
+    /// Add signals to the queue
     fn push_signals(&self, signals: Vec<DynamicSignal>) {
-        let mut pointers = self.pointers.borrow_mut();
-        let mut queue = self.signals.borrow_mut();
-        for signal in signals {
-            if pointers.insert(signal.ptr()) {
-                queue.push_back(signal);
-            }
-        }
+        self.signals.borrow_mut().extend(signals);
     }
 
     /// Pop a signal from the front
     fn pop_signal(&self) -> Option<DynamicSignal> {
-        let signal = self.signals.borrow_mut().pop_front()?;
-        let ptr_exists = self.pointers.borrow_mut().remove(&signal.ptr());
-        debug_assert!(ptr_exists, "Signal pointer not found in the set.");
-        Some(signal)
+        self.signals.borrow_mut().pop_front()
     }
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
