@@ -28,12 +28,21 @@ impl SchedulerState {
     }
 
     /// Add signals to the queue
-    pub(crate) fn push_signal(signal: DynamicSignal) {
+    pub(crate) fn run_signals(signals: Vec<DynamicSignal>) {
         SCHEDULER_STATE.with(|scheduler| {
-            if scheduler.pointers.borrow_mut().insert(signal.ptr()) {
-                scheduler.signals.borrow_mut().push_back(signal);
-            }
+            scheduler.push_signals(signals);
+            scheduler.run_all();
         })
+    }
+
+    fn push_signals(&self, signals: Vec<DynamicSignal>) {
+        let mut pointers = self.pointers.borrow_mut();
+        let mut queue = self.signals.borrow_mut();
+        for signal in signals {
+            if pointers.insert(signal.ptr()) {
+                queue.push_back(signal);
+            }
+        }
     }
 
     /// Pop a signal from the front
@@ -45,17 +54,15 @@ impl SchedulerState {
     }
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
-    pub(crate) fn run_all() {
-        SCHEDULER_STATE.with(|scheduler| {
-            if scheduler.is_running.get() {
-                return;
-            }
-            scheduler.is_running.set(true);
-            while let Some(signal) = scheduler.pop_signal() {
-                signal.execute_schedule();
-            }
-            scheduler.is_running.set(false);
-        })
+    pub(crate) fn run_all(&self) {
+        if self.is_running.get() {
+            return;
+        }
+        self.is_running.set(true);
+        while let Some(signal) = self.pop_signal() {
+            signal.execute_schedule();
+        }
+        self.is_running.set(false);
     }
 }
 

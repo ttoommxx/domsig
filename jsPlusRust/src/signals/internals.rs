@@ -42,16 +42,17 @@ where
 
     /// Clear stale dependencies and run those that can be upgraded.
     fn run_dependencies(&self) {
+        let mut signals_to_run = Vec::new();
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                SchedulerState::push_signal(dep);
+                signals_to_run.push(dep);
                 true
             } else {
                 false
             }
         });
-        SchedulerState::run_all();
+        SchedulerState::run_signals(signals_to_run);
     }
 }
 
@@ -86,8 +87,7 @@ where
 {
     fn into(self) -> WeakSignal {
         let self_weak = Rc::downgrade(&self.0);
-        let self_dyn: Weak<dyn SignalTrait> = self_weak;
-        WeakSignal(self_dyn)
+        WeakSignal(self_weak)
     }
 }
 
