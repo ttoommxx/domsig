@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
-use futures::FutureExt;
+use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::{MaybeFuture, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -14,14 +14,11 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute_schedule(self: Rc<Self>) -> MaybeFuture {
-        Some(
-            (async move {
-                let res = (self.callback)(()).await;
-                self.propagate(res);
-            })
-            .boxed_local(),
-        )
+    fn execute(self: Rc<Self>) {
+        spawn_local(async move {
+            let res = (self.callback)(()).await;
+            self.propagate(res);
+        });
     }
 }
 

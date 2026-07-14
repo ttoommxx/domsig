@@ -3,9 +3,6 @@ use std::{
     collections::{HashSet, VecDeque},
 };
 
-use futures::stream::{FuturesUnordered, StreamExt};
-use web_sys::js_sys::futures::spawn_local;
-
 use crate::signals::DynamicSignal;
 
 thread_local! {
@@ -13,11 +10,10 @@ thread_local! {
     static SCHEDULER_STATE: SchedulerState = SchedulerState::new();
 }
 
-pub struct SchedulerState {
+pub(crate) struct SchedulerState {
     // pointers to the data held by Rc - using default hashser I can use HashSet::with_hasher
     // which is a const function and so can be used in the global scope
     pointers: RefCell<HashSet<*const ()>>,
-
     signals: RefCell<VecDeque<DynamicSignal>>,
     is_running: Cell<bool>,
 }
@@ -31,26 +27,13 @@ impl SchedulerState {
         }
     }
 
-    /// Add and run signals from the queue
-    pub fn schedule_signals(signals: Vec<DynamicSignal>) {
+    /// Add signals to the queue
+    pub(crate) fn push_signal(signal: DynamicSignal) {
         SCHEDULER_STATE.with(|scheduler| {
-            scheduler.push_signals(signals);
-            scheduler.run_all();
-        })
-    }
-
-    //////////////////////////////////////////////////////////// Synchronous signals
-
-    /// Add multiple signals to the queue
-    fn push_signals(&self, signals: Vec<DynamicSignal>) {
-        let mut pointers = self.pointers.borrow_mut();
-        let mut current_signals = self.signals.borrow_mut();
-
-        for signal in signals {
-            if pointers.insert(signal.ptr()) {
-                current_signals.push_back(signal);
+            if scheduler.pointers.borrow_mut().insert(signal.ptr()) {
+                scheduler.signals.borrow_mut().push_back(signal);
             }
-        }
+        })
     }
 
     /// Pop a signal from the front
@@ -62,28 +45,17 @@ impl SchedulerState {
     }
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
-    fn run_all(&self) {
-        if self.is_running.get() {
-            return;
-        }
-        self.is_running.set(true);
-
-        // execute all signals and collect the futures to be run on the next tick
-        let mut async_signals = FuturesUnordered::new();
-        while let Some(signal) = self.pop_signal() {
-            if let Some(future) = signal.execute_schedule() {
-                async_signals.push(future);
-            };
-        }
-        if !async_signals.is_empty() {
-            spawn_local(async move { while async_signals.next().await.is_some() {} });
-        }
-
-        debug_assert!(
-            self.pointers.borrow().is_empty(),
-            "The set of pointers is not empty when the signal execution has finished."
-        );
-        self.is_running.set(false);
+    pub(crate) fn run_all() {
+        SCHEDULER_STATE.with(|scheduler| {
+            if scheduler.is_running.get() {
+                return;
+            }
+            scheduler.is_running.set(true);
+            while let Some(signal) = scheduler.pop_signal() {
+                signal.execute_schedule();
+            }
+            scheduler.is_running.set(false);
+        })
     }
 }
 

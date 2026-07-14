@@ -1,7 +1,6 @@
 use std::{
     cell::RefCell,
     marker::PhantomData,
-    pin::Pin,
     rc::{Rc, Weak},
 };
 
@@ -43,30 +42,25 @@ where
 
     /// Clear stale dependencies and run those that can be upgraded.
     fn run_dependencies(&self) {
-        let mut strong_dependecies = Vec::new();
-
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                strong_dependecies.push(dep);
+                SchedulerState::push_signal(dep);
                 true
             } else {
                 false
             }
         });
-
-        SchedulerState::schedule_signals(strong_dependecies);
+        SchedulerState::run_all();
     }
 }
-
-pub(crate) type MaybeFuture = Option<Pin<Box<dyn Future<Output = ()>>>>;
 
 /// This trait is implemented on Synchronous and Asynchronous signals.
 ///
 /// It optionally returns a future if the signal is async.
 pub(crate) trait SignalTrait {
     /// Schedule execution
-    fn execute_schedule(self: Rc<Self>) -> MaybeFuture;
+    fn execute(self: Rc<Self>);
 }
 
 //////////////////////////////////////////////////////////// Weak signals
@@ -107,8 +101,8 @@ pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
     /// Schedule a run of the dynamic signal
-    pub(crate) fn execute_schedule(self) -> MaybeFuture {
-        self.0.execute_schedule()
+    pub(crate) fn execute_schedule(self) {
+        self.0.execute()
     }
 
     /// Return the pointer of the underlying allocation

@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::signals::{MaybeFuture, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -12,10 +12,9 @@ where
     F: Fn(()) -> R,
     R: PartialEq,
 {
-    fn execute_schedule(self: Rc<Self>) -> MaybeFuture {
+    fn execute(self: Rc<Self>) {
         let res = (self.callback)(());
         self.propagate(res);
-        None
     }
 }
 
