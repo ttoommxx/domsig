@@ -1,28 +1,24 @@
-use std::{cell::RefCell, collections::VecDeque};
+use std::collections::VecDeque;
 
 use crate::signals::DynamicSignal;
 
-pub(crate) struct ContextScheduler {
-    queue: RefCell<VecDeque<DynamicSignal>>,
-}
+pub(crate) struct ContextScheduler(VecDeque<DynamicSignal>);
 
 impl ContextScheduler {
     fn new() -> Self {
-        Self {
-            queue: RefCell::new(VecDeque::new()),
-        }
+        Self(VecDeque::new())
     }
 
     /// Add signals to the queue
     #[inline]
-    pub(crate) fn push_signal(&self, signal: DynamicSignal) {
-        self.queue.borrow_mut().push_back(signal);
+    pub(crate) fn push_signal(&mut self, signal: DynamicSignal) {
+        self.0.push_back(signal);
     }
 
     /// Pop a signal from the front
     #[inline]
-    fn pop_signal(&self) -> Option<DynamicSignal> {
-        self.queue.borrow_mut().pop_front()
+    fn pop_signal(&mut self) -> Option<DynamicSignal> {
+        self.0.pop_front()
     }
 
     /// Entry point for using a signal scheduler.
@@ -30,11 +26,11 @@ impl ContextScheduler {
     /// Initialize a scheduler via a callback that accepts itself as the context.
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run.
-    pub(crate) fn run_with<F: FnOnce(&Self)>(init_fun: F) {
-        let ctx = Self::new();
-        init_fun(&ctx);
+    pub(crate) fn run_with<F: FnOnce(&mut Self)>(init_fun: F) {
+        let ctx = &mut Self::new();
+        init_fun(ctx);
         while let Some(signal) = ctx.pop_signal() {
-            signal.execute(&ctx);
+            signal.execute(ctx);
         }
     }
 }

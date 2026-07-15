@@ -12,13 +12,13 @@ where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, ctx: &ContextScheduler) {
+    fn execute(self: Rc<Self>, ctx: &mut ContextScheduler) {
         self.is_queued.set(false);
         let res = (self.callback)(());
         self.propagate(res, ctx);
     }
 
-    fn try_queue(self: Rc<Self>, ctx: &ContextScheduler) {
+    fn try_queue(self: Rc<Self>, ctx: &mut ContextScheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
             ctx.push_signal(self);

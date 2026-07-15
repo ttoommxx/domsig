@@ -14,7 +14,7 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, _ctx: &ContextScheduler) {
+    fn execute(self: Rc<Self>, _ctx: &mut ContextScheduler) {
         self.is_queued.set(false);
         let run_number = self.runs.get() + 1;
         self.runs.set(run_number);
@@ -27,7 +27,7 @@ where
         });
     }
 
-    fn try_queue(self: Rc<Self>, ctx: &ContextScheduler) {
+    fn try_queue(self: Rc<Self>, ctx: &mut ContextScheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
             ctx.push_signal(self);

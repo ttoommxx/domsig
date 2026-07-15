@@ -77,8 +77,8 @@ impl Ctx {
         F: FnOnce() -> R + 'static,
         R: LifeCycleCallback,
     {
-        let callback = move || LifeCycleCallback::adapt(callback());
-        self.callbacks.push(Box::new(callback));
+        let callback = Box::new(move || LifeCycleCallback::adapt(callback()));
+        self.callbacks.push(callback);
     }
 
     /// Cosume the context and a templateable value and generate the component

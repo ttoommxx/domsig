@@ -23,7 +23,7 @@ where
     R: PartialEq,
 {
     /// Update the current result and, if different, run dependencies.
-    pub(crate) fn propagate(&self, value: R, ctx: &ContextScheduler) {
+    pub(crate) fn propagate(&self, value: R, ctx: &mut ContextScheduler) {
         if self.update_result(value) {
             self.run_dependencies(ctx);
         }
@@ -48,7 +48,7 @@ where
 
     /// Clear stale dependencies and run those that can be upgraded.
     #[inline]
-    fn run_dependencies(&self, ctx: &ContextScheduler) {
+    fn run_dependencies(&self, ctx: &mut ContextScheduler) {
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
@@ -66,11 +66,11 @@ where
 /// It optionally returns a future if the signal is async.
 pub(crate) trait SignalTrait {
     /// Execute the signal
-    fn execute(self: Rc<Self>, ctx: &ContextScheduler);
+    fn execute(self: Rc<Self>, ctx: &mut ContextScheduler);
 
     /// Try queue the signal, returns true if the queuing was successful
     /// and the signal should be pushed to the execution array.
-    fn try_queue(self: Rc<Self>, ctx: &ContextScheduler);
+    fn try_queue(self: Rc<Self>, ctx: &mut ContextScheduler);
 }
 
 //////////////////////////////////////////////////////////// Weak and dynamic signals

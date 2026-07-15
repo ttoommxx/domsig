@@ -22,10 +22,10 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Create a new element wrapper
-    pub(crate) fn new(callback: F, value: R) -> Self {
+    pub(crate) fn new(callback: F, input: R) -> Self {
         Self(Rc::new(SignalInternal {
             callback,
-            result: RefCell::new(Rc::new(value)),
+            result: RefCell::new(Rc::new(input)),
             dependencies: RefCell::new(Vec::new()),
             is_queued: Cell::new(false),
             runs: Cell::new(0),
@@ -95,12 +95,12 @@ impl<R, F, _T> Signal<R, F, _T> {
 /// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
 #[macro_export]
 macro_rules! __signal {
-    ($init:expr => $callback:expr) => {
-        $crate::signals::Signal::sync_new($callback, $init)
+    ($input:expr => $callback:expr) => {
+        $crate::signals::Signal::sync_new($callback, $input)
     };
 
-    (@async $init:expr => $callback:expr) => {
-        $crate::signals::Signal::async_new($callback, $init)
+    (@async $input:expr => $callback:expr) => {
+        $crate::signals::Signal::async_new($callback, $input)
     };
 
     ($callback:expr $(, $sig:expr)*) => {{
