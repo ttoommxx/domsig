@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::{Signal, SignalInternal, SignalTrait};
+use crate::signals::{LocalScheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -14,14 +14,14 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>) {
+    fn execute(self: Rc<Self>, _ls: &LocalScheduler) {
         let run_number = self.runs.get() + 1;
         self.runs.set(run_number);
         spawn_local(async move {
             // in async, we always run new callbacks and only keep the result if it was the latest
             let res = (self.callback)(()).await;
             if self.runs.get() == run_number {
-                self.propagate(res);
+                LocalScheduler::run_with(|ctx| self.propagate(res, ctx));
             }
         });
     }
@@ -42,7 +42,7 @@ where
     /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
         let res = (self.0.callback)(input).await;
-        self.0.propagate(res);
+        LocalScheduler::run_with(|ctx| self.0.propagate(res, ctx));
     }
 
     /// Create a new async signals
@@ -58,7 +58,7 @@ where
     F: AsyncFn(()) -> R,
     R: PartialEq,
 {
-    /// Run the signal with the current inputs
+    /// Trigger the signal
     pub async fn trigger(&self) {
         self.run(()).await;
     }

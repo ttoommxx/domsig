@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::signals::{Signal, SignalInternal, SignalTrait};
+use crate::signals::{LocalScheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -12,10 +12,10 @@ where
     F: Fn(()) -> R,
     R: PartialEq,
 {
-    fn execute(self: Rc<Self>) {
+    fn execute(self: Rc<Self>, ctx: &LocalScheduler) {
         let res = (self.callback)(());
         self.runs.set(0);
-        self.propagate(res);
+        self.propagate(res, ctx);
     }
 
     fn try_queue(&self) -> bool {
@@ -39,7 +39,7 @@ where
     /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
         let res = (self.0.callback)(input);
-        self.0.propagate(res);
+        LocalScheduler::run_with(|ctx| self.0.propagate(res, ctx));
     }
 
     /// Create a new signal
@@ -55,7 +55,7 @@ where
     F: Fn(()) -> R,
     R: PartialEq,
 {
-    /// Run the signal with the current inputs
+    /// Trigger the signal
     pub fn trigger(&self) {
         self.run(());
     }

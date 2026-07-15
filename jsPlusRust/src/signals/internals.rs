@@ -4,7 +4,7 @@ use std::{
     rc::{Rc, Weak},
 };
 
-use crate::signals::{SchedulerState, Signal};
+use crate::signals::{LocalScheduler, Signal};
 
 //////////////////////////////////////////////////////////// Core structure of signals
 
@@ -22,9 +22,9 @@ where
     R: PartialEq,
 {
     /// Update the current result and, if different, run dependencies.
-    pub(crate) fn propagate(&self, value: R) {
+    pub(crate) fn propagate(&self, value: R, ctx: &LocalScheduler) {
         if self.update_result(value) {
-            self.run_dependencies();
+            self.run_dependencies(ctx);
         }
     }
 
@@ -45,17 +45,16 @@ where
     }
 
     /// Clear stale dependencies and run those that can be upgraded.
-    fn run_dependencies(&self) {
+    fn run_dependencies(&self, ctx: &LocalScheduler) {
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                dep.try_queue();
+                dep.try_queue(ctx);
                 true
             } else {
                 false
             }
         });
-        SchedulerState::try_execute();
     }
 }
 
@@ -64,7 +63,7 @@ where
 /// It optionally returns a future if the signal is async.
 pub(crate) trait SignalTrait {
     /// Execute the signal
-    fn execute(self: Rc<Self>);
+    fn execute(self: Rc<Self>, ctx: &LocalScheduler);
 
     /// Try queue the signal, returns true if the queuing was successful
     /// and the signal should be pushed to the execution array.
@@ -108,14 +107,14 @@ pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
     /// Schedule a run of the dynamic signal
-    pub(crate) fn run_callback(self) {
-        self.0.execute()
+    pub(crate) fn run_callback(self, ctx: &LocalScheduler) {
+        self.0.execute(ctx)
     }
 
     /// Try queueing the signal and return true if successful
-    fn try_queue(self) {
+    fn try_queue(self, ctx: &LocalScheduler) {
         if self.0.try_queue() {
-            SchedulerState::push_signal(self);
+            ctx.push_signal(self);
         }
     }
 }

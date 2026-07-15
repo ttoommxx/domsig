@@ -1,53 +1,41 @@
-use std::{
-    cell::{Cell, RefCell},
-    collections::VecDeque,
-};
+use std::{cell::RefCell, collections::VecDeque};
 
 use crate::signals::DynamicSignal;
 
-thread_local! {
-    /// Global state that collects the graph that is being executed.
-    static SCHEDULER_STATE: SchedulerState = SchedulerState::new();
+pub(crate) struct LocalScheduler {
+    queue: RefCell<VecDeque<DynamicSignal>>,
 }
 
-pub(crate) struct SchedulerState {
-    signals: RefCell<VecDeque<DynamicSignal>>,
-    is_running: Cell<bool>,
-}
-
-impl SchedulerState {
+impl LocalScheduler {
     fn new() -> Self {
         Self {
-            signals: RefCell::new(VecDeque::new()),
-            is_running: Cell::new(false),
+            queue: RefCell::new(VecDeque::new()),
         }
     }
 
     /// Add signals to the queue
-    pub(crate) fn push_signal(signal: DynamicSignal) {
-        SCHEDULER_STATE.with(|scheduler| {
-            scheduler.signals.borrow_mut().push_back(signal);
-        });
+    #[inline(always)]
+    pub(crate) fn push_signal(&self, signal: DynamicSignal) {
+        self.queue.borrow_mut().push_back(signal);
     }
 
     /// Pop a signal from the front
+    #[inline(always)]
     fn pop_signal(&self) -> Option<DynamicSignal> {
-        self.signals.borrow_mut().pop_front()
+        self.queue.borrow_mut().pop_front()
     }
 
-    /// Run all signals in the queue following a BFS algorithm (pop from the left).
-    /// If the execution is already running, this will result in a no-op.
-    pub(crate) fn try_execute() {
-        SCHEDULER_STATE.with(|scheduler| {
-            if scheduler.is_running.get() {
-                return;
-            }
-            scheduler.is_running.set(true);
-            while let Some(signal) = scheduler.pop_signal() {
-                signal.run_callback();
-            }
-            scheduler.is_running.set(false);
-        })
+    /// Entry point for using a signal scheduler.
+    ///
+    /// Initialize a scheduler via a callback that accepts itself as the context.
+    /// This callback is is passed around and used to register signals.
+    /// When the callback has finished, trigger a run.
+    pub(crate) fn run_with<F: FnOnce(&Self)>(init_fun: F) {
+        let ctx = Self::new();
+        init_fun(&ctx);
+        while let Some(signal) = ctx.pop_signal() {
+            signal.run_callback(&ctx);
+        }
     }
 }
 

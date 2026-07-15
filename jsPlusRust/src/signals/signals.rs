@@ -16,6 +16,7 @@ impl<R, F, _T> Clone for Signal<R, F, _T> {
 
 impl<R, F, _T> Signal<R, F, _T> {
     /// Get the current element
+    #[inline(always)]
     pub fn get(&self) -> Rc<R> {
         self.0.result.borrow().clone()
     }
