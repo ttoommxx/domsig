@@ -23,17 +23,11 @@ impl SchedulerState {
         }
     }
 
-    /// Add signals and run the scheduler
-    pub(crate) fn execute(signals: Vec<DynamicSignal>) {
-        SCHEDULER_STATE.with(|scheduler| {
-            scheduler.push_signals(signals);
-            scheduler.run_all();
-        })
-    }
-
     /// Add signals to the queue
-    fn push_signals(&self, signals: Vec<DynamicSignal>) {
-        self.signals.borrow_mut().extend(signals);
+    pub(crate) fn push_signal(signal: DynamicSignal) {
+        SCHEDULER_STATE.with(|scheduler| {
+            scheduler.signals.borrow_mut().push_back(signal);
+        });
     }
 
     /// Pop a signal from the front
@@ -42,15 +36,18 @@ impl SchedulerState {
     }
 
     /// Run all signals in the queue following a BFS algorithm (pop from the left).
-    pub(crate) fn run_all(&self) {
-        if self.is_running.get() {
-            return;
-        }
-        self.is_running.set(true);
-        while let Some(signal) = self.pop_signal() {
-            signal.execute_schedule();
-        }
-        self.is_running.set(false);
+    /// If the execution is already running, this will result in a no-op.
+    pub(crate) fn try_execute() {
+        SCHEDULER_STATE.with(|scheduler| {
+            if scheduler.is_running.get() {
+                return;
+            }
+            scheduler.is_running.set(true);
+            while let Some(signal) = scheduler.pop_signal() {
+                signal.run_callback();
+            }
+            scheduler.is_running.set(false);
+        })
     }
 }
 

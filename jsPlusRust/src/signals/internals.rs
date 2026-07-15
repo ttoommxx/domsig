@@ -33,7 +33,10 @@ where
     /// Returns true if the value was updated.
     fn update_result(&self, value: R) -> bool {
         let mut result = self.result.borrow_mut();
-        if result.as_ref() != &value {
+        // NOTE: the value needs to be on the left hand side.
+        // This allows user to pass new values that can escape "equality traps",
+        // which are just equality methods that return always true.
+        if &value != result.as_ref() {
             *result = Rc::new(value);
             true
         } else {
@@ -43,19 +46,16 @@ where
 
     /// Clear stale dependencies and run those that can be upgraded.
     fn run_dependencies(&self) {
-        let mut signals_to_run = Vec::new();
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.borrow_mut().retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                if dep.try_queue() {
-                    signals_to_run.push(dep);
-                }
+                dep.try_queue();
                 true
             } else {
                 false
             }
         });
-        SchedulerState::execute(signals_to_run);
+        SchedulerState::try_execute();
     }
 }
 
@@ -63,10 +63,11 @@ where
 ///
 /// It optionally returns a future if the signal is async.
 pub(crate) trait SignalTrait {
-    /// Schedule execution
+    /// Execute the signal
     fn execute(self: Rc<Self>);
 
-    /// Try queue the signal
+    /// Try queue the signal, returns true if the queuing was successful
+    /// and the signal should be pushed to the execution array.
     fn try_queue(&self) -> bool;
 }
 
@@ -107,12 +108,14 @@ pub(crate) struct DynamicSignal(pub(crate) Rc<dyn SignalTrait>);
 
 impl DynamicSignal {
     /// Schedule a run of the dynamic signal
-    pub(crate) fn execute_schedule(self) {
+    pub(crate) fn run_callback(self) {
         self.0.execute()
     }
 
     /// Try queueing the signal and return true if successful
-    fn try_queue(&self) -> bool {
-        self.0.try_queue()
+    fn try_queue(self) {
+        if self.0.try_queue() {
+            SchedulerState::push_signal(self);
+        }
     }
 }
