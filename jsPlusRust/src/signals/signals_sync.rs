@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::signals::{LocalScheduler, Signal, SignalInternal, SignalTrait};
+use crate::signals::{ContextScheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -9,21 +9,19 @@ pub(crate) struct SignalSync<I>(I);
 
 impl<R, F> SignalTrait for SignalInternal<R, F, SignalSync<()>>
 where
-    F: Fn(()) -> R,
-    R: PartialEq,
+    F: Fn(()) -> R + 'static,
+    R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, ctx: &LocalScheduler) {
+    fn execute(self: Rc<Self>, ctx: &ContextScheduler) {
+        self.is_queued.set(false);
         let res = (self.callback)(());
-        self.runs.set(0);
         self.propagate(res, ctx);
     }
 
-    fn try_queue(&self) -> bool {
-        if self.runs.get() == 0 {
-            self.runs.set(1);
-            true
-        } else {
-            false
+    fn try_queue(self: Rc<Self>, ctx: &ContextScheduler) {
+        if !self.is_queued.get() {
+            self.is_queued.set(true);
+            ctx.push_signal(self);
         }
     }
 }
@@ -39,7 +37,7 @@ where
     /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
         let res = (self.0.callback)(input);
-        LocalScheduler::run_with(|ctx| self.0.propagate(res, ctx));
+        ContextScheduler::run_with(|ctx| self.0.propagate(res, ctx));
     }
 
     /// Create a new signal

@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::{LocalScheduler, Signal, SignalInternal, SignalTrait};
+use crate::signals::{ContextScheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -14,20 +14,24 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, _ls: &LocalScheduler) {
+    fn execute(self: Rc<Self>, _ctx: &ContextScheduler) {
+        self.is_queued.set(false);
         let run_number = self.runs.get() + 1;
         self.runs.set(run_number);
         spawn_local(async move {
             // in async, we always run new callbacks and only keep the result if it was the latest
             let res = (self.callback)(()).await;
             if self.runs.get() == run_number {
-                LocalScheduler::run_with(|ctx| self.propagate(res, ctx));
+                ContextScheduler::run_with(|ctx| self.propagate(res, ctx));
             }
         });
     }
 
-    fn try_queue(&self) -> bool {
-        true
+    fn try_queue(self: Rc<Self>, ctx: &ContextScheduler) {
+        if !self.is_queued.get() {
+            self.is_queued.set(true);
+            ctx.push_signal(self);
+        }
     }
 }
 
@@ -42,7 +46,7 @@ where
     /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
         let res = (self.0.callback)(input).await;
-        LocalScheduler::run_with(|ctx| self.0.propagate(res, ctx));
+        ContextScheduler::run_with(|ctx| self.0.propagate(res, ctx));
     }
 
     /// Create a new async signals

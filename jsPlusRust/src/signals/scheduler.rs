@@ -2,11 +2,11 @@ use std::{cell::RefCell, collections::VecDeque};
 
 use crate::signals::DynamicSignal;
 
-pub(crate) struct LocalScheduler {
+pub(crate) struct ContextScheduler {
     queue: RefCell<VecDeque<DynamicSignal>>,
 }
 
-impl LocalScheduler {
+impl ContextScheduler {
     fn new() -> Self {
         Self {
             queue: RefCell::new(VecDeque::new()),
@@ -14,13 +14,13 @@ impl LocalScheduler {
     }
 
     /// Add signals to the queue
-    #[inline(always)]
+    #[inline]
     pub(crate) fn push_signal(&self, signal: DynamicSignal) {
         self.queue.borrow_mut().push_back(signal);
     }
 
     /// Pop a signal from the front
-    #[inline(always)]
+    #[inline]
     fn pop_signal(&self) -> Option<DynamicSignal> {
         self.queue.borrow_mut().pop_front()
     }
@@ -34,7 +34,7 @@ impl LocalScheduler {
         let ctx = Self::new();
         init_fun(&ctx);
         while let Some(signal) = ctx.pop_signal() {
-            signal.run_callback(&ctx);
+            signal.execute(&ctx);
         }
     }
 }

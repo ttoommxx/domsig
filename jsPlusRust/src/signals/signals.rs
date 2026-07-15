@@ -16,7 +16,7 @@ impl<R, F, _T> Clone for Signal<R, F, _T> {
 
 impl<R, F, _T> Signal<R, F, _T> {
     /// Get the current element
-    #[inline(always)]
+    #[inline]
     pub fn get(&self) -> Rc<R> {
         self.0.result.borrow().clone()
     }
@@ -27,6 +27,7 @@ impl<R, F, _T> Signal<R, F, _T> {
             callback,
             result: RefCell::new(Rc::new(value)),
             dependencies: RefCell::new(Vec::new()),
+            is_queued: Cell::new(false),
             runs: Cell::new(0),
             _type: PhantomData,
         }))
@@ -47,8 +48,9 @@ impl<R, F, _T> Signal<R, F, _T> {
         R: 'static,
         _T: 'static,
     {
+        let self_weak = Rc::downgrade(&self.0);
         for add_dep in parents {
-            add_dep(self.into());
+            add_dep(self_weak.clone());
         }
     }
 }
