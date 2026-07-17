@@ -16,7 +16,8 @@ where
 {
     fn execute(self: Rc<Self>, _ctx: &mut ContextScheduler) {
         self.is_queued.set(false);
-        let run_number = self.runs.get() + 1;
+        // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
+        let run_number = self.runs.get().wrapping_add(1);
         self.runs.set(run_number);
         spawn_local(async move {
             // in async, we always run new callbacks and only keep the result if it was the latest

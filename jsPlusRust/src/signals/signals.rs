@@ -48,9 +48,8 @@ impl<R, F, _T> Signal<R, F, _T> {
         R: 'static,
         _T: 'static,
     {
-        let self_weak = Rc::downgrade(&self.0);
         for add_dep in parents {
-            add_dep(self_weak.clone());
+            add_dep(Rc::downgrade(&self.0) as WeakSignal);
         }
     }
 }

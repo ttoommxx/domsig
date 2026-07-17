@@ -263,7 +263,7 @@ pub use __html as html;
 
 #[macro_export]
 macro_rules! __try_html {
-    (@$ctx:expr, $($tt:tt)*) => {{
+    ($ctx:ident => $($tt:tt)*) => {{
         use web_sys::wasm_bindgen::JsValue;
         use web_sys::DocumentFragment;
 
@@ -562,7 +562,7 @@ mod tests {
         let is_clicked = Rc::new(Cell::new(false));
         let is_clicked_clone = is_clicked.clone();
         let ctx = &mut Ctx::new();
-        let frag = html!(@ctx, <div click={move |_: web_sys::PointerEvent| {
+        let frag = html!(ctx => <div click={move |_: web_sys::PointerEvent| {
             is_clicked_clone.set(true);
         } }></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -577,7 +577,7 @@ mod tests {
         let ev_focus = ev.clone();
         let callback = move || *ev_click.borrow_mut() += 1;
         let ctx = &mut Ctx::new();
-        let frag = html!(@ctx, <form
+        let frag = html!(ctx => <form
             click={callback}
             reset={move || {*ev_focus.borrow_mut() += 1}}
         />);
