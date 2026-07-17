@@ -110,21 +110,6 @@ where
     }
 }
 
-/// Upgrade concrete implementations with results
-impl<T, E> ParseNode for Result<T, E>
-where
-    T: ParseNode,
-    E: JsCast,
-{
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        match self {
-            Ok(v) => ParseNode::adapt(v, node)?,
-            Err(e) => console::error_1(&e.into()),
-        }
-        Ok(())
-    }
-}
-
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
 /// This is the version of ParseAttr with Ctx

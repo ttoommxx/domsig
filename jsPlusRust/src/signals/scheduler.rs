@@ -2,9 +2,9 @@ use std::collections::VecDeque;
 
 use crate::signals::DynamicSignal;
 
-pub(crate) struct ContextScheduler(VecDeque<DynamicSignal>);
+pub(crate) struct Scheduler(VecDeque<DynamicSignal>);
 
-impl ContextScheduler {
+impl Scheduler {
     fn new() -> Self {
         Self(VecDeque::new())
     }
@@ -26,11 +26,11 @@ impl ContextScheduler {
     /// Initialize a scheduler via a callback that accepts itself as the context.
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run.
-    pub(crate) fn run_with<F: FnOnce(&mut Self)>(init_fun: F) {
-        let ctx = &mut Self::new();
-        init_fun(ctx);
-        while let Some(signal) = ctx.pop_signal() {
-            signal.execute(ctx);
+    pub(crate) fn run<F: FnOnce(&mut Self)>(init_fun: F) {
+        let sched = &mut Self::new();
+        init_fun(sched);
+        while let Some(signal) = sched.pop_signal() {
+            signal.execute(sched);
         }
     }
 }

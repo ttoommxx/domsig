@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::signals::{ContextScheduler, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -12,16 +12,16 @@ where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, ctx: &mut ContextScheduler) {
+    fn execute(self: Rc<Self>, sched: &mut Scheduler) {
         self.is_queued.set(false);
         let res = (self.callback)(());
-        self.propagate(res, ctx);
+        self.propagate(res, sched);
     }
 
-    fn try_queue(self: Rc<Self>, ctx: &mut ContextScheduler) {
+    fn try_queue(self: Rc<Self>, sched: &mut Scheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
-            ctx.push_signal(self);
+            sched.push_signal(self);
         }
     }
 }
@@ -37,7 +37,7 @@ where
     /// Run the signal with the current inputs
     pub fn run(&self, input: I) {
         let res = (self.0.callback)(input);
-        ContextScheduler::run_with(|ctx| self.0.propagate(res, ctx));
+        Scheduler::run(|sched| self.0.propagate(res, sched));
     }
 
     /// Create a new signal

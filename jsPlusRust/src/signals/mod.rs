@@ -5,7 +5,7 @@ mod signals_async;
 mod signals_sync;
 
 pub(crate) use internals::{DynamicSignal, SignalInternal, SignalTrait, WeakSignal};
-pub(crate) use scheduler::ContextScheduler;
+pub(crate) use scheduler::Scheduler;
 pub(crate) use signals_async::SignalAsync;
 pub(crate) use signals_sync::SignalSync;
 

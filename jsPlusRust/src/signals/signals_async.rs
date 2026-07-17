@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::{ContextScheduler, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
@@ -14,7 +14,7 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, _ctx: &mut ContextScheduler) {
+    fn execute(self: Rc<Self>, _sched: &mut Scheduler) {
         self.is_queued.set(false);
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.runs.get().wrapping_add(1);
@@ -23,15 +23,15 @@ where
             // in async, we always run new callbacks and only keep the result if it was the latest
             let res = (self.callback)(()).await;
             if self.runs.get() == run_number {
-                ContextScheduler::run_with(|ctx| self.propagate(res, ctx));
+                Scheduler::run(|sched| self.propagate(res, sched));
             }
         });
     }
 
-    fn try_queue(self: Rc<Self>, ctx: &mut ContextScheduler) {
+    fn try_queue(self: Rc<Self>, sched: &mut Scheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
-            ctx.push_signal(self);
+            sched.push_signal(self);
         }
     }
 }
@@ -47,7 +47,7 @@ where
     /// Run the signal with the current inputs
     pub async fn run(&self, input: I) {
         let res = (self.0.callback)(input).await;
-        ContextScheduler::run_with(|ctx| self.0.propagate(res, ctx));
+        Scheduler::run(|sched| self.0.propagate(res, sched));
     }
 
     /// Create a new async signals
@@ -115,7 +115,7 @@ mod tests {
         let _r1 = r1.clone();
         let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
         let r3 = signal!(@async async |b: &u32| format!("{}", b+3), r1).await;
-        let r4 = signal!(@async async |c: &u32, d: &String| format!("{} {}",c,d), r2, r3).await;
+        let r4 = signal!(@async async |c: &u32, d: &str| format!("{} {}",c,d), r2, r3).await;
 
         assert_eq!(*r4.get(), "2 4");
     }
