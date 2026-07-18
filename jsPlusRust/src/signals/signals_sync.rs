@@ -1,26 +1,24 @@
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
-//////////////////////////////////////////////////////////// Sync signal type
+//////////////////////////////////////////////////////////// Sync signal type attributes
 
-pub(crate) struct SyncSignal<T> {
+pub(crate) struct SyncSignal {
     is_queued: Cell<bool>,
-    _market: PhantomData<T>,
 }
 
-impl<T> SyncSignal<T> {
+impl SyncSignal {
     fn new() -> Self {
         Self {
             is_queued: Cell::new(false),
-            _market: PhantomData,
         }
     }
 }
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-impl<R, F> SignalTrait for SignalInternal<R, F, SyncSignal<()>>
+impl<F, R> SignalTrait for SignalInternal<(), F, R, SyncSignal>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -42,7 +40,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, SyncSignal<I>>
+impl<I, F, R> Signal<I, F, R, SyncSignal>
 where
     F: Fn(I) -> R,
     R: PartialEq,
@@ -61,7 +59,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, SyncSignal<()>>
+impl<F, R> Signal<(), F, R, SyncSignal>
 where
     F: Fn(()) -> R,
     R: PartialEq,

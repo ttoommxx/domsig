@@ -30,7 +30,10 @@ impl Scheduler {
     /// Initialize a scheduler via a callback that accepts itself as the context.
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run.
-    pub fn run<F: FnOnce(&Self)>(context_fun: F) {
+    pub fn run<F>(context_fun: F)
+    where
+        F: FnOnce(&Self),
+    {
         let sched = &Self::new();
         context_fun(sched);
         while let Some(signal) = sched.pop_signal() {
@@ -43,7 +46,10 @@ impl Scheduler {
     /// Initialize a scheduler via a callback that accepts itself as the context.
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run.
-    pub async fn run_async<F: AsyncFnOnce(&Self)>(context_fun: F) {
+    pub async fn run_async<F>(context_fun: F)
+    where
+        F: AsyncFnOnce(&Self),
+    {
         let sched = &Self::new();
         context_fun(sched).await;
         while let Some(signal) = sched.pop_signal() {

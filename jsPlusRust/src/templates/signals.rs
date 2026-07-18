@@ -38,7 +38,7 @@ macro_rules! impl_ParseAttrCtx_adapt {
 
 macro_rules! impl_ParseAttrCtx_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttrCtx for Signal<$t, F, SyncSignal<I>>
+        impl<F, I> ParseAttrCtx for Signal<I, F, $t, SyncSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -46,7 +46,7 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             impl_ParseAttrCtx_adapt!();
         }
 
-        impl<F, I> ParseAttrCtx for Signal<$t, F, AsyncSignal<I>>
+        impl<F, I> ParseAttrCtx for Signal<I, F, $t, AsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -124,7 +124,7 @@ macro_rules! impl_ParseNodeCtx_adapt {
 
 macro_rules! impl_ParseNodeCtx_nodes {
     ($t:ty) => {
-        impl<F, I> ParseNodeCtx for Signal<$t, F, SyncSignal<I>>
+        impl<F, I> ParseNodeCtx for Signal<I, F, $t, SyncSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -132,7 +132,7 @@ macro_rules! impl_ParseNodeCtx_nodes {
             impl_ParseNodeCtx_adapt!();
         }
 
-        impl<F, I> ParseNodeCtx for Signal<$t, F, AsyncSignal<I>>
+        impl<F, I> ParseNodeCtx for Signal<I, F, $t, AsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -174,7 +174,7 @@ macro_rules! impl_ParseAttrExprCtx_signal {
     };
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<Style, F, SyncSignal<I>>
+impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, SyncSignal>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
@@ -182,7 +182,7 @@ where
     impl_ParseAttrExprCtx_signal!();
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<Style, F, AsyncSignal<I>>
+impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, AsyncSignal>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,

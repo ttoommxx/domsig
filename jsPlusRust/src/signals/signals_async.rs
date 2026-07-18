@@ -1,30 +1,28 @@
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 use web_sys::js_sys::futures::spawn_local;
 
 use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
-//////////////////////////////////////////////////////////// Async signal type
+//////////////////////////////////////////////////////////// Async signal type attributes
 
-pub(crate) struct AsyncSignal<T> {
+pub(crate) struct AsyncSignal {
     is_queued: Cell<bool>,
     runs: Cell<u32>,
-    _market: PhantomData<T>,
 }
 
-impl<T> AsyncSignal<T> {
+impl AsyncSignal {
     fn new() -> Self {
         Self {
             is_queued: Cell::new(false),
             runs: Cell::new(0),
-            _market: PhantomData,
         }
     }
 }
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-impl<R, F> SignalTrait for SignalInternal<R, F, AsyncSignal<()>>
+impl<F, R> SignalTrait for SignalInternal<(), F, R, AsyncSignal>
 where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -34,8 +32,9 @@ where
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.type_attr.runs.get().wrapping_add(1);
         self.type_attr.runs.set(run_number);
+
         spawn_local(async move {
-            // in async, we always run new callbacks and only keep the result if it was the latest
+            // in async, we always run new callbacks and only keep the result when it's the latest
             let res = (self.callback)(()).await;
             if self.type_attr.runs.get() == run_number {
                 Scheduler::run(|sched| self.propagate(res, sched));
@@ -54,7 +53,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, AsyncSignal<I>>
+impl<I, F, R> Signal<I, F, R, AsyncSignal>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
@@ -73,7 +72,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, AsyncSignal<()>>
+impl<F, R> Signal<(), F, R, AsyncSignal>
 where
     F: AsyncFn(()) -> R,
     R: PartialEq,
