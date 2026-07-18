@@ -24,6 +24,10 @@ jobs:
         working-directory: ./jsPlusRust
         run: cargo check --locked
 
+      - name: Build cargo
+        working-directory: ./jsPlusRust
+        run: wasm-pack build --target web
+
   build:
     name: Cargo tests (${{ matrix.os }} ${{ matrix.browser }})
     runs-on: ${{ matrix.os }}
