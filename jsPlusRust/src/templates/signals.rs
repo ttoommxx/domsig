@@ -201,7 +201,7 @@ mod tests {
     use web_sys::{Element, HtmlElement};
 
     use crate::{
-        signals::signal,
+        signals::{Scheduler, signal},
         templates::{Ctx, html, style},
         utils::{
             doc,
@@ -232,7 +232,7 @@ mod tests {
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("9px"));
-        signal.run(10).await;
+        Scheduler::run_async(async |sched| signal.run(10, sched).await).await;
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("10px"));
     }
 
@@ -246,7 +246,7 @@ mod tests {
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("4px"));
-        signal.run(10).await;
+        Scheduler::run_async(async |sched| signal.run(10, sched).await).await;
         yield_ev(1).await;
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("20px"));
     }
@@ -289,7 +289,7 @@ mod tests {
         assert_eq!(p.text_content().as_deref(), Some("one"));
 
         // change the signal output and re-run the checks
-        signal.run("two");
+        Scheduler::run(|sched| signal.run("two", sched));
         let elements = div.list_children();
         assert_eq!(elements.len(), 3);
 
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        signal.trigger();
+        Scheduler::run(|sched| signal.trigger(sched));
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
@@ -341,7 +341,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        signal.trigger();
+        Scheduler::run(|sched| signal.trigger(sched));
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
     }
@@ -365,7 +365,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
 
         // re-run and check that is changing the style
-        signal.trigger();
+        Scheduler::run(|sched| signal.trigger(sched));
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));
@@ -383,7 +383,7 @@ mod tests {
         let div = generate_div();
         div.append_child(&frag).unwrap();
 
-        style_signal.run(0.8);
+        Scheduler::run(|sched| style_signal.run(0.8, sched));
 
         let st_child = style_first_child(&div);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.8"));

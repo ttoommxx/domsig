@@ -385,6 +385,7 @@ macro_rules! __H_attributes {
 mod tests {
     use std::{
         cell::{Cell, RefCell},
+        ops::AddAssign,
         rc::Rc,
     };
 
@@ -560,11 +561,11 @@ mod tests {
         let ev = Rc::new(RefCell::new(0));
         let ev_click = ev.clone();
         let ev_focus = ev.clone();
-        let callback = move || *ev_click.borrow_mut() += 1;
+        let callback = move || ev_click.borrow_mut().add_assign(1 as i32);
         let ctx = &mut Ctx::new();
         let frag = html!(ctx => <form
             click={callback}
-            reset={move || {*ev_focus.borrow_mut() += 1}}
+            reset={move || ev_focus.borrow_mut().add_assign(1_i32)}
         />);
 
         let node: HtmlFormElement = frag.first_child().unwrap().dyn_into().unwrap();

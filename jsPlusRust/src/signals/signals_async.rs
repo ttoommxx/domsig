@@ -14,7 +14,7 @@ where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, _sched: &mut Scheduler) {
+    fn execute(self: Rc<Self>, _sched: &Scheduler) {
         self.is_queued.set(false);
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.runs.get().wrapping_add(1);
@@ -28,7 +28,7 @@ where
         });
     }
 
-    fn try_queue(self: Rc<Self>, sched: &mut Scheduler) {
+    fn try_queue(self: Rc<Self>, sched: &Scheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
             sched.push_signal(self);
@@ -45,9 +45,9 @@ where
     R: PartialEq,
 {
     /// Run the signal with the current inputs
-    pub async fn run(&self, input: I) {
+    pub async fn run(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input).await;
-        Scheduler::run(|sched| self.0.propagate(res, sched));
+        self.0.propagate(res, sched);
     }
 
     /// Create a new async signals
@@ -64,8 +64,8 @@ where
     R: PartialEq,
 {
     /// Trigger the signal
-    pub async fn trigger(&self) {
-        self.run(()).await;
+    pub async fn trigger(&self, sched: &Scheduler) {
+        self.run((), sched).await;
     }
 }
 
@@ -76,7 +76,10 @@ mod tests {
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::{signals::signal, utils::tests::yield_ev};
+    use crate::{
+        signals::{Scheduler, signal},
+        utils::tests::yield_ev,
+    };
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -128,7 +131,7 @@ mod tests {
 
         assert_eq!(*r2.get(), 2);
 
-        r1.run(2).await;
+        Scheduler::run_async(async |sched| r1.run(2, sched).await).await;
         // need to wait, we push new signal callbacks on the micro queue
         yield_ev(1).await;
         assert_eq!(*r2.get(), 6);
@@ -144,8 +147,7 @@ mod tests {
         }, _r1)
         .await;
 
-        r1.run(5);
-        r1.run(3);
+        Scheduler::run(|sched| r1.run(3, sched));
 
         yield_ev(10).await;
 

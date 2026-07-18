@@ -190,7 +190,7 @@ mod tests {
         let _res = res.clone();
         let component = Ctx::with(|ctx| {
             ctx.register_callback(move || {
-                *_res.borrow_mut() = true;
+                _res.replace(true);
             });
         });
 
@@ -286,7 +286,7 @@ mod tests {
 
         impl Drop for Value {
             fn drop(&mut self) {
-                *self.0.borrow_mut() = true;
+                self.0.replace(true);
             }
         }
 

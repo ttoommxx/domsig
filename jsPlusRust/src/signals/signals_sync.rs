@@ -12,13 +12,13 @@ where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
-    fn execute(self: Rc<Self>, sched: &mut Scheduler) {
+    fn execute(self: Rc<Self>, sched: &Scheduler) {
         self.is_queued.set(false);
         let res = (self.callback)(());
         self.propagate(res, sched);
     }
 
-    fn try_queue(self: Rc<Self>, sched: &mut Scheduler) {
+    fn try_queue(self: Rc<Self>, sched: &Scheduler) {
         if !self.is_queued.get() {
             self.is_queued.set(true);
             sched.push_signal(self);
@@ -35,9 +35,9 @@ where
     R: PartialEq,
 {
     /// Run the signal with the current inputs
-    pub fn run(&self, input: I) {
+    pub fn run(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input);
-        Scheduler::run(|sched| self.0.propagate(res, sched));
+        self.0.propagate(res, sched);
     }
 
     /// Create a new signal
@@ -54,8 +54,8 @@ where
     R: PartialEq,
 {
     /// Trigger the signal
-    pub fn trigger(&self) {
-        self.run(());
+    pub fn trigger(&self, sched: &Scheduler) {
+        self.run((), sched);
     }
 }
 
@@ -63,11 +63,11 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::{cell::RefCell, rc::Rc};
+    use std::{cell::RefCell, ops::AddAssign, rc::Rc};
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::signals::signal;
+    use crate::signals::{Scheduler, signal};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -101,7 +101,7 @@ mod tests {
         let mut v = 0;
         let signal = signal!(v => |c| c + 1);
         v += 2;
-        signal.run(v);
+        Scheduler::run(|sched| signal.run(v, sched));
 
         assert_eq!(*signal.get(), 3);
     }
@@ -124,11 +124,11 @@ mod tests {
         let _runs = runs.clone();
 
         let _sig_end = signal!(
-            |_c1, _c2| { *_runs.borrow_mut() += 1 },
+            |_c1, _c2| _runs.borrow_mut().add_assign(1),
             sig_der_1,
             sig_der_2
         );
-        sig_root.trigger();
+        Scheduler::run(|sched| sig_root.trigger(sched));
 
         assert_eq!(*runs.borrow(), 1);
     }
