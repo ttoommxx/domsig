@@ -1,20 +1,16 @@
-use std::{
-    cell::{Cell, RefCell},
-    marker::PhantomData,
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use crate::signals::{SignalInternal, SignalTrait, WeakSignal};
 
-pub struct Signal<R, F, _T>(pub(crate) Rc<SignalInternal<R, F, _T>>);
+pub struct Signal<R, F, T>(pub(crate) Rc<SignalInternal<R, F, T>>);
 
-impl<R, F, _T> Clone for Signal<R, F, _T> {
+impl<R, F, T> Clone for Signal<R, F, T> {
     fn clone(&self) -> Self {
         Signal(self.0.clone())
     }
 }
 
-impl<R, F, _T> Signal<R, F, _T> {
+impl<R, F, T> Signal<R, F, T> {
     /// Get the current element
     #[inline]
     pub fn get(&self) -> Rc<R> {
@@ -22,14 +18,12 @@ impl<R, F, _T> Signal<R, F, _T> {
     }
 
     /// Create a new element wrapper
-    pub(crate) fn new(callback: F, input: R) -> Self {
+    pub(crate) fn new(callback: F, input: R, type_attr: T) -> Self {
         Self(Rc::new(SignalInternal {
             callback,
             result: RefCell::new(Rc::new(input)),
             dependencies: RefCell::new(Vec::new()),
-            is_queued: Cell::new(false),
-            runs: Cell::new(0),
-            _type: PhantomData,
+            type_attr,
         }))
     }
 
@@ -43,10 +37,10 @@ impl<R, F, _T> Signal<R, F, _T> {
         &self,
         parents: [Box<dyn FnOnce(WeakSignal)>; N],
     ) where
-        SignalInternal<R, F, _T>: SignalTrait,
+        SignalInternal<R, F, T>: SignalTrait,
         F: 'static,
         R: 'static,
-        _T: 'static,
+        T: 'static,
     {
         for add_dep in parents {
             add_dep(Rc::downgrade(&self.0) as WeakSignal);

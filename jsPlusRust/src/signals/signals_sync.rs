@@ -1,26 +1,39 @@
-use std::rc::Rc;
+use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
+//////////////////////////////////////////////////////////// Sync signal type
+
+pub(crate) struct SyncSignal<T> {
+    is_queued: Cell<bool>,
+    _market: PhantomData<T>,
+}
+
+impl<T> SyncSignal<T> {
+    fn new() -> Self {
+        Self {
+            is_queued: Cell::new(false),
+            _market: PhantomData,
+        }
+    }
+}
+
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-/// Token used to indicate synchronous signals.
-pub(crate) struct SignalSync<I>(I);
-
-impl<R, F> SignalTrait for SignalInternal<R, F, SignalSync<()>>
+impl<R, F> SignalTrait for SignalInternal<R, F, SyncSignal<()>>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
     fn execute(self: Rc<Self>, sched: &Scheduler) {
-        self.is_queued.set(false);
+        self.type_attr.is_queued.set(false);
         let res = (self.callback)(());
         self.propagate(res, sched);
     }
 
     fn try_queue(self: Rc<Self>, sched: &Scheduler) {
-        if !self.is_queued.get() {
-            self.is_queued.set(true);
+        if !self.type_attr.is_queued.get() {
+            self.type_attr.is_queued.set(true);
             sched.push_signal(self);
         }
     }
@@ -29,7 +42,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, SignalSync<I>>
+impl<R, F, I> Signal<R, F, SyncSignal<I>>
 where
     F: Fn(I) -> R,
     R: PartialEq,
@@ -43,12 +56,12 @@ where
     /// Create a new signal
     pub(crate) fn sync_new(callback: F, input: I) -> Self {
         let value = callback(input);
-        Self::new(callback, value)
+        Self::new(callback, value, SyncSignal::new())
     }
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, SignalSync<()>>
+impl<R, F> Signal<R, F, SyncSignal<()>>
 where
     F: Fn(()) -> R,
     R: PartialEq,

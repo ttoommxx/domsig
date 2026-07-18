@@ -1,36 +1,51 @@
-use std::rc::Rc;
+use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
 use web_sys::js_sys::futures::spawn_local;
 
 use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
+//////////////////////////////////////////////////////////// Async signal type
+
+pub(crate) struct AsyncSignal<T> {
+    is_queued: Cell<bool>,
+    runs: Cell<u32>,
+    _market: PhantomData<T>,
+}
+
+impl<T> AsyncSignal<T> {
+    fn new() -> Self {
+        Self {
+            is_queued: Cell::new(false),
+            runs: Cell::new(0),
+            _market: PhantomData,
+        }
+    }
+}
+
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-/// Token used to indicate asynchronous signals.
-pub(crate) struct SignalAsync<I>(I);
-
-impl<R, F> SignalTrait for SignalInternal<R, F, SignalAsync<()>>
+impl<R, F> SignalTrait for SignalInternal<R, F, AsyncSignal<()>>
 where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
     fn execute(self: Rc<Self>, _sched: &Scheduler) {
-        self.is_queued.set(false);
+        self.type_attr.is_queued.set(false);
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
-        let run_number = self.runs.get().wrapping_add(1);
-        self.runs.set(run_number);
+        let run_number = self.type_attr.runs.get().wrapping_add(1);
+        self.type_attr.runs.set(run_number);
         spawn_local(async move {
             // in async, we always run new callbacks and only keep the result if it was the latest
             let res = (self.callback)(()).await;
-            if self.runs.get() == run_number {
+            if self.type_attr.runs.get() == run_number {
                 Scheduler::run(|sched| self.propagate(res, sched));
             }
         });
     }
 
     fn try_queue(self: Rc<Self>, sched: &Scheduler) {
-        if !self.is_queued.get() {
-            self.is_queued.set(true);
+        if !self.type_attr.is_queued.get() {
+            self.type_attr.is_queued.set(true);
             sched.push_signal(self);
         }
     }
@@ -39,7 +54,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, F, I> Signal<R, F, SignalAsync<I>>
+impl<R, F, I> Signal<R, F, AsyncSignal<I>>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
@@ -53,12 +68,12 @@ where
     /// Create a new async signals
     pub(crate) async fn async_new(callback: F, input: I) -> Self {
         let value = callback(input).await;
-        Self::new(callback, value)
+        Self::new(callback, value, AsyncSignal::new())
     }
 }
 
 /// Implementation for derived signals
-impl<R, F> Signal<R, F, SignalAsync<()>>
+impl<R, F> Signal<R, F, AsyncSignal<()>>
 where
     F: AsyncFn(()) -> R,
     R: PartialEq,

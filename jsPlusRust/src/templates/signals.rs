@@ -4,7 +4,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js_sys::WeakRef};
 
 use crate::{
-    signals::{Signal, SignalAsync, SignalSync, signal},
+    signals::{AsyncSignal, Signal, SyncSignal, signal},
     templates::{Ctx, ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx, Style},
     utils::doc,
 };
@@ -38,7 +38,7 @@ macro_rules! impl_ParseAttrCtx_adapt {
 
 macro_rules! impl_ParseAttrCtx_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttrCtx for Signal<$t, F, SignalSync<I>>
+        impl<F, I> ParseAttrCtx for Signal<$t, F, SyncSignal<I>>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -46,7 +46,7 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             impl_ParseAttrCtx_adapt!();
         }
 
-        impl<F, I> ParseAttrCtx for Signal<$t, F, SignalAsync<I>>
+        impl<F, I> ParseAttrCtx for Signal<$t, F, AsyncSignal<I>>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -124,7 +124,7 @@ macro_rules! impl_ParseNodeCtx_adapt {
 
 macro_rules! impl_ParseNodeCtx_nodes {
     ($t:ty) => {
-        impl<F, I> ParseNodeCtx for Signal<$t, F, SignalSync<I>>
+        impl<F, I> ParseNodeCtx for Signal<$t, F, SyncSignal<I>>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -132,7 +132,7 @@ macro_rules! impl_ParseNodeCtx_nodes {
             impl_ParseNodeCtx_adapt!();
         }
 
-        impl<F, I> ParseNodeCtx for Signal<$t, F, SignalAsync<I>>
+        impl<F, I> ParseNodeCtx for Signal<$t, F, AsyncSignal<I>>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -174,7 +174,7 @@ macro_rules! impl_ParseAttrExprCtx_signal {
     };
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<Style, F, SignalSync<I>>
+impl<F, I> ParseAttrExprCtx for Signal<Style, F, SyncSignal<I>>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
@@ -182,7 +182,7 @@ where
     impl_ParseAttrExprCtx_signal!();
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<Style, F, SignalAsync<I>>
+impl<F, I> ParseAttrExprCtx for Signal<Style, F, AsyncSignal<I>>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,

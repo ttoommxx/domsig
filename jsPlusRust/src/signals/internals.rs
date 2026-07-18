@@ -1,6 +1,5 @@
 use std::{
-    cell::{Cell, RefCell},
-    marker::PhantomData,
+    cell::RefCell,
     rc::{Rc, Weak},
 };
 
@@ -9,16 +8,14 @@ use crate::signals::Scheduler;
 //////////////////////////////////////////////////////////// Internal structure of signals
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
-pub(crate) struct SignalInternal<R, F, _T> {
+pub(crate) struct SignalInternal<R, F, T> {
     pub(crate) callback: F,
     pub(crate) result: RefCell<Rc<R>>,
     pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
-    pub(crate) is_queued: Cell<bool>, // flag that determines if the signal is already queued
-    pub(crate) runs: Cell<u32>,       // number of runs
-    pub(crate) _type: PhantomData<_T>,
+    pub(crate) type_attr: T,
 }
 
-impl<R, F, _T> SignalInternal<R, F, _T>
+impl<R, F, T> SignalInternal<R, F, T>
 where
     R: PartialEq,
 {
