@@ -24,10 +24,6 @@ jobs:
         working-directory: ./jsPlusRust
         run: cargo check --locked
 
-      - name: Build cargo
-        working-directory: ./jsPlusRust
-        run: wasm-pack build --target web
-
   build:
     name: Cargo tests (${{ matrix.os }} ${{ matrix.browser }})
     runs-on: ${{ matrix.os }}
@@ -36,11 +32,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            browser: chrome
-          - os: ubuntu-latest
-            browser: firefox
+            name: Linux
+            browser_flag: "--chrome --firefox"
           - os: macos-latest
-            browser: safari
+            name: MacOS
+            browser_flag: "--safari"
 
     steps:
       - name: Checkout
@@ -51,6 +47,10 @@ jobs:
       - name: Install Cargo Wasm
         run: cargo install wasm-pack
 
-      - name: Run cargo tests in ${{ matrix.browser }}
+      - name: Run cargo tests in ${{ matrix.name }}
         working-directory: ./jsPlusRust
-        run: wasm-pack test --${{ matrix.browser }} --headless
+        run: wasm-pack test ${{ matrix.browser_flag }} --headless
+
+      - name: Build cargo in ${{ matrix.name }}
+        working-directory: ./jsPlusRust
+        run: wasm-pack build --target web
