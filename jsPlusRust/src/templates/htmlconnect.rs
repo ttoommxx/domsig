@@ -1,4 +1,5 @@
-use futures::future::BoxFuture;
+use std::pin::Pin;
+
 use wasm_bindgen::{JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
 use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
 
@@ -52,8 +53,10 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Promises
 
+type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+
 #[allow(non_snake_case)]
-pub(crate) fn new_JsHtmlConnect_future<T>(future: BoxFuture<'static, T>) -> JsHtmlConnect
+pub(crate) fn new_JsHtmlConnect_future<T>(future: Task<T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
@@ -72,7 +75,7 @@ where
     JsHtmlConnect::new(closure)
 }
 
-impl<T> ParseNode for BoxFuture<'static, T>
+impl<T> ParseNode for Task<T>
 where
     T: ParseNode + 'static,
 {

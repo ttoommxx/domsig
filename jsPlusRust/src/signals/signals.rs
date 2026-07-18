@@ -18,11 +18,11 @@ impl<I, F, R, T> Signal<I, F, R, T> {
     }
 
     /// Create a new element wrapper
-    pub(crate) fn new(callback: F, input: R, type_attr: T) -> Self {
+    pub(crate) fn new(callback: F, result: R, type_attr: T) -> Self {
         Self(Rc::new(SignalInternal {
             _input_marker: PhantomData,
             callback,
-            result: RefCell::new(Rc::new(input)),
+            result: RefCell::new(Rc::new(result)),
             dependencies: RefCell::new(Vec::new()),
             type_attr,
         }))
