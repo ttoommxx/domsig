@@ -1,4 +1,4 @@
-use std::any::Any;
+use std::{any::Any, cell::RefCell};
 
 use wasm_bindgen::prelude::ScopedClosure;
 use web_sys::console;
@@ -30,55 +30,55 @@ impl<F: FnOnce() + 'static> LifeCycleCallback for F {
 //////////////////////////////////////////////////////////// Context
 
 pub struct Ctx {
-    values: Vec<Box<dyn Any>>,
-    callbacks: Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>,
+    values: RefCell<Vec<Box<dyn Any>>>,
+    callbacks: RefCell<Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>>,
 }
 
 impl Ctx {
     /// Generate a new context
     pub(crate) fn new() -> Self {
         Self {
-            values: Vec::new(),
-            callbacks: Vec::new(),
+            values: RefCell::new(Vec::new()),
+            callbacks: RefCell::new(Vec::new()),
         }
     }
 
     /// Generate a sync component
     pub fn with<F, N>(fun: F) -> JsHtmlConnect
     where
-        F: FnOnce(&mut Ctx) -> N,
+        F: FnOnce(&Ctx) -> N,
         N: ParseNode + 'static,
     {
-        let mut ctx = Ctx::new();
-        let value = fun(&mut ctx);
+        let ctx = Ctx::new();
+        let value = fun(&ctx);
         ctx.generate_component(value)
     }
 
     /// Generate an async component
     pub async fn async_with<F, N>(fun: F) -> JsHtmlConnect
     where
-        F: AsyncFnOnce(&mut Ctx) -> N,
+        F: AsyncFnOnce(&Ctx) -> N,
         N: ParseNode + 'static,
     {
-        let mut ctx = Ctx::new();
-        let value = fun(&mut ctx).await;
+        let ctx = Ctx::new();
+        let value = fun(&ctx).await;
         ctx.generate_component(value)
     }
 
     /// Register a value to own and cleanup on disconnect.
-    pub fn register_value(&mut self, value: impl Any) {
-        self.values.push(Box::new(value));
+    pub fn register_value(&self, value: impl Any) {
+        self.values.borrow_mut().push(Box::new(value));
     }
 
     /// Register a callback that will run after the element is connected to the document.
     #[allow(private_bounds)]
-    pub fn register_callback<F, R>(&mut self, callback: F)
+    pub fn register_callback<F, R>(&self, callback: F)
     where
         F: FnOnce() -> R + 'static,
         R: LifeCycleCallback,
     {
         let callback = Box::new(move || LifeCycleCallback::adapt(callback()));
-        self.callbacks.push(callback);
+        self.callbacks.borrow_mut().push(callback);
     }
 
     /// Cosume the context and a templateable value and generate the component
@@ -97,6 +97,7 @@ impl Ctx {
 
             // run callbacks
             let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
+                .into_inner()
                 .into_iter()
                 .flat_map(|post_render| post_render())
                 .collect();
