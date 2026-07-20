@@ -11,7 +11,7 @@ use crate::{
 //////////////////////////////////////////////////////////// INTO NODES
 
 /// This is the version of ParseNode with Ctx
-pub(crate) trait ParseNodeCtx {
+pub trait ParseNodeCtx {
     fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
 
@@ -113,7 +113,7 @@ where
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES
 
 /// This is the version of ParseAttr with Ctx
-pub(crate) trait ParseAttrCtx<T = ()> {
+pub trait ParseAttrCtx<T = ()> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
@@ -180,7 +180,7 @@ impl<F: FnMut() + 'static> ParseAttrCtx<((),)> for F {
 //////////////////////////////////////////////////////////// INTO ATTRIBUTES EXPRESSION
 
 /// This is the version of ParseAttrExpr with Ctx
-pub(crate) trait ParseAttrExprCtx {
+pub trait ParseAttrExprCtx {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>;
 }

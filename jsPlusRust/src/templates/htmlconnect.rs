@@ -1,9 +1,10 @@
-use std::pin::Pin;
-
 use wasm_bindgen::{JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
 use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
 
-use crate::templates::{ParseNode, try_html};
+use crate::{
+    templates::{ParseNode, try_html},
+    utils::Task,
+};
 
 #[wasm_bindgen(inline_js = r#"
 export class JsHtmlConnect extends HTMLElement {
@@ -53,10 +54,8 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Promises
 
-type Task<T> = Pin<Box<dyn Future<Output = T> + Send>>;
-
 #[allow(non_snake_case)]
-pub(crate) fn new_JsHtmlConnect_future<T>(future: Task<T>) -> JsHtmlConnect
+pub(crate) fn new_JsHtmlConnect_future<T>(future: Task<'static, T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
@@ -75,7 +74,7 @@ where
     JsHtmlConnect::new(closure)
 }
 
-impl<T> ParseNode for Task<T>
+impl<T> ParseNode for Task<'static, T>
 where
     T: ParseNode + 'static,
 {
@@ -109,7 +108,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_simple() {
-        let frag = html!({ async { "ciao" }.boxed() });
+        let frag = html!({ async { "ciao" }.boxed_local() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
@@ -121,7 +120,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn promise_template() {
         // ideally this should be an array
-        let elems = async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed();
+        let elems = async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed_local();
         let frag = html!(elems);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
@@ -139,7 +138,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_node() {
-        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed();
+        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed_local();
         let frag = html!(elem);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
@@ -161,7 +160,7 @@ mod tests {
             let v: Option<String> = None;
             v
         }
-        .boxed();
+        .boxed_local();
         let frag = html!(res);
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();

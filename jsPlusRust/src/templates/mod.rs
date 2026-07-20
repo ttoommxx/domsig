@@ -6,9 +6,11 @@ mod style;
 mod template;
 
 pub(crate) use htmlconnect::JsHtmlConnect;
-pub(crate) use template::{ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx};
 
 pub use component::Ctx;
 pub use refs::Ref;
 pub use style::{Style, style};
-pub use template::{ParseAttr, ParseAttrExpr, ParseNode, html, try_html};
+pub use template::{
+    ParseAttr, ParseAttrCtx, ParseAttrExpr, ParseAttrExprCtx, ParseNode, ParseNodeCtx, html,
+    try_html,
+};
