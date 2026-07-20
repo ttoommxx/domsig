@@ -2,45 +2,7 @@ use std::{any::Any, cell::RefCell};
 
 use wasm_bindgen::{JsValue, prelude::ScopedClosure};
 
-use crate::{
-    templates::{JsHtmlConnect, ParseNode, try_html},
-    utils::Task,
-};
-
-//////////////////////////////////////////////////////////// Infer sync and async
-///
-/// This trait implementation is used to infer FnOnce() or AsyncFnOnce() and return the correct type:
-/// empty for FnOnce() and a task for AsyncFnOnce()
-
-trait InferFunction<R> {
-    fn run(self) -> R;
-}
-
-impl<F, N> InferFunction<Result<JsHtmlConnect, JsValue>> for F
-where
-    F: FnOnce(&Ctx) -> N,
-    N: ParseNode,
-{
-    fn run(self) -> Result<JsHtmlConnect, JsValue> {
-        let ctx = Ctx::new();
-        let value = self(&ctx);
-        ctx.generate_component(value)
-    }
-}
-
-impl<'a, F, N> InferFunction<Task<'a, Result<JsHtmlConnect, JsValue>>> for F
-where
-    F: AsyncFnOnce(&Ctx) -> N + 'a,
-    N: ParseNode + 'static,
-{
-    fn run(self) -> Task<'a, Result<JsHtmlConnect, JsValue>> {
-        Box::pin(async move {
-            let ctx = Ctx::new();
-            let value = self(&ctx).await;
-            ctx.generate_component(value)
-        })
-    }
-}
+use crate::templates::{JsHtmlConnect, ParseNode, try_html};
 
 //////////////////////////////////////////////////////////// Callbacks traits
 ///
@@ -75,13 +37,29 @@ impl Ctx {
     /// Entry point
     ///
     /// Generate component. This method accepts both sync and async functions.
-    ///
-    #[allow(private_bounds)]
-    pub fn run<F, O>(context_fun: F) -> O
+    #[allow(private_interfaces)]
+    pub fn run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
     where
-        F: InferFunction<O>,
+        F: FnOnce(&Ctx) -> N,
+        N: ParseNode,
     {
-        InferFunction::run(context_fun)
+        let ctx = Ctx::new();
+        let value = context_fun(&ctx);
+        ctx.generate_component(value)
+    }
+
+    /// Entry point (async)
+    ///
+    /// Generate component. This method accepts both sync and async functions.
+    #[allow(private_interfaces)]
+    pub async fn async_run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
+    where
+        F: AsyncFnOnce(&Ctx) -> N,
+        N: ParseNode,
+    {
+        let ctx = Ctx::new();
+        let value = context_fun(&ctx).await;
+        ctx.generate_component(value)
     }
 
     /// Register a value to own and cleanup on disconnect.
@@ -161,7 +139,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn simple_component() {
-        let component = Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>)).unwrap();
+        let component = Ctx::run(|_| html!(<p>"ciao ciao"</p>)).unwrap();
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -175,8 +153,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn nested_component() {
-        let component =
-            Ctx::run(|_: &Ctx| Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>)).unwrap()).unwrap();
+        let component = Ctx::run(|_| Ctx::run(|_| html!(<p>"ciao ciao"</p>)).unwrap()).unwrap();
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -196,7 +173,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn async_component() {
-        let component = Ctx::run(async |_: &Ctx| html!(<div>"well.."</div>))
+        let component = Ctx::async_run(async |_| html!(<div>"well.."</div>))
             .await
             .unwrap();
         let div = generate_div();
@@ -217,7 +194,7 @@ mod tests {
         let res = Rc::new(RefCell::new(false));
 
         let _res = res.clone();
-        let component = Ctx::run(|ctx: &Ctx| {
+        let component = Ctx::run(|ctx| {
             ctx.register_callback(move || {
                 _res.replace(true);
             });
@@ -235,7 +212,7 @@ mod tests {
 
         let res1 = res.clone();
         let res2 = res.clone();
-        let component = Ctx::run(|ctx: &Ctx| {
+        let component = Ctx::run(|ctx| {
             ctx.register_callback(move || {
                 let mut v = res1.borrow_mut();
                 if *v == 0 {
@@ -261,7 +238,7 @@ mod tests {
         let cleaned = Rc::new(RefCell::new(false));
 
         let _cleaned = cleaned.clone();
-        let component = Ctx::run(|ctx: &Ctx| {
+        let component = Ctx::run(|ctx| {
             ctx.register_callback(|| {
                 move || {
                     *_cleaned.borrow_mut() = true;
@@ -285,7 +262,7 @@ mod tests {
 
         let res1 = res.clone();
         let res2 = res.clone();
-        let component = Ctx::run(|ctx: &Ctx| {
+        let component = Ctx::run(|ctx| {
             ctx.register_callback(move || {
                 let mut v = res1.borrow_mut();
                 if *v == 0 {
@@ -326,7 +303,7 @@ mod tests {
         let check = Rc::new(RefCell::new(false));
         let val = Value(check.clone());
 
-        let component = Ctx::run(move |ctx: &Ctx| {
+        let component = Ctx::run(move |ctx| {
             ctx.register_value(val);
         })
         .unwrap();

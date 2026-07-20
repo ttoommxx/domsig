@@ -1,39 +1,6 @@
 use std::{cell::RefCell, collections::VecDeque};
 
-use crate::{signals::DynamicSignal, utils::Task};
-
-//////////////////////////////////////////////////////////// Infer sync and async
-///
-/// This trait implementation is used to infer FnOnce() or AsyncFnOnce() and return the correct type:
-/// empty for FnOnce() and a task for AsyncFnOnce()
-
-trait InferFunction<R> {
-    fn run(self) -> R;
-}
-
-impl<F> InferFunction<()> for F
-where
-    F: FnOnce(&Scheduler) -> (),
-{
-    fn run(self) -> () {
-        let sched = &Scheduler::new();
-        self(sched);
-        sched.run_all_signals();
-    }
-}
-
-impl<'a, F> InferFunction<Task<'a>> for F
-where
-    F: AsyncFnOnce(&Scheduler) -> () + 'a,
-{
-    fn run(self) -> Task<'a> {
-        Box::pin(async move {
-            let sched = &Scheduler::new();
-            self(sched).await;
-            sched.run_all_signals();
-        })
-    }
-}
+use crate::signals::DynamicSignal;
 
 //////////////////////////////////////////////////////////// Scheduler
 
@@ -49,12 +16,29 @@ impl Scheduler {
     /// When the callback has finished, trigger a run of all signals.
     ///
     /// This function accepts both synchronous and asynchronous callbacks:
-    #[allow(private_bounds)]
-    pub fn run<F, O>(context_fun: F) -> O
+    pub fn run<F>(context_fun: F)
     where
-        F: InferFunction<O>,
+        F: FnOnce(&Scheduler),
     {
-        InferFunction::run(context_fun)
+        let sched = &Scheduler::new();
+        context_fun(sched);
+        sched.run_all_signals();
+    }
+
+    /// Entry point (async) for using a signal scheduler.
+    ///
+    /// Initialize a scheduler via a callback that accepts itself as the context.
+    /// This callback is is passed around and used to register signals.
+    /// When the callback has finished, trigger a run of all signals.
+    ///
+    /// This function accepts both synchronous and asynchronous callbacks:
+    pub async fn async_run<F>(context_fun: F)
+    where
+        F: AsyncFnOnce(&Scheduler),
+    {
+        let sched = &Scheduler::new();
+        context_fun(sched).await;
+        sched.run_all_signals();
     }
 
     fn new() -> Self {
@@ -107,10 +91,10 @@ mod tests {
         // initially it has run only once.
         assert_eq!(*n_execution.borrow(), 1);
 
-        Scheduler::run(|sched: &Scheduler| s1.run(1, sched));
+        Scheduler::run(|sched| s1.run(1, sched));
         assert_eq!(*n_execution.borrow(), 2);
 
-        Scheduler::run(|sched: &Scheduler| s1.run(2, sched));
+        Scheduler::run(|sched| s1.run(2, sched));
         assert_eq!(*n_execution.borrow(), 3);
     }
 
@@ -127,12 +111,12 @@ mod tests {
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run
-        Scheduler::run(|sched: &Scheduler| r1.run(10, sched));
-        Scheduler::run(|sched: &Scheduler| r2.run(-21, sched));
+        Scheduler::run(|sched| r1.run(10, sched));
+        Scheduler::run(|sched| r2.run(-21, sched));
         assert_eq!(*count.borrow(), 3);
 
         // calling them together triggers 1 re-run
-        Scheduler::run(|sched: &Scheduler| {
+        Scheduler::run(|sched| {
             r1.run(100, sched);
             r2.run(-211, sched);
         });
@@ -153,12 +137,12 @@ mod tests {
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run
-        Scheduler::run(async |sched: &Scheduler| r1.run(10, sched).await).await;
-        Scheduler::run(async |sched: &Scheduler| r2.run(-21, sched).await).await;
+        Scheduler::async_run(async |sched| r1.run(10, sched).await).await;
+        Scheduler::async_run(async |sched| r2.run(-21, sched).await).await;
         assert_eq!(*count.borrow(), 3);
 
         // calling them together triggers 1 re-run
-        Scheduler::run(async |sched: &Scheduler| {
+        Scheduler::async_run(async |sched| {
             futures::join!(r1.run(100, sched), r2.run(-211, sched));
         })
         .await;

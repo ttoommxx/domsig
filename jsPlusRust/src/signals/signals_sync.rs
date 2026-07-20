@@ -112,7 +112,7 @@ mod tests {
         let mut v = 0;
         let signal = signal!(v => |c| c + 1);
         v += 2;
-        Scheduler::run(|sched: &Scheduler| signal.run(v, sched));
+        Scheduler::run(|sched| signal.run(v, sched));
 
         assert_eq!(*signal.get(), 3);
     }
@@ -139,7 +139,7 @@ mod tests {
             sig_der_1,
             sig_der_2
         );
-        Scheduler::run(|sched: &Scheduler| sig_root.trigger(sched));
+        Scheduler::run(|sched| sig_root.trigger(sched));
 
         assert_eq!(*runs.borrow(), 1);
     }
