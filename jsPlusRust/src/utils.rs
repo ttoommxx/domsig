@@ -1,3 +1,5 @@
+use std::pin::Pin;
+
 use wasm_bindgen::JsValue;
 use web_sys::{Document, window};
 
@@ -26,6 +28,8 @@ pub fn doc() -> Result<Document, JsValue> {
         .document()
         .ok_or_else(|| JsValue::from("Document not found"))
 }
+
+pub(crate) type Task<'a, Output = ()> = Pin<Box<dyn Future<Output = Output> + 'a>>;
 
 //////////////////////////////////////////////////////////// Testing utilities
 

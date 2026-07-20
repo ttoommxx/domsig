@@ -1,6 +1,6 @@
-use std::{cell::RefCell, collections::VecDeque, pin::Pin};
+use std::{cell::RefCell, collections::VecDeque};
 
-use crate::signals::DynamicSignal;
+use crate::{signals::DynamicSignal, utils::Task};
 
 //////////////////////////////////////////////////////////// Infer sync and async
 ///
@@ -21,8 +21,6 @@ where
         sched.run_all_signals();
     }
 }
-
-type Task<'a> = Pin<Box<dyn Future<Output = ()> + 'a>>;
 
 impl<'a, F> InferFunction<Task<'a>> for F
 where
