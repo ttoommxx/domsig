@@ -37,7 +37,7 @@ where
             // in async, we always run new callbacks and only keep the result when it's the latest
             let res = (self.callback)(()).await;
             if self.type_attr.runs.get() == run_number {
-                Scheduler::run(|sched| self.propagate(res, sched));
+                Scheduler::run(|sched: &Scheduler| self.propagate(res, sched));
             }
         });
     }
@@ -145,7 +145,7 @@ mod tests {
 
         assert_eq!(*r2.get(), 2);
 
-        Scheduler::run_async(async |sched| r1.run(2, sched).await).await;
+        Scheduler::run(async |sched: &Scheduler| r1.run(2, sched).await).await;
         // need to wait, we push new signal callbacks on the micro queue
         yield_ev(1).await;
         assert_eq!(*r2.get(), 6);
@@ -161,7 +161,7 @@ mod tests {
         }, _r1)
         .await;
 
-        Scheduler::run(|sched| r1.run(3, sched));
+        Scheduler::run(|sched: &Scheduler| r1.run(3, sched));
 
         yield_ev(10).await;
 
