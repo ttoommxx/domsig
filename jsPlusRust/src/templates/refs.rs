@@ -23,7 +23,7 @@ impl Ref {
     }
 
     /// Set the node.
-    pub(crate) fn set(&self, elem: &Element) -> Result<(), JsValue> {
+    fn set(&self, elem: &Element) -> Result<(), JsValue> {
         self.0.set(WeakRef::new(elem))?;
         Ok(())
     }

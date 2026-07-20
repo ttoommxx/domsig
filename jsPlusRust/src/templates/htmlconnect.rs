@@ -41,10 +41,10 @@ customElements.define("jsplus-connect", JsHtmlConnect);
 "#)]
 extern "C" {
     #[wasm_bindgen(extends = HtmlElement, js_name = "JsHtmlConnect")]
-    pub type JsHtmlConnect;
+    pub(crate) type JsHtmlConnect;
 
     #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
-    pub fn new(
+    pub(crate) fn new(
         closure: ScopedClosure<
             'static,
             dyn FnMut(JsHtmlConnect) -> Option<ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>>,
@@ -55,18 +55,18 @@ extern "C" {
 //////////////////////////////////////////////////////////// Promises
 
 #[allow(non_snake_case)]
-pub(crate) fn new_JsHtmlConnect_future<T>(future: Task<'static, T>) -> JsHtmlConnect
+fn new_JsHtmlConnect_future<T>(future: Task<'static, T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
-    let closure = ScopedClosure::once(|elem_connect: JsHtmlConnect| {
+    let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
         spawn_local(async move {
             let value = future.await;
             // template the result and add it
-            let res = try_html!(value).and_then(|n| elem_connect.replace_with_with_node_1(&n));
+            let res = try_html!(value).and_then(|n| elem.replace_with_with_node_1(&n));
             if let Err(err) = res {
                 console::error_1(&err);
-                elem_connect.remove();
+                elem.remove();
             }
         });
         None

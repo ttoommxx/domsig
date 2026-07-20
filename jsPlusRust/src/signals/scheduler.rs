@@ -42,6 +42,21 @@ pub struct Scheduler {
 }
 
 impl Scheduler {
+    /// Entry point for using a signal scheduler.
+    ///
+    /// Initialize a scheduler via a callback that accepts itself as the context.
+    /// This callback is is passed around and used to register signals.
+    /// When the callback has finished, trigger a run of all signals.
+    ///
+    /// This function accepts both synchronous and asynchronous callbacks:
+    #[allow(private_bounds)]
+    pub fn run<F, O>(context_fun: F) -> O
+    where
+        F: InferFunction<O>,
+    {
+        InferFunction::run(context_fun)
+    }
+
     fn new() -> Self {
         Self {
             queue: RefCell::new(VecDeque::new()),
@@ -66,21 +81,6 @@ impl Scheduler {
         while let Some(signal) = self.pop_signal() {
             signal.execute(self);
         }
-    }
-
-    /// Entry point for using a signal scheduler.
-    ///
-    /// Initialize a scheduler via a callback that accepts itself as the context.
-    /// This callback is is passed around and used to register signals.
-    /// When the callback has finished, trigger a run of all signals.
-    ///
-    /// This function accepts both synchronous and asynchronous callbacks:
-    #[allow(private_bounds)]
-    pub fn run<F, O>(context_fun: F) -> O
-    where
-        F: InferFunction<O>,
-    {
-        InferFunction::run(context_fun)
     }
 }
 

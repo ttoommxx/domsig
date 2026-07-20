@@ -1,7 +1,6 @@
 use std::{any::Any, cell::RefCell};
 
-use wasm_bindgen::prelude::ScopedClosure;
-use web_sys::console;
+use wasm_bindgen::{JsValue, prelude::ScopedClosure};
 
 use crate::{
     templates::{JsHtmlConnect, ParseNode, try_html},
@@ -17,24 +16,24 @@ trait InferFunction<R> {
     fn run(self) -> R;
 }
 
-impl<F, N> InferFunction<JsHtmlConnect> for F
+impl<F, N> InferFunction<Result<JsHtmlConnect, JsValue>> for F
 where
     F: FnOnce(&Ctx) -> N,
-    N: ParseNode + 'static,
+    N: ParseNode,
 {
-    fn run(self) -> JsHtmlConnect {
+    fn run(self) -> Result<JsHtmlConnect, JsValue> {
         let ctx = Ctx::new();
         let value = self(&ctx);
         ctx.generate_component(value)
     }
 }
 
-impl<'a, F, N> InferFunction<Task<'a, JsHtmlConnect>> for F
+impl<'a, F, N> InferFunction<Task<'a, Result<JsHtmlConnect, JsValue>>> for F
 where
     F: AsyncFnOnce(&Ctx) -> N + 'a,
     N: ParseNode + 'static,
 {
-    fn run(self) -> Task<'a, JsHtmlConnect> {
+    fn run(self) -> Task<'a, Result<JsHtmlConnect, JsValue>> {
         Box::pin(async move {
             let ctx = Ctx::new();
             let value = self(&ctx).await;
@@ -73,14 +72,6 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    /// Generate a new context
-    pub(crate) fn new() -> Self {
-        Self {
-            values: RefCell::new(Vec::new()),
-            callbacks: RefCell::new(Vec::new()),
-        }
-    }
-
     /// Entry point
     ///
     /// Generate component. This method accepts both sync and async functions.
@@ -109,39 +100,45 @@ impl Ctx {
         self.callbacks.borrow_mut().push(callback);
     }
 
+    /// Generate a new context
+    pub(crate) fn new() -> Self {
+        Self {
+            values: RefCell::new(Vec::new()),
+            callbacks: RefCell::new(Vec::new()),
+        }
+    }
+
     /// Cosume the context and a templateable value and generate the component
-    fn generate_component<N>(self, value: N) -> JsHtmlConnect
+    fn generate_component<N>(self, value: N) -> Result<JsHtmlConnect, JsValue>
     where
-        N: ParseNode + 'static,
+        N: ParseNode,
     {
-        let closure = ScopedClosure::once(move |elem_connect: JsHtmlConnect| {
-            let Ctx { callbacks, values } = self;
+        let Ctx { callbacks, values } = self;
 
-            // template element and attach it
-            let res = try_html!(value).and_then(|n| elem_connect.append_child(&n));
-            if let Err(err) = res {
-                console::error_1(&err);
-            }
-
+        let closure = ScopedClosure::once(move |_| {
             // run callbacks
             let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
                 .into_inner()
                 .into_iter()
                 .flat_map(|post_render| post_render())
                 .collect();
-
             // create a return value, this will take care of freeing owned values and run cleanupsd
             Some(ScopedClosure::once(move |_: JsHtmlConnect| {
                 // run cleanups
                 for callback in disconnect_callbacks {
                     callback();
                 }
-
                 // drop owned values
                 drop(values);
             }))
         });
-        JsHtmlConnect::new(closure)
+        let elem = JsHtmlConnect::new(closure);
+
+        // evaluate the element and append
+        let res = try_html!(value)?;
+        elem.append_child(&res)?;
+
+        Ok(elem)
     }
 }
 
@@ -164,7 +161,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn simple_component() {
-        let component = Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>));
+        let component = Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>)).unwrap();
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -178,7 +175,8 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn nested_component() {
-        let component = Ctx::run(|_: &Ctx| Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>)));
+        let component =
+            Ctx::run(|_: &Ctx| Ctx::run(|_: &Ctx| html!(<p>"ciao ciao"</p>)).unwrap()).unwrap();
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -198,7 +196,9 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn async_component() {
-        let component = Ctx::run(async |_: &Ctx| html!(<div>"well.."</div>)).await;
+        let component = Ctx::run(async |_: &Ctx| html!(<div>"well.."</div>))
+            .await
+            .unwrap();
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -221,7 +221,8 @@ mod tests {
             ctx.register_callback(move || {
                 _res.replace(true);
             });
-        });
+        })
+        .unwrap();
 
         generate_div().append_child(&component).unwrap();
 
@@ -247,7 +248,8 @@ mod tests {
                     *v = 2;
                 }
             });
-        });
+        })
+        .unwrap();
 
         generate_div().append_child(&component).unwrap();
 
@@ -265,7 +267,8 @@ mod tests {
                     *_cleaned.borrow_mut() = true;
                 }
             });
-        });
+        })
+        .unwrap();
 
         let div = generate_div();
         div.append_child(&component).unwrap();
@@ -296,7 +299,8 @@ mod tests {
                     *v = 2;
                 }
             });
-        });
+        })
+        .unwrap();
 
         let div = generate_div();
         div.append_child(&component).unwrap();
@@ -324,7 +328,8 @@ mod tests {
 
         let component = Ctx::run(move |ctx: &Ctx| {
             ctx.register_value(val);
-        });
+        })
+        .unwrap();
 
         let div = generate_div();
         div.append_child(&component).unwrap();
