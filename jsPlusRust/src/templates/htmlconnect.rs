@@ -1,5 +1,5 @@
 use wasm_bindgen::{JsValue, closure::ScopedClosure, prelude::wasm_bindgen};
-use web_sys::{HtmlElement, Node, console, js_sys::futures::spawn_local};
+use web_sys::{Element, HtmlElement, Node, console, js_sys::futures::spawn_local};
 
 use crate::{
     templates::{ParseNode, try_html},
@@ -40,7 +40,12 @@ export class JsHtmlConnect extends HTMLElement {
 customElements.define("jsplus-connect", JsHtmlConnect);
 "#)]
 extern "C" {
-    #[wasm_bindgen(extends = HtmlElement, js_name = "JsHtmlConnect")]
+    #[wasm_bindgen(
+        extends = HtmlElement,
+        extends = Element,
+        extends = Node,
+        js_name = "JsHtmlConnect"
+    )]
     pub(crate) type JsHtmlConnect;
 
     #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]

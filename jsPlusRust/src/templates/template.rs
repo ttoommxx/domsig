@@ -151,7 +151,13 @@ impl_into_attribute!(String);
 
 /////////////// CALLBACKS
 
-impl<F: FnMut(T) + 'static, T: JsCast> ParseAttrCtx<((), T)> for F {
+struct EvenListenerInput<T>(T);
+
+impl<F, T> ParseAttrCtx<EvenListenerInput<T>> for F
+where
+    F: FnMut(T) + 'static,
+    T: JsCast,
+{
     fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |event: Event| match event.dyn_into::<T>() {
             Ok(sub_event) => self(sub_event),
@@ -167,7 +173,12 @@ impl<F: FnMut(T) + 'static, T: JsCast> ParseAttrCtx<((), T)> for F {
     }
 }
 
-impl<F: FnMut() + 'static> ParseAttrCtx<((),)> for F {
+struct EvenListenerNoInput;
+
+impl<F> ParseAttrCtx<EvenListenerNoInput> for F
+where
+    F: FnMut() + 'static,
+{
     fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |_: Event| self());
 

@@ -7,7 +7,6 @@ use crate::templates::ParseAttrExpr;
 
 //////////////////////////////////////////////////////////// Style objects
 
-#[derive(Debug)]
 pub struct Style(pub(crate) HashMap<Cow<'static, str>, String>);
 
 impl Style {
@@ -48,28 +47,29 @@ pub use __style as style;
 
 //////////////////////////////////////////////////////////// Templates implementations
 
-// Parse style
-
-macro_rules! impl_parseAttrExpr_Style {
-    ($t:ty) => {
-        impl ParseAttrExpr for $t {
-            fn adapt(self, node: &Element) -> Result<(), JsValue> {
-                if let Some(node) = node.dyn_ref::<HtmlElement>() {
-                    let style = node.style();
-                    for (property, value) in &self.0 {
-                        style.set_property(property, value)?;
-                    }
-                } else {
-                    console::error_1(&"Element cannot be converted to HtmlElement".into());
-                }
-                Ok(())
-            }
+fn adapt_style(style: &Style, node: &Element) -> Result<(), JsValue> {
+    if let Some(node) = node.dyn_ref::<HtmlElement>() {
+        let css_style = node.style();
+        for (property, value) in &style.0 {
+            css_style.set_property(property, value)?;
         }
-    };
+    } else {
+        console::error_1(&"Element cannot be converted to HtmlElement".into());
+    }
+    Ok(())
 }
 
-impl_parseAttrExpr_Style!(&Style);
-impl_parseAttrExpr_Style!(Style);
+impl ParseAttrExpr for Style {
+    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+        adapt_style(&self, node)
+    }
+}
+
+impl ParseAttrExpr for &Style {
+    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+        adapt_style(self, node)
+    }
+}
 
 //////////////////////////////////////////////////////////// Tests
 

@@ -5,35 +5,42 @@ use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js
 
 use crate::{
     signals::{AsyncSignal, Signal, SyncSignal, signal},
-    templates::{Ctx, ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx, Style},
+    templates::{Ctx, JsHtmlConnect, ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx, Style},
     utils::doc,
 };
 
 //////////////////////////////////////////////////////////// Parse attribute
 
-macro_rules! impl_ParseAttrCtx_adapt {
-    () => {
-        fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
-            // create a new signal that changes the value of the attribute at need
-            let weak_node = WeakRef::new(node);
-            let attr_str = attr.to_string();
+fn adapt_signal_string<I, F, N, T>(
+    signal: Signal<I, F, N, T>,
+    node: &Element,
+    attr: &str,
+    ctx: &mut Ctx,
+) -> Result<(), JsValue>
+where
+    N: AsRef<str> + 'static,
+    F: 'static,
+    I: 'static,
+    T: 'static,
+{
+    // create a new signal that changes the value of the attribute at need
+    let weak_node = WeakRef::new(node);
+    let attr_str = attr.to_string();
 
-            let signal = signal!(
-                |v: &str| {
-                    if let Some(node) = weak_node.deref() {
-                        if let Err(e) = node.set_attribute(attr_str.as_str(), v) {
-                            console::error_1(&e);
-                        }
-                    }
-                },
-                self
-            );
+    let signal = signal!(
+        |v: &N| {
+            if let Some(node) = weak_node.deref() {
+                if let Err(e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
+                    console::error_1(&e);
+                }
+            }
+        },
+        signal
+    );
 
-            // register the signal to the node lifecycle
-            ctx.register_value(signal);
-            Ok(())
-        }
-    };
+    // register the signal to the node lifecycle
+    ctx.register_value(signal);
+    Ok(())
 }
 
 macro_rules! impl_ParseAttrCtx_adapt_per_type {
@@ -43,7 +50,9 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            impl_ParseAttrCtx_adapt!();
+            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+                adapt_signal_string(self, node, attr, ctx)
+            }
         }
 
         impl<F, I> ParseAttrCtx for Signal<I, F, $t, AsyncSignal>
@@ -51,7 +60,9 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            impl_ParseAttrCtx_adapt!();
+            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+                adapt_signal_string(self, node, attr, ctx)
+            }
         }
     };
 }
@@ -65,14 +76,10 @@ impl_ParseAttrCtx_adapt_per_type!(&'static str);
 /// Internal function of signals that resolve to nodes
 fn resolve_signal(
     new_node: &Node,
-    weak_start: &WeakRef<Comment>,
-    weak_end: &WeakRef<Comment>,
-    weak_node: &WeakRef<Node>,
+    comment_start: Comment,
+    comment_end: Node,
+    parent: Node,
 ) -> Option<()> {
-    let comment_start = weak_start.deref()?;
-    let comment_end = weak_end.deref().map(Node::from)?;
-    let parent = weak_node.deref()?;
-
     // step 1: remove everything between start and end
     loop {
         // if the next sibling is missing or is equal to next, we stop!
@@ -95,31 +102,41 @@ fn resolve_signal(
     None
 }
 
-macro_rules! impl_ParseNodeCtx_adapt {
-    () => {
-        fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
-            let comment_start = doc()?.create_comment("[");
-            let comment_end = doc()?.create_comment("]");
-            node.append_child(&comment_start)?;
-            node.append_child(&comment_end)?;
+fn adapt_signal_node<I, F, N, T>(
+    signal: Signal<I, F, N, T>,
+    node: &Node,
+    ctx: &mut Ctx,
+) -> Result<(), JsValue>
+where
+    F: 'static,
+    I: 'static,
+    T: 'static,
+    N: AsRef<Node> + 'static,
+{
+    let comment_start = doc()?.create_comment("[");
+    let comment_end = doc()?.create_comment("]");
+    node.append_child(&comment_start)?;
+    node.append_child(&comment_end)?;
 
-            let weak_node = WeakRef::new(node);
-            let weak_start = WeakRef::new(&comment_start);
-            let weak_end = WeakRef::new(&comment_end);
+    let weak_node = WeakRef::new(node);
+    let weak_start = WeakRef::new(&comment_start);
+    let weak_end = WeakRef::new(&comment_end);
 
-            let signal = signal!(
-                |new_node: &Node| {
-                    // we don't care of expanding the result here
-                    resolve_signal(new_node, &weak_start, &weak_end, &weak_node);
-                },
-                self
-            );
+    let signal = signal!(
+        |new_node: &N| -> Option<()> {
+            let comment_start = weak_start.deref()?;
+            let comment_end = weak_end.deref().map(Node::from)?;
+            let parent = weak_node.deref()?;
 
-            // register the signal to the node lifecycle
-            ctx.register_value(signal);
-            Ok(())
-        }
-    };
+            // we don't care of expanding the result here
+            resolve_signal(new_node.as_ref(), comment_start, comment_end, parent)
+        },
+        signal
+    );
+
+    // register the signal to the node lifecycle
+    ctx.register_value(signal);
+    Ok(())
 }
 
 macro_rules! impl_ParseNodeCtx_nodes {
@@ -129,7 +146,9 @@ macro_rules! impl_ParseNodeCtx_nodes {
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            impl_ParseNodeCtx_adapt!();
+            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+                adapt_signal_node(self, node, ctx)
+            }
         }
 
         impl<F, I> ParseNodeCtx for Signal<I, F, $t, AsyncSignal>
@@ -137,7 +156,9 @@ macro_rules! impl_ParseNodeCtx_nodes {
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            impl_ParseNodeCtx_adapt!();
+            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+                adapt_signal_node(self, node, ctx)
+            }
         }
     };
 }
@@ -145,33 +166,39 @@ macro_rules! impl_ParseNodeCtx_nodes {
 impl_ParseNodeCtx_nodes!(Node);
 impl_ParseNodeCtx_nodes!(DocumentFragment);
 impl_ParseNodeCtx_nodes!(Element);
+impl_ParseNodeCtx_nodes!(JsHtmlConnect);
 
 //////////////////////////////////////////////////////////// Style
 
-macro_rules! impl_ParseAttrExprCtx_signal {
-    () => {
-        fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
-            let node = node.clone().dyn_into::<HtmlElement>()?;
-            let weak_node = WeakRef::new(&node);
+fn adapt_signal_style<I, F, T>(
+    signal: Signal<I, F, Style, T>,
+    node: &Element,
+    ctx: &mut Ctx,
+) -> Result<(), JsValue>
+where
+    F: 'static,
+    I: 'static,
+    T: 'static,
+{
+    let node = node.clone().dyn_into::<HtmlElement>()?;
+    let weak_node = WeakRef::new(&node);
 
-            let signal = signal!(
-                |sig_style: &Style| {
-                    if let Some(node) = weak_node.deref() {
-                        let node_style = node.style();
-                        for (property, value) in sig_style.map() {
-                            if let Err(e) = node_style.set_property(property, value) {
-                                console::error_1(&e);
-                            }
-                        }
+    let signal = signal!(
+        |sig_style: &Style| {
+            if let Some(node) = weak_node.deref() {
+                let node_style = node.style();
+                for (property, value) in sig_style.map() {
+                    if let Err(e) = node_style.set_property(property, value) {
+                        console::error_1(&e);
                     }
-                },
-                self
-            );
+                }
+            }
+        },
+        signal
+    );
 
-            ctx.register_value(signal);
-            Ok(())
-        }
-    };
+    ctx.register_value(signal);
+    Ok(())
 }
 
 impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, SyncSignal>
@@ -179,7 +206,9 @@ where
     F: Fn(I) -> Style + 'static,
     I: 'static,
 {
-    impl_ParseAttrExprCtx_signal!();
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+        adapt_signal_style(self, node, ctx)
+    }
 }
 
 impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, AsyncSignal>
@@ -187,7 +216,9 @@ where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,
 {
-    impl_ParseAttrExprCtx_signal!();
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+        adapt_signal_style(self, node, ctx)
+    }
 }
 
 //////////////////////////////////////////////////////////// Tests
