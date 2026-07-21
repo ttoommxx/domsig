@@ -257,9 +257,8 @@ mod tests {
     #[wasm_bindgen_test]
     async fn root_async() {
         let signal = async_signal!(9 => async |t| format!("{t}px")).await;
-        let _signal = signal.clone();
         let ctx = &mut Ctx::new();
-        let frag = html!(ctx => <p height=_signal>"text"</p>);
+        let frag = html!(ctx => <p height={ signal.clone() }>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("9px"));
@@ -270,8 +269,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn root_multiple() {
         let signal = async_signal!(2 => async |t| t * 2).await;
-        let _signal = signal.clone();
-        let signal2 = async_signal!(async |s| format!("{s}px"), _signal).await;
+        let signal2 = async_signal!(async |s| format!("{s}px"), signal).await;
         let ctx = &mut Ctx::new();
         let frag = html!(ctx => <p width=signal2>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
@@ -344,7 +342,7 @@ mod tests {
         });
 
         let ctx = &mut Ctx::new();
-        let frag = html!(ctx => <img style="opacity: 0.2;" {signal.clone()}/>);
+        let frag = html!(ctx => <img style="opacity: 0.2;" { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
@@ -390,7 +388,7 @@ mod tests {
         });
 
         let ctx = &mut Ctx::new();
-        let frag = html!(ctx => <img {signal.clone()}/>);
+        let frag = html!(ctx => <img { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));

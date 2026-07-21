@@ -73,7 +73,6 @@ where
 //////////////////////////////////////////////////////////// Macro
 
 /// Create a new signal. Each signal starts with
-/// - optional {@async} if the provided function needs to be awaited, followed by either:
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
 ///
@@ -86,21 +85,25 @@ where
 /// let signal_1 = signal!(|| 0_u32);
 /// let signal_2 = signal!(|a: &u32| a+1, signal_1);
 /// let signal_3 = signal!(1_i32 => |j| j*2);
+/// let signal_4 = signal!(|a: &u32, b: &i32| *a as i32 - b, signal_2, signal_3);
 /// ```
 ///
 /// Sync and async signals can be combined at will.
 ///
 /// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
 /// tie them to the lifetime of another object if they don't have children.
-/// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
+/// The framework takes care of this when using them within `html!`,
+/// otherwise it is recommended to use `Ctx::register_value`.
 #[macro_export]
 macro_rules! __signal {
     ($input:expr => $callback:expr) => {
         $crate::signals::Signal::sync_new($callback, $input)
     };
 
-    ($callback:expr $(, $sig:expr)*) => {{
+    ($callback:expr $(, $sig:ident)*) => {{
         use $crate::signals::{Signal, WeakSignal};
+
+        $( let $sig = $sig.clone(); )*
 
         let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
             $( $sig.clone().into_callback_add_dependencies() ,)*
@@ -144,9 +147,8 @@ mod tests {
     #[wasm_bindgen_test]
     fn dependency_diamond() {
         let sig_root = signal!(|| 1_u32);
-        let _sig_root = sig_root.clone();
         let sig_1 = signal!(|t: &u32| t + 1, sig_root);
-        let sig_2 = signal!(|t: &u32| t + 3, _sig_root);
+        let sig_2 = signal!(|t: &u32| t + 3, sig_root);
         let sig_leaf = signal!(|t1: &u32, t2: &u32| t1 + t2, sig_1, sig_2);
 
         assert_eq!(*sig_leaf.get(), 6);
@@ -167,20 +169,9 @@ mod tests {
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
         let sig_root = signal!(|| 1);
-
-        let sig_root_clone = sig_root.clone();
-        let sig_der_1 = signal!(|c: &i32| *c, sig_root_clone);
-
-        let sig_root_clone2 = sig_root.clone();
-        let sig_der_2 = signal!(|c: &i32| { -*c }, sig_root_clone2);
-
-        let sig_der_1_clone = sig_der_1.clone();
-        let sig_der_2_clone = sig_der_2.clone();
-        let _sig_leaf = signal!(
-            |c1: &i32, c2: &i32| { *c1 + *c2 },
-            sig_der_1_clone,
-            sig_der_2_clone
-        );
+        let sig_der_1 = signal!(|c: &i32| *c, sig_root);
+        let sig_der_2 = signal!(|c: &i32| { -*c }, sig_root);
+        let _sig_leaf = signal!(|c1: &i32, c2: &i32| { *c1 + *c2 }, sig_der_1, sig_der_2);
         let runs = Rc::new(RefCell::new(0));
         let _runs = runs.clone();
 

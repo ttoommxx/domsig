@@ -81,10 +81,8 @@ mod tests {
     #[wasm_bindgen_test]
     fn batch_jobs() {
         let s1 = signal!(0_i32 => |i| i+1);
-        let _s1 = s1.clone();
-        let s2_1 = signal!(|i| i + 1, _s1);
-        let _s1 = s1.clone();
-        let s2_2 = signal!(|i| i + 1, _s1);
+        let s2_1 = signal!(|i| i + 1, s1);
+        let s2_2 = signal!(|i| i + 1, s1);
         let n_execution = Rc::new(RefCell::new(0));
         let _n_execution = n_execution.clone();
         let _s3 = signal!(|_i, _j| _n_execution.borrow_mut().add_assign(1), s2_1, s2_2);
@@ -102,12 +100,10 @@ mod tests {
     async fn schedule_together() {
         let r1 = signal!(0_isize => |i| i-1);
         let r2 = signal!(0_isize => |i| i+1);
-        let _r1 = r1.clone();
-        let _r2 = r2.clone();
         let count = Rc::new(RefCell::new(0));
         let _count = count.clone();
 
-        let _r3 = signal!(|_, _| _count.borrow_mut().add_assign(1), _r1, _r2);
+        let _r3 = signal!(|_, _| _count.borrow_mut().add_assign(1), r1, r2);
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run
@@ -128,12 +124,10 @@ mod tests {
     async fn schedule_together_async() {
         let r1 = async_signal!(0_isize => async |i| i-1).await;
         let r2 = async_signal!(0_isize => async |i| i+1).await;
-        let _r1 = r1.clone();
-        let _r2 = r2.clone();
         let count = Rc::new(RefCell::new(0));
         let _count = count.clone();
 
-        let _r3 = signal!(|_, _| _count.borrow_mut().add_assign(1), _r1, _r2);
+        let _r3 = signal!(|_, _| _count.borrow_mut().add_assign(1), r1, r2);
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run

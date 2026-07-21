@@ -86,7 +86,6 @@ where
 //////////////////////////////////////////////////////////// Macro
 
 /// Create a new async signal. Each signal starts with
-/// - optional {@async} if the provided function needs to be awaited, followed by either:
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
 ///
@@ -97,9 +96,11 @@ where
 ///
 /// ```
 /// async {
-///     let signal_1 = signal!(async || 1_u32).await;
-///     let signal_2 = signal!(@async "tommaso_n" => async |s| s.to_string()).await;
-///     let signal_3 = signal!(@async |n: u32, name: String| format!("{name}_{n}"), signal_1, signal_2);
+///     let signal_1 = async_signal!(async || 1_u32).await;
+///     let signal_2 = async_signal!("tommaso_n" => async |s| s.to_string()).await;
+///     let signal_3 = async_signal!(
+///         async |n: &u32, name: &str| format!("{name}_{n}"), signal_1, signal_2
+///     );
 /// }
 /// ```
 ///
@@ -107,15 +108,18 @@ where
 ///
 /// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
 /// tie them to the lifetime of another object if they don't have children.
-/// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
+/// The framework takes care of this when using them within `html!`,
+/// otherwise it is recommended to use `Ctx::register_value`.
 #[macro_export]
 macro_rules! __async_signal {
     ($input:expr => $callback:expr) => {
         $crate::signals::Signal::async_new($callback, $input)
     };
 
-    ($callback:expr $(, $sig:expr)*) => { async {
+    ($callback:expr $(, $sig:ident)*) => { async {
         use $crate::signals::{Signal, WeakSignal};
+
+        $( let $sig = $sig.clone(); )*
 
         let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
             $( $sig.clone().into_callback_add_dependencies() ,)*
@@ -178,8 +182,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn diamond_shape() {
         let r1 = async_signal!( 0_u32 => async |v| v + 1).await;
-        let _r1 = r1.clone();
-        let r2 = async_signal!(async |b: &u32| b + 1, _r1).await;
+        let r2 = async_signal!(async |b: &u32| b + 1, r1).await;
         let r3 = async_signal!(async |b: &u32| format!("{}", b + 3), r1).await;
         let r4 = async_signal!(async |c: &u32, d: &str| format!("{} {}", c, d), r2, r3).await;
 
@@ -189,8 +192,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn retrigger() {
         let r1 = async_signal!( 0_u32 => async |v| v + 1).await;
-        let _r1 = r1.clone();
-        let r2 = async_signal!(async |t: &u32| t * 2, _r1).await;
+        let r2 = async_signal!(async |t: &u32| t * 2, r1).await;
 
         assert_eq!(*r2.get(), 2);
 
@@ -203,13 +205,12 @@ mod tests {
     #[wasm_bindgen_test]
     async fn latest_wins() {
         let r1 = signal!(0_usize => |i| i);
-        let _r1 = r1.clone();
         let r2 = async_signal!(
             async |&i| {
                 yield_ev(i).await;
                 i
             },
-            _r1
+            r1
         )
         .await;
 
