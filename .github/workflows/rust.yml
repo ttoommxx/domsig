@@ -17,11 +17,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
-        working-directory: ./jsPlusRust
+        working-directory: ./jrsPlus
         run: cargo fmt --check
 
       - name: Run cargo check
-        working-directory: ./jsPlusRust
+        working-directory: ./jrsPlus
         run: cargo check --locked
 
   build:
@@ -48,9 +48,9 @@ jobs:
         run: cargo install wasm-pack
 
       - name: Run cargo tests in ${{ matrix.name }}
-        working-directory: ./jsPlusRust
+        working-directory: ./jrsPlus
         run: wasm-pack test ${{ matrix.browser_flag }} --headless
 
       - name: Build cargo in ${{ matrix.name }}
-        working-directory: ./jsPlusRust
+        working-directory: ./jrsPlus
         run: wasm-pack build --target web

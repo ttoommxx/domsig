@@ -1,5 +1,5 @@
 [package]
-name = "js_plus_rust"
+name = "jrs_plus"
 version = "0.2.0"
 edition = "2024"
 

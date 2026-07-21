@@ -20,13 +20,16 @@ jobs:
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.5.x
+          deno-version: v2.9.x
 
       - name: Verify formatting
+        working-directory: ./jsPlus
         run: deno fmt --check
 
       - name: Run linter
+        working-directory: ./jsPlus
         run: deno lint
 
       - name: Run tests
+        working-directory: ./jsPlus
         run: deno test --quiet

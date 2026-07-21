@@ -3,7 +3,7 @@ import { NodeFilter, parseHTML } from "linkedom";
 // MOCK THE GLOBALS
 
 /**
- * @typedef {import("../jsPlus/jsPlus.js")} jsPlus
+ * @typedef {import("../jsPlus.js")} jsPlus
  */
 
 /**
@@ -47,7 +47,7 @@ Deno.test.beforeAll(async function setupGlobals() {
 	globalThis.Node = Node;
 	globalThis.NodeFilter = NodeFilter;
 
-	const module = await import("../jsPlus/jsPlus.js");
+	const module = await import("../jsPlus.js");
 	Object.assign(jsPlus, module);
 });
 
