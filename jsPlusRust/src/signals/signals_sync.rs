@@ -70,6 +70,53 @@ where
     }
 }
 
+//////////////////////////////////////////////////////////// Macro
+
+/// Create a new signal. Each signal starts with
+/// - optional {@async} if the provided function needs to be awaited, followed by either:
+/// - {function}, {signal1}, {signal2}, ... (derived signals)
+/// - {initial value} => {function} (root signals)
+///
+/// The function should accept one argument per parent signal, whose type (which has to be specified),
+/// is a reference to the type. For example
+///
+/// # Examples
+///
+/// ```
+/// let signal_1 = signal!(|| 0_u32);
+/// let signal_2 = signal!(|a: &u32| a+1, signal_1);
+/// let signal_3 = signal!(1_i32 => |j| j*2);
+/// ```
+///
+/// Sync and async signals can be combined at will.
+///
+/// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
+/// tie them to the lifetime of another object if they don't have children.
+/// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
+#[macro_export]
+macro_rules! __signal {
+    ($input:expr => $callback:expr) => {
+        $crate::signals::Signal::sync_new($callback, $input)
+    };
+
+    ($callback:expr $(, $sig:expr)*) => {{
+        use $crate::signals::{Signal, WeakSignal};
+
+        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
+            $( $sig.clone().into_callback_add_dependencies() ,)*
+        ];
+
+        let callback = move |_: ()| ($callback)( $( &*$sig.get(), )* );
+        let signal = Signal::sync_new(callback, ());
+
+        signal.add_as_dependency(add_deps);
+
+        signal
+    }};
+}
+
+pub use __signal as signal;
+
 //////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
@@ -120,11 +167,14 @@ mod tests {
     #[wasm_bindgen_test]
     async fn dependency_multi_no_change() {
         let sig_root = signal!(|| 1);
+
         let sig_root_clone = sig_root.clone();
-        let sig_root_clone2 = sig_root.clone();
         let sig_der_1 = signal!(|c: &i32| *c, sig_root_clone);
-        let sig_der_1_clone = sig_der_1.clone();
+
+        let sig_root_clone2 = sig_root.clone();
         let sig_der_2 = signal!(|c: &i32| { -*c }, sig_root_clone2);
+
+        let sig_der_1_clone = sig_der_1.clone();
         let sig_der_2_clone = sig_der_2.clone();
         let _sig_leaf = signal!(
             |c1: &i32, c2: &i32| { *c1 + *c2 },

@@ -232,7 +232,7 @@ mod tests {
     use web_sys::{Element, HtmlElement};
 
     use crate::{
-        signals::{Scheduler, signal},
+        signals::{Scheduler, async_signal, signal},
         templates::{Ctx, html, style},
         utils::{
             doc,
@@ -256,7 +256,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_async() {
-        let signal = signal!(@async 9 => async |t| format!("{t}px")).await;
+        let signal = async_signal!(9 => async |t| format!("{t}px")).await;
         let _signal = signal.clone();
         let ctx = &mut Ctx::new();
         let frag = html!(ctx => <p height=_signal>"text"</p>);
@@ -269,9 +269,9 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn root_multiple() {
-        let signal = signal!(@async 2 => async |t| t * 2).await;
+        let signal = async_signal!(2 => async |t| t * 2).await;
         let _signal = signal.clone();
-        let signal2 = signal!(@async async |s| format!("{s}px"), _signal).await;
+        let signal2 = async_signal!(async |s| format!("{s}px"), _signal).await;
         let ctx = &mut Ctx::new();
         let frag = html!(ctx => <p width=signal2>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();

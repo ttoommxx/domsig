@@ -74,7 +74,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::signals::{Scheduler, signal};
+    use crate::signals::{Scheduler, async_signal, signal};
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -126,8 +126,8 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn schedule_together_async() {
-        let r1 = signal!(@async 0_isize => async |i| i-1).await;
-        let r2 = signal!(@async 0_isize => async |i| i+1).await;
+        let r1 = async_signal!(0_isize => async |i| i-1).await;
+        let r2 = async_signal!(0_isize => async |i| i+1).await;
         let _r1 = r1.clone();
         let _r2 = r2.clone();
         let count = Rc::new(RefCell::new(0));

@@ -1,7 +1,7 @@
 use std::any::type_name;
 
-use wasm_bindgen::{JsCast, JsValue, closure::Closure};
-use web_sys::{DocumentFragment, Element, Event, Node, console};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::ScopedClosure};
+use web_sys::{DocumentFragment, Element, Event, Node, console, js_sys::WeakRef};
 
 use crate::{
     templates::{Ctx, JsHtmlConnect},
@@ -151,6 +151,29 @@ impl_into_attribute!(String);
 
 /////////////// CALLBACKS
 
+/// When the component disconnects we add a cleanup that removes the closure from the node.
+/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
+fn register_closure_cleanup(
+    ctx: &Ctx,
+    node: &Node,
+    attr: &str,
+    closure: ScopedClosure<'static, dyn FnMut(Event) + 'static>,
+) {
+    let node = WeakRef::new(node);
+    let attr = attr.to_string();
+    ctx.register_callback(move || {
+        move || {
+            let closure = closure.as_ref().unchecked_ref();
+            if let Some(node) = node.deref() {
+                let res = node.remove_event_listener_with_callback(&attr, closure);
+                if let Err(e) = res {
+                    console::error_1(&e);
+                };
+            }
+        }
+    });
+}
+
 struct EvenListenerInput<T>(T);
 
 impl<F, T> ParseAttrCtx<EvenListenerInput<T>> for F
@@ -168,7 +191,8 @@ where
         });
 
         node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-        ctx.register_value(closure);
+
+        register_closure_cleanup(ctx, node, attr, closure);
         Ok(())
     }
 }
@@ -183,7 +207,8 @@ where
         let closure = Closure::own(move |_: Event| self());
 
         node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-        ctx.register_value(closure);
+
+        register_closure_cleanup(ctx, node, attr, closure);
         Ok(())
     }
 }
@@ -323,7 +348,7 @@ macro_rules! __H_nodes {
         $crate::__H_attributes!($(@$ctx,)? [node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
-    // CONTENT (passed by reference)
+    // CONTENT (passed by value)
     (
         $(@$ctx:expr,)?
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
@@ -375,7 +400,7 @@ macro_rules! __H_attributes {
         $crate::__H_attributes!($(@$ctx,)? [$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
-    // ATTRIBUTE EXPR (pass by reference)
+    // ATTRIBUTE EXPR (pass by value)
     (
         $(@$ctx:expr,)?
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],

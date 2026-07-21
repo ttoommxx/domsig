@@ -64,6 +64,8 @@ fn new_JsHtmlConnect_future<T>(future: Task<'static, T>) -> JsHtmlConnect
 where
     T: ParseNode + 'static,
 {
+    // TODO: maybe it's ok to replace with here - because the component is owned by a document fragment..?
+
     let closure = ScopedClosure::once(|elem: JsHtmlConnect| {
         spawn_local(async move {
             let value = future.await;

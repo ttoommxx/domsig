@@ -20,7 +20,10 @@ impl LifeCycleCallback for () {
     }
 }
 
-impl<F: FnOnce() + 'static> LifeCycleCallback for F {
+impl<F> LifeCycleCallback for F
+where
+    F: FnOnce() + 'static,
+{
     fn adapt(self) -> Option<Box<dyn FnOnce()>> {
         Some(Box::new(self))
     }

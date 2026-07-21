@@ -6,6 +6,56 @@ use std::{
 
 use crate::signals::Scheduler;
 
+//////////////////////////////////////////////////////////// Signal
+
+pub struct Signal<I, F, R, T>(pub(crate) Rc<SignalInternal<I, F, R, T>>);
+
+impl<I, F, R, T> Clone for Signal<I, F, R, T> {
+    fn clone(&self) -> Self {
+        Signal(self.0.clone())
+    }
+}
+
+impl<I, F, R, T> Signal<I, F, R, T> {
+    /// Get the current element
+    #[inline]
+    pub fn get(&self) -> Rc<R> {
+        self.0.result.borrow().clone()
+    }
+
+    /// Create a new element wrapper
+    pub(crate) fn new(callback: F, result: R, type_attr: T) -> Self {
+        Self(Rc::new(SignalInternal {
+            _input_marker: PhantomData,
+            callback,
+            result: RefCell::new(Rc::new(result)),
+            dependencies: RefCell::new(Vec::new()),
+            type_attr,
+        }))
+    }
+
+    /// Turn the signal in a callback that adds to its dependencies
+    pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
+        Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
+    }
+
+    /// Register derived signal to parents (the derived signal is always of type I=())
+    pub(crate) fn add_as_dependency<const N: usize>(
+        &self,
+        parents: [Box<dyn FnOnce(WeakSignal)>; N],
+    ) where
+        SignalInternal<I, F, R, T>: SignalTrait,
+        I: 'static,
+        F: 'static,
+        R: 'static,
+        T: 'static,
+    {
+        for add_dep in parents {
+            add_dep(Rc::downgrade(&self.0) as WeakSignal);
+        }
+    }
+}
+
 //////////////////////////////////////////////////////////// Internal structure of signals
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
@@ -60,6 +110,8 @@ where
     }
 }
 
+//////////////////////////////////////////////////////////// Internal trait
+
 /// This trait is implemented on Synchronous and Asynchronous signals.
 ///
 /// It optionally returns a future if the signal is async.
@@ -71,8 +123,6 @@ pub(crate) trait SignalTrait {
     /// and the signal should be pushed to the execution array.
     fn try_queue(self: Rc<Self>, sched: &Scheduler);
 }
-
-//////////////////////////////////////////////////////////// Weak and dynamic signals
 
 /// Weak signals are simply signals that hold a weak reference to SignalInternal
 ///

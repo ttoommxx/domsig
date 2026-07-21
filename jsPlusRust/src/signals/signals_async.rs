@@ -83,6 +83,55 @@ where
     }
 }
 
+//////////////////////////////////////////////////////////// Macro
+
+/// Create a new async signal. Each signal starts with
+/// - optional {@async} if the provided function needs to be awaited, followed by either:
+/// - {function}, {signal1}, {signal2}, ... (derived signals)
+/// - {initial value} => {function} (root signals)
+///
+/// The function should accept one argument per parent signal, whose type (which has to be specified),
+/// is a reference to the type. For example
+///
+/// # Examples
+///
+/// ```
+/// async {
+///     let signal_1 = signal!(async || 1_u32).await;
+///     let signal_2 = signal!(@async "tommaso_n" => async |s| s.to_string()).await;
+///     let signal_3 = signal!(@async |n: u32, name: String| format!("{name}_{n}"), signal_1, signal_2);
+/// }
+/// ```
+///
+/// Sync and async signals can be combined at will.
+///
+/// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
+/// tie them to the lifetime of another object if they don't have children.
+/// The framework takes care of this when using them within `html`, otherwise it is recommended to use `Ctx::register_value`.
+#[macro_export]
+macro_rules! __async_signal {
+    ($input:expr => $callback:expr) => {
+        $crate::signals::Signal::async_new($callback, $input)
+    };
+
+    ($callback:expr $(, $sig:expr)*) => { async {
+        use $crate::signals::{Signal, WeakSignal};
+
+        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
+            $( $sig.clone().into_callback_add_dependencies() ,)*
+        ];
+
+        let callback = async move |_: ()| ($callback)( $( &*$sig.get(), )* ).await;
+        let signal = Signal::async_new(callback, ()).await;
+
+        signal.add_as_dependency(add_deps);
+
+        signal
+    }};
+}
+
+pub use __async_signal as async_signal;
+
 //////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
@@ -91,7 +140,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{
-        signals::{Scheduler, signal},
+        signals::{Scheduler, async_signal, signal},
         utils::tests::yield_ev,
     };
 
@@ -99,7 +148,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn one_async() {
-        let resource = signal!(@async async || {
+        let resource = async_signal!(async || {
             yield_ev(2).await;
             5
         })
@@ -112,11 +161,11 @@ mod tests {
     #[wasm_bindgen_test]
     async fn two_async() {
         let (r1, r2) = join!(
-            signal!(@async async || {
+            async_signal!(async || {
                 yield_ev(2).await;
                 5
             }),
-            signal!(@async async || {
+            async_signal!(async || {
                 yield_ev(1).await;
                 3
             })
@@ -128,20 +177,20 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn diamond_shape() {
-        let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
+        let r1 = async_signal!( 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |b: &u32| b+1, _r1).await;
-        let r3 = signal!(@async async |b: &u32| format!("{}", b+3), r1).await;
-        let r4 = signal!(@async async |c: &u32, d: &str| format!("{} {}",c,d), r2, r3).await;
+        let r2 = async_signal!(async |b: &u32| b + 1, _r1).await;
+        let r3 = async_signal!(async |b: &u32| format!("{}", b + 3), r1).await;
+        let r4 = async_signal!(async |c: &u32, d: &str| format!("{} {}", c, d), r2, r3).await;
 
         assert_eq!(*r4.get(), "2 4");
     }
 
     #[wasm_bindgen_test]
     async fn retrigger() {
-        let r1 = signal!(@async 0_u32 => async |v| v + 1).await;
+        let r1 = async_signal!( 0_u32 => async |v| v + 1).await;
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |t: &u32| t*2, _r1).await;
+        let r2 = async_signal!(async |t: &u32| t * 2, _r1).await;
 
         assert_eq!(*r2.get(), 2);
 
@@ -155,10 +204,13 @@ mod tests {
     async fn latest_wins() {
         let r1 = signal!(0_usize => |i| i);
         let _r1 = r1.clone();
-        let r2 = signal!(@async async |&i| {
-            yield_ev(i).await;
-            i
-        }, _r1)
+        let r2 = async_signal!(
+            async |&i| {
+                yield_ev(i).await;
+                i
+            },
+            _r1
+        )
         .await;
 
         Scheduler::run(|sched| r1.run(3, sched));
