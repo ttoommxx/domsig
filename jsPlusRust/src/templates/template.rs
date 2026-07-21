@@ -254,7 +254,7 @@ impl_into_attribute!(String);
 
 //////////////////////////////////////////////////////////// TEMPLATE
 
-/// Templating declarative macro.
+/// Templating macro.
 ///
 /// It supposed nodes with content and without and comments.
 ///
@@ -282,6 +282,7 @@ macro_rules! __html {
 
 pub use __html as html;
 
+/// Templating macro (try).
 #[macro_export]
 macro_rules! __try_html {
     ($ctx:ident => $($tt:tt)*) => {{

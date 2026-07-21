@@ -41,7 +41,31 @@ impl Ctx {
     ///
     /// Generate component. This method accepts both sync and async functions.
     #[allow(private_interfaces)]
-    pub fn run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
+    pub fn run<F, N>(context_fun: F) -> JsHtmlConnect
+    where
+        F: FnOnce(&Ctx) -> N,
+        N: ParseNode,
+    {
+        Ctx::try_run(context_fun).expect("Context failed to run")
+    }
+
+    /// Entry point (async)
+    ///
+    /// Generate component. This method accepts both sync and async functions.
+    #[allow(private_interfaces)]
+    pub async fn async_run<F, N>(context_fun: F) -> JsHtmlConnect
+    where
+        F: AsyncFnOnce(&Ctx) -> N,
+        N: ParseNode,
+    {
+        Ctx::try_async_run(context_fun)
+            .await
+            .expect("Context failed to run")
+    }
+
+    /// Entry point (try)
+    #[allow(private_interfaces)]
+    pub fn try_run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
     where
         F: FnOnce(&Ctx) -> N,
         N: ParseNode,
@@ -51,11 +75,9 @@ impl Ctx {
         ctx.generate_component(value)
     }
 
-    /// Entry point (async)
-    ///
-    /// Generate component. This method accepts both sync and async functions.
+    /// Entry point (try + async)
     #[allow(private_interfaces)]
-    pub async fn async_run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
+    pub async fn try_async_run<F, N>(context_fun: F) -> Result<JsHtmlConnect, JsValue>
     where
         F: AsyncFnOnce(&Ctx) -> N,
         N: ParseNode,
@@ -142,7 +164,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn simple_component() {
-        let component = Ctx::run(|_| html!(<p>"ciao ciao"</p>)).unwrap();
+        let component = Ctx::run(|_| html!(<p>"ciao ciao"</p>));
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -156,7 +178,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn nested_component() {
-        let component = Ctx::run(|_| Ctx::run(|_| html!(<p>"ciao ciao"</p>)).unwrap()).unwrap();
+        let component = Ctx::run(|_| Ctx::run(|_| html!(<p>"ciao ciao"</p>)));
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -176,9 +198,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn async_component() {
-        let component = Ctx::async_run(async |_| html!(<div>"well.."</div>))
-            .await
-            .unwrap();
+        let component = Ctx::async_run(async |_| html!(<div>"well.."</div>)).await;
         let div = generate_div();
         div.append_child(&component).unwrap();
 
@@ -201,8 +221,7 @@ mod tests {
             ctx.register_callback(move || {
                 _res.replace(true);
             });
-        })
-        .unwrap();
+        });
 
         generate_div().append_child(&component).unwrap();
 
@@ -228,8 +247,7 @@ mod tests {
                     *v = 2;
                 }
             });
-        })
-        .unwrap();
+        });
 
         generate_div().append_child(&component).unwrap();
 
@@ -247,8 +265,7 @@ mod tests {
                     *_cleaned.borrow_mut() = true;
                 }
             });
-        })
-        .unwrap();
+        });
 
         let div = generate_div();
         div.append_child(&component).unwrap();
@@ -279,8 +296,7 @@ mod tests {
                     *v = 2;
                 }
             });
-        })
-        .unwrap();
+        });
 
         let div = generate_div();
         div.append_child(&component).unwrap();
@@ -308,8 +324,7 @@ mod tests {
 
         let component = Ctx::run(move |ctx| {
             ctx.register_value(val);
-        })
-        .unwrap();
+        });
 
         let div = generate_div();
         div.append_child(&component).unwrap();
