@@ -1,8 +1,65 @@
 use std::{any::Any, cell::RefCell};
 
-use wasm_bindgen::{JsValue, prelude::ScopedClosure};
+use wasm_bindgen::{
+    JsValue,
+    prelude::{ScopedClosure, wasm_bindgen},
+};
+use web_sys::{Element, HtmlElement, Node};
 
-use crate::templates::{JsHtmlConnect, ParseNode, try_html};
+use crate::templates::{ParseNode, try_html};
+
+//////////////////////////////////////////////////////////// Web component
+
+#[wasm_bindgen(inline_js = r#"
+export class JsHtmlConnect extends HTMLElement {
+    #onconnect;
+    #ondisconnect;
+
+    constructor(onconnect) {
+        super();
+        this.style.setProperty("display", "none", "important");
+        this.setAttribute("role", "none");
+
+        this.#onconnect = onconnect;
+        this.#ondisconnect = null;
+    }
+
+    connectedCallback() {
+        if (this.#onconnect != null) {
+            const _onconnect = this.#onconnect;
+            this.#onconnect = null;
+            this.#ondisconnect = _onconnect(this);
+        }
+    }
+
+    disconnectedCallback() {
+        if (this.#ondisconnect != null) {
+            const _ondisconnect = this.#ondisconnect;
+            this.#ondisconnect = null;
+            _ondisconnect(this);
+        }
+    }
+}
+
+customElements.define("jsplus-connect", JsHtmlConnect);
+"#)]
+extern "C" {
+    #[wasm_bindgen(
+        extends = HtmlElement,
+        extends = Element,
+        extends = Node,
+        js_name = "JsHtmlConnect"
+    )]
+    pub(crate) type JsHtmlConnect;
+
+    #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
+    pub(crate) fn new(
+        closure: ScopedClosure<
+            'static,
+            dyn FnMut(JsHtmlConnect) -> Option<ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>>,
+        >,
+    ) -> JsHtmlConnect;
+}
 
 //////////////////////////////////////////////////////////// Callbacks traits
 ///
