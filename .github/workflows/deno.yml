@@ -22,6 +22,10 @@ jobs:
         with:
           deno-version: v2.9.x
 
+      - name: Install packages
+        working-directory: ./jsPlus
+        run: deno install
+
       # - name: Verify formatting
       #   working-directory: ./jsPlus
       #   run: deno fmt --check
