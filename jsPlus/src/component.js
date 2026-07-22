@@ -13,45 +13,45 @@ let _DEBUG_COUNT = 0;
  * @param {string} action action to pass, the supported ones are: add, delete, update
  */
 function _debug_send(node, action, exec_time = -1) {
-  if (exec_time >= 0) {
-    METADATA.get(node).exec_time = exec_time;
-  }
+	if (exec_time >= 0) {
+		METADATA.get(node).exec_time = exec_time;
+	}
 
-  if (_IS_DEBUG_OPEN) {
-    const origin_node = action === "remove" ? document : node;
-    origin_node.dispatchEvent(
-      new CustomEvent("_$_dom_info", {
-        detail: { action, ...METADATA.get(node) },
-        bubbles: true,
-        composed: true, // so that it can cross shadown dom and get to document
-      }),
-    );
-  }
+	if (_IS_DEBUG_OPEN) {
+		const origin_node = action === "remove" ? document : node;
+		origin_node.dispatchEvent(
+			new CustomEvent("_$_dom_info", {
+				detail: { action, ...METADATA.get(node) },
+				bubbles: true,
+				composed: true, // so that it can cross shadown dom and get to document
+			}),
+		);
+	}
 }
 
 // when receiving a request from the extension, send over every node present
 document.addEventListener("_$_handshake", function ({ detail: { action } }) {
-  if (action === "exists") {
-    log("log", "debug", "Handshake from extension received");
-    // setup the document and send signal to the content.js
-    _IS_DEBUG_OPEN = true;
-    METADATA.set(document, { type: "setup" });
-    _debug_send(document, "add");
-    _IS_DEBUG_OPEN = false;
-  } else if (action === "open" && !_IS_DEBUG_OPEN) {
-    log("debug", "debug", "Opening debug");
-    _IS_DEBUG_OPEN = true;
-    // send a snapshot of the current DOM if the debugging is still closed
-    const iter = document.createNodeIterator(document);
-    let node;
-    while ((node = iter.nextNode())) {
-      // skip document
-      if (METADATA.has(node)) {
-        _debug_send(node, "add");
-      }
-    }
-    // keep the debug open!
-  }
+	if (action === "exists") {
+		log("log", "debug", "Handshake from extension received");
+		// setup the document and send signal to the content.js
+		_IS_DEBUG_OPEN = true;
+		METADATA.set(document, { type: "setup" });
+		_debug_send(document, "add");
+		_IS_DEBUG_OPEN = false;
+	} else if (action === "open" && !_IS_DEBUG_OPEN) {
+		log("debug", "debug", "Opening debug");
+		_IS_DEBUG_OPEN = true;
+		// send a snapshot of the current DOM if the debugging is still closed
+		const iter = document.createNodeIterator(document);
+		let node;
+		while ((node = iter.nextNode())) {
+			// skip document
+			if (METADATA.has(node)) {
+				_debug_send(node, "add");
+			}
+		}
+		// keep the debug open!
+	}
 });
 
 ////////////////////////////////////////////////// COMPONENT
@@ -95,334 +95,338 @@ let _COMPONENT_COUNT = 0;
  * Call with context _$$.state() to define a state from parent.
  */
 function _$$(fun) {
-  if (typeof fun !== "function") {
-    throw new Error("_$$ needs to decorate a function");
-  }
+	if (typeof fun !== "function") {
+		throw new Error("_$$ needs to decorate a function");
+	}
 
-  return function (...args) {
-    const name = `jsplus-${fun.name.toLowerCase()}-${_COMPONENT_COUNT}`;
-    _COMPONENT_COUNT++;
-    if (!customElements.get(name)) {
-      class jsPlusCompSub extends jsPlusComp {
-        constructor(...args) {
-          super(...args);
-        }
-      }
-      customElements.define(name, jsPlusCompSub);
-    }
-    return new (customElements.get(name))(fun, args);
-  };
+	return function (...args) {
+		const name = `jsplus-${fun.name.toLowerCase()}-${_COMPONENT_COUNT}`;
+		_COMPONENT_COUNT++;
+		if (!customElements.get(name)) {
+			class jsPlusCompSub extends jsPlusComp {
+				constructor(...args) {
+					super(...args);
+				}
+			}
+			customElements.define(name, jsPlusCompSub);
+		}
+		return new (customElements.get(name))(fun, args);
+	};
 }
 
 class jsPlusComp extends HTMLElement {
-  #shared = {};
+	#shared = {};
 
-  // render
-  #args;
-  #fun;
+	// render
+	#args;
+	#fun;
 
-  // render internals
-  #cleanups = [];
-  #post_renders = [];
-  #renderStep = "free";
-  #queue_task = [];
+	// render internals
+	#cleanups = [];
+	#post_renders = [];
+	#renderStep = "free";
+	#queue_task = [];
 
-  /**
-   * @param {function(...any): any} fun original function
-   * @param {...any} args arguments
-   */
-  constructor(fun, args) {
-    super();
-    this.style.setProperty("display", "contents", "important");
+	/**
+	 * @param {function(...any): any} fun original function
+	 * @param {...any} args arguments
+	 */
+	constructor(fun, args) {
+		super();
+		this.style.setProperty("display", "contents", "important");
 
-    // GLOBAL ATTRIBUTES
-    METADATA.set(this, {
-      name: fun.name,
-      id: _DEBUG_COUNT++,
-      type: "component",
-    });
+		// GLOBAL ATTRIBUTES
+		METADATA.set(this, {
+			name: fun.name,
+			id: _DEBUG_COUNT++,
+			type: "component",
+		});
 
-    // create trivial arguments when they are not signals
-    this.#args = args.map((arg) =>
-      arg instanceof Signal ? arg : new Signal({ init: arg }),
-    );
-    const state = new StateAPI({
-      component: this,
-      renderStep: () => this.#renderStep,
-      addPostRender: (...args) => this.#addPostRender(...args),
-      addSignal: (...args) => this.#addSignal(...args),
-      shared: this.#shared,
-      findShared: (...args) => this.#findShared(...args),
-    });
-    this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
-  }
+		// create trivial arguments when they are not signals
+		this.#args = args.map((arg) =>
+			arg instanceof Signal ? arg : new Signal({ init: arg })
+		);
+		const state = new StateAPI({
+			component: this,
+			renderStep: () => this.#renderStep,
+			addPostRender: (...args) => this.#addPostRender(...args),
+			addSignal: (...args) => this.#addSignal(...args),
+			shared: this.#shared,
+			findShared: (...args) => this.#findShared(...args),
+		});
+		this.#fun = () => fun.call(state, ...this.#args.map((s) => s.get));
+	}
 
-  connectedCallback() {
-    _debug_send(this, "add");
-    this.#addTask(() => this.#render());
-  }
+	connectedCallback() {
+		_debug_send(this, "add");
+		this.#addTask(() => this.#render());
+	}
 
-  disconnectedCallback() {
-    _debug_send(this, "remove");
-    this.#addTask(() => this.#runCleanups());
-  }
+	disconnectedCallback() {
+		_debug_send(this, "remove");
+		this.#addTask(() => this.#runCleanups());
+	}
 
-  /////////////////////////////////// RENDERING CYCLE
+	/////////////////////////////////// RENDERING CYCLE
 
-  /**
-   * Add tasks to the queue_task. Tasks get executed synchronously.
-   *
-   * **WARNING: be careful to await on this, you might get async-soft-locked**.
-   *
-   * When queue task is set to null, it means that cleanups have already run and the queue is closed.
-   *
-   * @param {...function()} funs
-   */
-  async #addTask(...funs) {
-    if (this.#renderStep === "finished") {
-      throw new Error("Queue task closed, cleanup already run");
-    }
-    if (funs.some((fun) => typeof fun !== "function")) {
-      throw new Error("Tasks need to be functions");
-    }
-    // every time we add a task, we immediately run it
-    const running = this.#queue_task.length > 0;
-    this.#queue_task.push(...funs);
+	/**
+	 * Add tasks to the queue_task. Tasks get executed synchronously.
+	 *
+	 * **WARNING: be careful to await on this, you might get async-soft-locked**.
+	 *
+	 * When queue task is set to null, it means that cleanups have already run and the queue is closed.
+	 *
+	 * @param {...function()} funs
+	 */
+	async #addTask(...funs) {
+		if (this.#renderStep === "finished") {
+			throw new Error("Queue task closed, cleanup already run");
+		}
+		if (funs.some((fun) => typeof fun !== "function")) {
+			throw new Error("Tasks need to be functions");
+		}
+		// every time we add a task, we immediately run it
+		const running = this.#queue_task.length > 0;
+		this.#queue_task.push(...funs);
 
-    // if it's already running, stop
-    if (running) return;
+		// if it's already running, stop
+		if (running) return;
 
-    while (this.#renderStep !== "finished" && this.#queue_task.length) {
-      const task = this.#queue_task[0];
-      try {
-        const r = task.call(this);
-        if (isPromise(r)) await r;
-      } catch (e) {
-        await this.#fallback(e);
-        await this.#runCleanups();
-      }
+		while (this.#renderStep !== "finished" && this.#queue_task.length) {
+			const task = this.#queue_task[0];
+			try {
+				const r = task.call(this);
+				if (isPromise(r)) await r;
+			} catch (e) {
+				await this.#fallback(e);
+				await this.#runCleanups();
+			}
 
-      this.#queue_task.shift();
-    }
-  }
+			this.#queue_task.shift();
+		}
+	}
 
-  /**
-   * Clean up and set queue task to null, which indicates the task scheduler to stop.
-   */
-  async #runCleanups() {
-    this.#renderStep = "cleanup";
+	/**
+	 * Clean up and set queue task to null, which indicates the task scheduler to stop.
+	 */
+	async #runCleanups() {
+		this.#renderStep = "cleanup";
 
-    const cleanup = this.#cleanups.reverse();
-    this.#post_renders = [];
-    this.#cleanups = [];
-    this.#shared = {}; // reset shared states
+		const cleanup = this.#cleanups.reverse();
+		this.#post_renders = [];
+		this.#cleanups = [];
+		this.#shared = {}; // reset shared states
 
-    try {
-      await Promise.all(cleanup.map(promiseWrap));
-    } catch (e) {
-      log("error", "cleanup", e);
-    }
-    this.#renderStep = "finished";
-  }
+		try {
+			await Promise.all(cleanup.map(promiseWrap));
+		} catch (e) {
+			log("error", "cleanup", e);
+		}
+		this.#renderStep = "finished";
+	}
 
-  async #render() {
-    // RENDER PHASE
-    this.#renderStep = "render";
+	async #render() {
+		// RENDER PHASE
+		this.#renderStep = "render";
 
-    let exec_time = performance.now();
-    let new_render = this.#fun();
-    if (isPromise(new_render)) {
-      new_render = await new_render;
-    }
-    exec_time = performance.now() - exec_time;
-    if (new_render != null) this.append(new_render);
-    _debug_send(this, "update", exec_time);
+		let exec_time = performance.now();
+		let new_render = this.#fun();
+		if (isPromise(new_render)) {
+			new_render = await new_render;
+		}
+		exec_time = performance.now() - exec_time;
+		if (new_render != null) this.append(new_render);
+		_debug_send(this, "update", exec_time);
 
-    // POST RENDER PHASE
-    this.#renderStep = "post render";
+		// POST RENDER PHASE
+		this.#renderStep = "post render";
 
-    // if they are sync they run synchronously, one after the other, then they are awaited - no fail here
-    const pr = await Promise.allSettled(this.#post_renders.map(promiseWrap));
-    let err;
-    pr.forEach(({ status, reason, value }) => {
-      if (status === "rejected") {
-        err = reason;
-      } else if (typeof value === "function") {
-        this.#cleanups.push(value.bind(this));
-      } else if (value != null) {
-        log("warn", "post-render", `"${value}" is not a function`);
-      }
-    });
-    if (err) {
-      return Promise.reject(err);
-    } else {
-      this.#renderStep = "free";
-      return Promise.resolve();
-    }
-  }
+		// if they are sync they run synchronously, one after the other, then they are awaited - no fail here
+		const pr = await Promise.allSettled(
+			this.#post_renders.map(promiseWrap),
+		);
+		let err;
+		pr.forEach(({ status, reason, value }) => {
+			if (status === "rejected") {
+				err = reason;
+			} else if (typeof value === "function") {
+				this.#cleanups.push(value.bind(this));
+			} else if (value != null) {
+				log("warn", "post-render", `"${value}" is not a function`);
+			}
+		});
+		if (err) {
+			return Promise.reject(err);
+		} else {
+			this.#renderStep = "free";
+			return Promise.resolve();
+		}
+	}
 
-  /**
-   * Find a parent of component having a fallback and run and replace the component with it.
-   *
-   * If no such parent is found, remove the component itself.
-   *
-   * Returns a rejected promise so to block the flow.
-   *
-   * @param {Error} err
-   */
-  async #fallback(err) {
-    log("error", this.#renderStep, err);
-    this.#renderStep = "failed";
+	/**
+	 * Find a parent of component having a fallback and run and replace the component with it.
+	 *
+	 * If no such parent is found, remove the component itself.
+	 *
+	 * Returns a rejected promise so to block the flow.
+	 *
+	 * @param {Error} err
+	 */
+	async #fallback(err) {
+		log("error", this.#renderStep, err);
+		this.#renderStep = "failed";
 
-    let boundary = jsPlusComp.#findSharedNode(this, "_$$_on_fail");
-    let fallback;
-    if (boundary) {
-      try {
-        const on_fail = boundary.#shared._$$_on_fail;
-        fallback = on_fail.call(this, err);
-        if (isPromise(fallback)) {
-          fallback = await fallback;
-        }
-      } catch (e) {
-        log("error", "error-fallback", e);
-        fallback = null;
-      }
-    } else {
-      log("warn", "error-fallback", "error boundary not found");
-      boundary = this;
-    }
-    // replacing with fallback if it exists
-    log("debug", "error-fallback", "unmounting component");
-    if (fallback != null) {
-      boundary.replaceWith(fallback);
-    } else {
-      boundary.remove();
-    }
-  }
+		let boundary = jsPlusComp.#findSharedNode(this, "_$$_on_fail");
+		let fallback;
+		if (boundary) {
+			try {
+				const on_fail = boundary.#shared._$$_on_fail;
+				fallback = on_fail.call(this, err);
+				if (isPromise(fallback)) {
+					fallback = await fallback;
+				}
+			} catch (e) {
+				log("error", "error-fallback", e);
+				fallback = null;
+			}
+		} else {
+			log("warn", "error-fallback", "error boundary not found");
+			boundary = this;
+		}
+		// replacing with fallback if it exists
+		log("debug", "error-fallback", "unmounting component");
+		if (fallback != null) {
+			boundary.replaceWith(fallback);
+		} else {
+			boundary.remove();
+		}
+	}
 
-  #addPostRender(fun) {
-    if (this.#renderStep !== "render") {
-      throw new Error("Can register post render only during rendering");
-    }
-    if (typeof fun !== "function") {
-      throw new Error("Post render needs to be a function");
-    }
-    this.#post_renders.push(fun.bind(this));
-  }
+	#addPostRender(fun) {
+		if (this.#renderStep !== "render") {
+			throw new Error("Can register post render only during rendering");
+		}
+		if (typeof fun !== "function") {
+			throw new Error("Post render needs to be a function");
+		}
+		this.#post_renders.push(fun.bind(this));
+	}
 
-  #addSignal({ fun, init, equal, wait }, ...signals) {
-    signals = signals.map((s) => (typeof s === "number" ? this.#args[s] : s));
+	#addSignal({ fun, init, equal, wait }, ...signals) {
+		signals = signals.map((
+			s,
+		) => (typeof s === "number" ? this.#args[s] : s));
 
-    const { signal, exec } = Signal.new(
-      { fun, init, equal, addTask: (p) => this.#addTask(p) },
-      ...signals,
-    );
-    this.#cleanups.push(() => signal.del());
-    return wait ? exec.then(() => signal) : signal;
-  }
+		const { signal, exec } = Signal.new(
+			{ fun, init, equal, addTask: (p) => this.#addTask(p) },
+			...signals,
+		);
+		this.#cleanups.push(() => signal.del());
+		return wait ? exec.then(() => signal) : signal;
+	}
 
-  #findShared(key) {
-    const node = jsPlusComp.#findSharedNode(this.parentNode, key);
-    return node ? node.#shared[key] : undefined;
-  }
+	#findShared(key) {
+		const node = jsPlusComp.#findSharedNode(this.parentNode, key);
+		return node ? node.#shared[key] : undefined;
+	}
 
-  /**
-   * Find a node having a shared state with a certain key.
-   *
-   * @param {Node} node
-   * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
-   * @returns {jsPlusComp | undefined} node whose shared state has the key, otherwise undefined
-   */
-  static #findSharedNode(node, key) {
-    while (
-      node &&
-      !(
-        node instanceof jsPlusComp &&
-        node.#shared &&
-        Object.hasOwn(node.#shared, key)
-      )
-    ) {
-      node = node.parentNode;
-    }
-    return node;
-  }
+	/**
+	 * Find a node having a shared state with a certain key.
+	 *
+	 * @param {Node} node
+	 * @param {string | Symbol} key string or symbol to search as a owned property in the shared states
+	 * @returns {jsPlusComp | undefined} node whose shared state has the key, otherwise undefined
+	 */
+	static #findSharedNode(node, key) {
+		while (
+			node &&
+			!(
+				node instanceof jsPlusComp &&
+				node.#shared &&
+				Object.hasOwn(node.#shared, key)
+			)
+		) {
+			node = node.parentNode;
+		}
+		return node;
+	}
 }
 customElements.define("jsplus-", jsPlusComp);
 
 ////////////////////////////////////////////////// STATE API
 
 class StateAPI {
-  #component;
-  #renderStep;
-  #addPostRender;
-  #addSignal;
-  #shared;
-  #findShared;
+	#component;
+	#renderStep;
+	#addPostRender;
+	#addSignal;
+	#shared;
+	#findShared;
 
-  constructor(props) {
-    this.#component = props.component;
-    this.#renderStep = props.renderStep;
-    this.#addPostRender = props.addPostRender;
-    this.#addSignal = props.addSignal;
-    this.#shared = props.shared;
-    this.#findShared = props.findShared;
+	constructor(props) {
+		this.#component = props.component;
+		this.#renderStep = props.renderStep;
+		this.#addPostRender = props.addPostRender;
+		this.#addSignal = props.addSignal;
+		this.#shared = props.shared;
+		this.#findShared = props.findShared;
 
-    Object.freeze(this);
-  }
+		Object.freeze(this);
+	}
 
-  /**
-   * @returns {jsPlusComp} current element holding the component
-   */
-  get component() {
-    return this.#component;
-  }
+	/**
+	 * @returns {jsPlusComp} current element holding the component
+	 */
+	get component() {
+		return this.#component;
+	}
 
-  /**
-   * @returns {string} rendering step
-   */
-  get renderStep() {
-    return this.#renderStep();
-  }
+	/**
+	 * @returns {string} rendering step
+	 */
+	get renderStep() {
+		return this.#renderStep();
+	}
 
-  /**
-   * @returns {object} shared object - can be reached by children component
-   */
-  get shared() {
-    return this.#shared;
-  }
+	/**
+	 * @returns {object} shared object - can be reached by children component
+	 */
+	get shared() {
+		return this.#shared;
+	}
 
-  /**
-   * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
-   * This can be used to communicate with other objects outside of jsPlus.
-   *
-   * @param {Symbol | string} key property key, such as symbol or string
-   * @returns {any} the property of the state if found otherwise undefined
-   */
-  findShared(key) {
-    return this.#findShared(key);
-  }
+	/**
+	 * Given an identifier, such as a string or a symbol, find the closest parent whose state has such symbol.
+	 * This can be used to communicate with other objects outside of jsPlus.
+	 *
+	 * @param {Symbol | string} key property key, such as symbol or string
+	 * @returns {any} the property of the state if found otherwise undefined
+	 */
+	findShared(key) {
+		return this.#findShared(key);
+	}
 
-  /**
-   * Register a function to post render actions
-   *
-   * @param {function(): any} fun
-   */
-  postRender(fun) {
-    return this.#addPostRender(fun);
-  }
+	/**
+	 * Register a function to post render actions
+	 *
+	 * @param {function(): any} fun
+	 */
+	postRender(fun) {
+		return this.#addPostRender(fun);
+	}
 
-  /**
-   * @param {object} props
-   * @param {function(...any): any} props.fun function to run when signal is received or set
-   * @param {any} props.init initial value
-   * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
-   * @param {boolean} props.wait set it to return a promise chaining the initial execution
-   * @param {...Signal} signals same amount of signals as the number of arguments of fun
-   * @returns {Signal} signal
-   */
-  signal({ fun, init, equal, wait }, ...signals) {
-    return this.#addSignal({ fun, init, equal, wait }, ...signals);
-  }
+	/**
+	 * @param {object} props
+	 * @param {function(...any): any} props.fun function to run when signal is received or set
+	 * @param {any} props.init initial value
+	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
+	 * @param {boolean} props.wait set it to return a promise chaining the initial execution
+	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
+	 * @returns {Signal} signal
+	 */
+	signal({ fun, init, equal, wait }, ...signals) {
+		return this.#addSignal({ fun, init, equal, wait }, ...signals);
+	}
 }
 
 Object.setPrototypeOf(StateAPI, _$$.prototype);

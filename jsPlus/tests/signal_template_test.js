@@ -33,7 +33,7 @@ Deno.test(async function signal_style() {
 	let signal;
 	const ref = {};
 	const com = _$$(function () {
-		signal = this.signal({ init: ({ display: "none" }) });
+		signal = this.signal({ init: { display: "none" } });
 		return _$`<p _$ref=${ref} _$style=${signal}>ciao</p>`;
 	})();
 

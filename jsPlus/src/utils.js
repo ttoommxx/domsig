@@ -14,51 +14,51 @@
  * @returns {function(W, string)}
  */
 function router({
-  serve_page,
-  get_page = () => globalThis.location.pathname,
-  put_page = (page) => [{}, page],
+	serve_page,
+	get_page = () => globalThis.location.pathname,
+	put_page = (page) => [{}, page],
 }) {
-  log("debug", "router", "Using jsPlus router");
+	log("debug", "router", "Using jsPlus router");
 
-  globalThis.addEventListener("popstate", (event) => {
-    serve_page(get_page(event));
-  });
+	globalThis.addEventListener("popstate", (event) => {
+		serve_page(get_page(event));
+	});
 
-  return (page, call_type) => {
-    setTimeout(() => {
-      if (call_type === "restore") {
-        page = get_page("restore") || page;
-      }
-      const [page_state, url] = put_page(page);
-      if (call_type === "replace") {
-        history.replaceState(page_state, "", url);
-      } else {
-        history.pushState(page_state, "", url);
-      }
-      serve_page(page);
-    });
-  };
+	return (page, call_type) => {
+		setTimeout(() => {
+			if (call_type === "restore") {
+				page = get_page("restore") || page;
+			}
+			const [page_state, url] = put_page(page);
+			if (call_type === "replace") {
+				history.replaceState(page_state, "", url);
+			} else {
+				history.pushState(page_state, "", url);
+			}
+			serve_page(page);
+		});
+	};
 }
 
 ////////////////////////////////////////////////// MISC
 
 async function promiseWrap(fun, ...args) {
-  return fun.call(this, ...args);
+	return fun.call(this, ...args);
 }
 
 function isPromise(obj) {
-  return typeof obj?.then === "function";
+	return typeof obj?.then === "function";
 }
 
 function log(type, source, ...messages) {
-  const now = new Date().toISOString().split(".")[0];
-  console[type](`jsPlus ${now} ${source}:`, ...messages);
+	const now = new Date().toISOString().split(".")[0];
+	console[type](`jsPlus ${now} ${source}:`, ...messages);
 }
 
 function noop() {}
 
 function ident(x) {
-  return x;
+	return x;
 }
 
 export { ident, isPromise, log, noop, promiseWrap, router };
