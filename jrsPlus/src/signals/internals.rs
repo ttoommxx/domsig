@@ -8,6 +8,7 @@ use crate::signals::Scheduler;
 
 //////////////////////////////////////////////////////////// Signal
 
+#[must_use = "Signals must be stored as values, for example via `Ctx::register_value` or `html!`, to remain active"]
 pub struct Signal<I, F, R, T>(pub(crate) Rc<SignalInternal<I, F, R, T>>);
 
 impl<I, F, R, T> Clone for Signal<I, F, R, T> {

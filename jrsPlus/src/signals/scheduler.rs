@@ -15,7 +15,7 @@ impl Scheduler {
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run of all signals.
     ///
-    /// This function accepts both synchronous and asynchronous callbacks:
+    /// This function accepts both synchronous and asynchronous callbacks.
     pub fn run<F>(context_fun: F)
     where
         F: FnOnce(&Scheduler),
@@ -31,7 +31,7 @@ impl Scheduler {
     /// This callback is is passed around and used to register signals.
     /// When the callback has finished, trigger a run of all signals.
     ///
-    /// This function accepts both synchronous and asynchronous callbacks:
+    /// This function accepts both synchronous and asynchronous callbacks.
     pub async fn async_run<F>(context_fun: F)
     where
         F: AsyncFnOnce(&Scheduler),

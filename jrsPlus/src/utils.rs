@@ -43,7 +43,7 @@ pub(crate) mod tests {
     /// Yield control to the event loop n times.
     pub(crate) async fn yield_ev(n: usize) {
         for _ in 0..n {
-            let _p = Promise::resolve(&JsValue::NULL).await;
+            Promise::resolve(&JsValue::NULL).await.unwrap();
         }
     }
 
