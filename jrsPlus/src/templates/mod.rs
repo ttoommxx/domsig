@@ -1,4 +1,6 @@
+mod callbacks;
 mod component;
+mod promises;
 mod refs;
 mod signals;
 mod style;

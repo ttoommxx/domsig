@@ -43,8 +43,6 @@ impl ParseAttrExpr for Ref {
     }
 }
 
-//////////////////////////////////////////////////////////// Tests
-
 #[cfg(test)]
 mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};

@@ -2,8 +2,6 @@ use std::{cell::RefCell, collections::VecDeque};
 
 use crate::signals::DynamicSignal;
 
-//////////////////////////////////////////////////////////// Scheduler
-
 pub struct Scheduler {
     queue: RefCell<VecDeque<DynamicSignal>>,
 }

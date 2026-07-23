@@ -1,14 +1,9 @@
-use std::any::type_name;
-
-use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::ScopedClosure};
-use web_sys::{
-    DocumentFragment, Element, Event, Node, console,
-    js_sys::{WeakRef, futures::spawn_local},
-};
+use wasm_bindgen::JsValue;
+use web_sys::{DocumentFragment, Element, Node};
 
 use crate::{
     templates::{Ctx, JsHtmlConnect},
-    utils::{Task, doc},
+    utils::doc,
 };
 
 //////////////////////////////////////////////////////////// Into Nodes
@@ -113,42 +108,6 @@ where
     }
 }
 
-////////////////////////////// Promises
-
-fn spawn_future_node<T>(future: Task<'static, T>) -> Result<DocumentFragment, JsValue>
-where
-    T: ParseNode + 'static,
-{
-    // Note: the trick here is to return a fragment holding an element (comment).
-    // Replacing the element would work as far as comment has a parent.
-    let doc = doc()?;
-    let frag = doc.create_document_fragment();
-    let comment = doc.create_comment("promise-resolver");
-    frag.append_child(&comment)?;
-
-    spawn_local(async move {
-        let value = future.await;
-        // template the result and add it
-        let res = try_html!(value).and_then(|n| comment.replace_with_with_node_1(&n));
-        if let Err(err) = res {
-            console::error_1(&err);
-            comment.remove();
-        }
-    });
-    Ok(frag)
-}
-
-impl<T> ParseNode for Task<'static, T>
-where
-    T: ParseNode + 'static,
-{
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        let elem_connect = spawn_future_node(self)?;
-        node.append_child(&elem_connect)?;
-        Ok(())
-    }
-}
-
 //////////////////////////////////////////////////////////// Into Attributes
 
 /// This is the version of ParseAttr with Ctx
@@ -187,70 +146,6 @@ macro_rules! impl_into_attribute {
 impl_into_attribute!(&str);
 impl_into_attribute!(&String);
 impl_into_attribute!(String);
-
-////////////////////////////// Callbacks
-
-/// When the component disconnects we add a cleanup that removes the closure from the node.
-/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
-fn register_closure_cleanup(
-    ctx: &Ctx,
-    node: &Node,
-    attr: &str,
-    closure: ScopedClosure<'static, dyn FnMut(Event) + 'static>,
-) {
-    let node = WeakRef::new(node);
-    let attr = attr.to_string();
-    ctx.register_callback(move || {
-        move || {
-            let closure = closure.as_ref().unchecked_ref();
-            if let Some(node) = node.deref() {
-                let res = node.remove_event_listener_with_callback(&attr, closure);
-                if let Err(e) = res {
-                    console::error_1(&e);
-                };
-            }
-        }
-    });
-}
-
-struct EvenListenerInput<T>(T);
-
-impl<F, T> ParseAttrCtx<EvenListenerInput<T>> for F
-where
-    F: FnMut(T) + 'static,
-    T: JsCast,
-{
-    fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
-        let closure = Closure::own(move |event: Event| match event.dyn_into::<T>() {
-            Ok(sub_event) => self(sub_event),
-            Err(err) => console::error_2(
-                &format!("Event does not match type {}", type_name::<T>()).into(),
-                &err,
-            ),
-        });
-
-        node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-
-        register_closure_cleanup(ctx, node, attr, closure);
-        Ok(())
-    }
-}
-
-struct EvenListenerNoInput;
-
-impl<F> ParseAttrCtx<EvenListenerNoInput> for F
-where
-    F: FnMut() + 'static,
-{
-    fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
-        let closure = Closure::own(move |_: Event| self());
-
-        node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-
-        register_closure_cleanup(ctx, node, attr, closure);
-        Ok(())
-    }
-}
 
 //////////////////////////////////////////////////////////// Into Attributes Expressions
 
@@ -459,28 +354,18 @@ macro_rules! __H_attributes {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        cell::{Cell, RefCell},
-        ops::AddAssign,
-        rc::Rc,
-    };
-
-    use futures::FutureExt;
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
-    use web_sys::{Comment, Element, HtmlElement, HtmlFormElement};
+    use web_sys::{Comment, Element, HtmlElement};
 
     use crate::{
-        templates::{Ctx, html},
-        utils::{
-            doc,
-            tests::{ListChildren, generate_div, yield_ev},
-        },
+        templates::html,
+        utils::{doc, tests::ListChildren},
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
 
-    // HTML TEMPLATING
+    // Html Templating
 
     #[wasm_bindgen_test]
     fn node() {
@@ -509,7 +394,7 @@ mod tests {
         assert_eq!(tags, [Some("DIV".into()), Some("P".into())]);
     }
 
-    // COMMENTS
+    // Comments
 
     #[wasm_bindgen_test]
     fn comment() {
@@ -527,7 +412,7 @@ mod tests {
         assert_eq!(child.unwrap().text_content().as_deref(), Some("String 1"))
     }
 
-    // PASSING NODES
+    // Nodes
 
     #[wasm_bindgen_test]
     fn add_node_solo() {
@@ -558,7 +443,7 @@ mod tests {
         assert_eq!(child_child, Ok(node));
     }
 
-    // PASSING CSS
+    // Css
 
     #[wasm_bindgen_test]
     fn css_single() {
@@ -580,7 +465,7 @@ mod tests {
         assert_eq!(style.length(), 0);
     }
 
-    // PASSING ATTRIBUTES
+    // Attributes
 
     #[wasm_bindgen_test]
     fn attribute_single() {
@@ -611,7 +496,7 @@ mod tests {
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }
 
-    // ATTRIBUTE EXPRESSION
+    // Attribute expressions
 
     #[wasm_bindgen_test]
     fn attribute_str() {
@@ -619,105 +504,5 @@ mod tests {
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some(""));
         assert_eq!(child.get_attribute("test").as_deref(), Some(""));
-    }
-
-    // PASSING EVENTS / CALLBACKS
-
-    #[wasm_bindgen_test]
-    fn event_single() {
-        let is_clicked = Rc::new(Cell::new(false));
-        let is_clicked_clone = is_clicked.clone();
-        let ctx = &mut Ctx::new();
-        let frag = html!(ctx => <div click={move |_: web_sys::PointerEvent| {
-            is_clicked_clone.set(true);
-        } }></div>);
-        let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
-        child.click();
-        assert!(is_clicked.get());
-    }
-
-    #[wasm_bindgen_test]
-    fn event_multi() {
-        let ev = Rc::new(RefCell::new(0));
-        let ev_click = ev.clone();
-        let ev_focus = ev.clone();
-        let callback = move || ev_click.borrow_mut().add_assign(1 as i32);
-        let ctx = &mut Ctx::new();
-        let frag = html!(ctx => <form
-            click={callback}
-            reset={move || ev_focus.borrow_mut().add_assign(1_i32)}
-        />);
-
-        let node: HtmlFormElement = frag.first_child().unwrap().dyn_into().unwrap();
-        node.click();
-        node.reset();
-
-        assert_eq!(*ev.borrow(), 2);
-    }
-
-    // Promises
-
-    #[wasm_bindgen_test]
-    async fn promise_simple() {
-        let frag = html!({ async { "ciao" }.boxed_local() });
-        let div = generate_div();
-        div.append_with_node_1(&frag).unwrap();
-
-        yield_ev(1).await;
-
-        assert_eq!(div.text_content().as_deref(), Some("ciao"));
-    }
-
-    #[wasm_bindgen_test]
-    async fn promise_template() {
-        // ideally this should be an array
-        let elems = async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed_local();
-        let frag = html!(elems);
-        let div = generate_div();
-        div.append_with_node_1(&frag).unwrap();
-
-        yield_ev(1).await;
-
-        let tags: Vec<_> = div
-            .list_children()
-            .into_iter()
-            .map(|n| n.dyn_ref::<Element>().map(|t| t.tag_name()))
-            .collect();
-
-        assert_eq!(tags, [Some("P".into()), Some("DIV".into())]);
-    }
-
-    #[wasm_bindgen_test]
-    async fn promise_node() {
-        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed_local();
-        let frag = html!(elem);
-        let div = generate_div();
-        div.append_with_node_1(&frag).unwrap();
-
-        yield_ev(1).await;
-
-        let tags: Vec<_> = div
-            .list_children()
-            .into_iter()
-            .map(|n| n.dyn_ref::<Element>().map(|t| t.tag_name()))
-            .collect();
-
-        assert_eq!(tags, [Some("P".into())]);
-    }
-
-    #[wasm_bindgen_test]
-    async fn promise_fail() {
-        let res = async {
-            let v: Option<String> = None;
-            v
-        }
-        .boxed_local();
-        let frag = html!(res);
-        let div = generate_div();
-        div.append_with_node_1(&frag).unwrap();
-
-        yield_ev(1).await;
-
-        assert_eq!(div.list_children().len(), 0);
     }
 }
