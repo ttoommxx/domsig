@@ -10,14 +10,14 @@ use crate::{
 
 /// This is the version of ParseNode with Ctx
 pub trait ParseNodeCtx {
-    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue>;
+    fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue>;
 }
 
 impl<N> ParseNodeCtx for N
 where
     N: ParseNode,
 {
-    fn adapt(self, node: &Node, _ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Node, _ctx: &Ctx) -> Result<(), JsValue> {
         ParseNode::adapt(self, node)
     }
 }
@@ -69,16 +69,33 @@ impl_parse_node_string!(&str);
 impl_parse_node_string!(&String);
 impl_parse_node_string!(String);
 
+/// Implementation for iterators
+fn iter_adapt<T>(iter: impl IntoIterator<Item = T>, node: &Node) -> Result<(), JsValue>
+where
+    T: ParseNode,
+{
+    for v in iter {
+        ParseNode::adapt(v, node)?;
+    }
+    Ok(())
+}
+
 /// Upgrade concrete implementations with slices
 impl<'a, T> ParseNode for &'a [T]
 where
     &'a T: ParseNode,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        for v in self {
-            ParseNode::adapt(v, node)?;
-        }
-        Ok(())
+        iter_adapt(self, node)
+    }
+}
+
+impl<T, const N: usize> ParseNode for [T; N]
+where
+    T: ParseNode,
+{
+    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+        iter_adapt(self, node)
     }
 }
 
@@ -88,10 +105,7 @@ where
     T: ParseNode,
 {
     fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        for v in self {
-            ParseNode::adapt(v, node)?;
-        }
-        Ok(())
+        iter_adapt(self, node)
     }
 }
 
@@ -113,14 +127,14 @@ where
 /// This is the version of ParseAttr with Ctx
 pub trait ParseAttrCtx<T = ()> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue>;
+    fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue>;
 }
 
 impl<N> ParseAttrCtx for N
 where
     N: ParseAttr,
 {
-    fn adapt(self, node: &Element, attr: &str, _ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, attr: &str, _ctx: &Ctx) -> Result<(), JsValue> {
         ParseAttr::adapt(self, node, attr)
     }
 }
@@ -152,14 +166,14 @@ impl_into_attribute!(String);
 /// This is the version of ParseAttrExpr with Ctx
 pub trait ParseAttrExprCtx {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>;
+    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue>;
 }
 
 impl<N> ParseAttrExprCtx for N
 where
     N: ParseAttrExpr,
 {
-    fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, _ctx: &Ctx) -> Result<(), JsValue> {
         ParseAttrExpr::adapt(self, node)
     }
 }
@@ -207,6 +221,7 @@ impl_into_attribute!(String);
 /// let node = html!("just some text");
 /// let parent_node = html!(<div "my-attribute" = { let t = "something"; t }>node</div>);
 /// ```
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __html {
     ($($tt:tt)*) => {{
@@ -217,6 +232,7 @@ macro_rules! __html {
 pub use __html as html;
 
 /// Templating macro (try).
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __try_html {
     ($ctx:ident => $($tt:tt)*) => {{

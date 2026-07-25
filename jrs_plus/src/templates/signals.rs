@@ -15,7 +15,7 @@ fn adapt_signal_string<I, F, N, T>(
     signal: Signal<I, F, N, T>,
     node: &Element,
     attr: &str,
-    ctx: &mut Ctx,
+    ctx: &Ctx,
 ) -> Result<(), JsValue>
 where
     N: AsRef<str> + 'static,
@@ -50,7 +50,7 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
         }
@@ -60,7 +60,7 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
         }
@@ -105,7 +105,7 @@ fn resolve_signal(
 fn adapt_signal_node<I, F, N, T>(
     signal: Signal<I, F, N, T>,
     node: &Node,
-    ctx: &mut Ctx,
+    ctx: &Ctx,
 ) -> Result<(), JsValue>
 where
     F: 'static,
@@ -146,7 +146,7 @@ macro_rules! impl_ParseNodeCtx_nodes {
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue> {
                 adapt_signal_node(self, node, ctx)
             }
         }
@@ -156,7 +156,7 @@ macro_rules! impl_ParseNodeCtx_nodes {
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue> {
                 adapt_signal_node(self, node, ctx)
             }
         }
@@ -173,7 +173,7 @@ impl_ParseNodeCtx_nodes!(JsHtmlConnect);
 fn adapt_signal_style<I, F, T>(
     signal: Signal<I, F, Style, T>,
     node: &Element,
-    ctx: &mut Ctx,
+    ctx: &Ctx,
 ) -> Result<(), JsValue>
 where
     F: 'static,
@@ -206,7 +206,7 @@ where
     F: Fn(I) -> Style + 'static,
     I: 'static,
 {
-    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }
 }
@@ -216,7 +216,7 @@ where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,
 {
-    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }
 }
@@ -247,7 +247,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn root_sync() {
         let signal = signal!(9 => |t| format!("{t}px"));
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <p height=signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let text = first_child.get_attribute("height");
@@ -257,7 +257,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn root_async() {
         let signal = async_signal!(9 => async |t| format!("{t}px")).await;
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <p height={ signal.clone() }>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
@@ -270,7 +270,7 @@ mod tests {
     async fn root_multiple() {
         let signal = async_signal!(2 => async |t| t * 2).await;
         let signal2 = async_signal!(async |s| format!("{s}px"), signal).await;
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <p width=signal2>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
@@ -285,7 +285,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_id_attribute() {
         let signal = signal!("random1" => |id| id);
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <p id={ signal.clone() }>"found you"</p>);
         generate_div().append_child(&frag).unwrap();
 
@@ -301,7 +301,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_node() {
         let signal = signal!("one" => |text| html!(<p>text</p>));
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <div>{ signal.clone() }</div>);
         let div = generate_div();
         div.append_child(&frag).unwrap();
@@ -341,7 +341,7 @@ mod tests {
             style! { "opacity": (opacity.get()) }
         });
 
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <img style="opacity: 0.2;" { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
@@ -364,7 +364,7 @@ mod tests {
             }
         });
 
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <img { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
@@ -387,7 +387,7 @@ mod tests {
             }
         });
 
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <img { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
@@ -405,7 +405,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_style() {
         let style_signal = signal!(0.2 => |value: f32| style!{ opacity: value });
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <p { style_signal.clone() }>"ciao"</p>);
 
         // create a div and append the node

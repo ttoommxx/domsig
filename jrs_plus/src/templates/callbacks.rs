@@ -31,14 +31,14 @@ fn register_closure_cleanup(
     });
 }
 
-struct EvenListenerInput<T>(T);
+pub struct EvenListenerInput<const HAS_INPUT: bool, T>(T);
 
-impl<F, T> ParseAttrCtx<EvenListenerInput<T>> for F
+impl<F, T> ParseAttrCtx<EvenListenerInput<true, T>> for F
 where
     F: FnMut(T) + 'static,
     T: JsCast,
 {
-    fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(mut self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |event: Event| match event.dyn_into::<T>() {
             Ok(sub_event) => self(sub_event),
             Err(err) => console::error_2(
@@ -54,13 +54,11 @@ where
     }
 }
 
-struct EvenListenerNoInput;
-
-impl<F> ParseAttrCtx<EvenListenerNoInput> for F
+impl<F> ParseAttrCtx<EvenListenerInput<false, ()>> for F
 where
     F: FnMut() + 'static,
 {
-    fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(mut self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |_: Event| self());
 
         node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
@@ -94,7 +92,7 @@ mod tests {
     fn event_single() {
         let is_clicked = Rc::new(Cell::new(false));
         let is_clicked_clone = is_clicked.clone();
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <div click={move |_: web_sys::PointerEvent| {
             is_clicked_clone.set(true);
         } }></div>);
@@ -109,9 +107,9 @@ mod tests {
         let ev_click = ev.clone();
         let ev_focus = ev.clone();
         let callback = move || ev_click.borrow_mut().add_assign(1 as i32);
-        let ctx = &mut Ctx::new();
+        let ctx = &Ctx::new();
         let frag = html!(ctx => <form
-            click={callback}
+            click=callback
             reset={move || ev_focus.borrow_mut().add_assign(1_i32)}
         />);
 

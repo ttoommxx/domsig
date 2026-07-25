@@ -10,6 +10,10 @@ use crate::templates::ParseAttrExpr;
 pub struct Style(pub(crate) HashMap<Cow<'static, str>, String>);
 
 impl Style {
+    pub fn new(map: HashMap<Cow<'static, str>, String>) -> Self {
+        Self(map)
+    }
+
     pub fn map_mut(&mut self) -> &mut HashMap<Cow<'static, str>, String> {
         &mut self.0
     }
@@ -39,7 +43,7 @@ macro_rules! __style {
                 (Cow::from($crate::__to_str!($property)), $value.to_string())
             ),*
         ]);
-        Style(map)
+        Style::new(map)
     }};
 }
 

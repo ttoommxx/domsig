@@ -17,7 +17,7 @@ export class JsHtmlConnect extends HTMLElement {
 
     constructor(onconnect) {
         super();
-        this.style.setProperty("display", "none", "important");
+        this.style.setProperty("display", "contents", "important");
         this.setAttribute("role", "none");
 
         this.#onconnect = onconnect;
@@ -41,7 +41,7 @@ export class JsHtmlConnect extends HTMLElement {
     }
 }
 
-customElements.define("jsplus-connect", JsHtmlConnect);
+customElements.define("jrs-plus-connect", JsHtmlConnect);
 "#)]
 extern "C" {
     #[wasm_bindgen(
@@ -50,7 +50,7 @@ extern "C" {
         extends = Node,
         js_name = "JsHtmlConnect"
     )]
-    pub(crate) type JsHtmlConnect;
+    pub type JsHtmlConnect;
 
     #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
     pub(crate) fn new(
@@ -226,7 +226,7 @@ mod tests {
         div.append_child(&component).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JSPLUS-CONNECT");
+        assert_eq!(js_plus.tag_name(), "JRS-PLUS-CONNECT");
 
         let child: Element = js_plus.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.tag_name(), "P");
@@ -240,11 +240,11 @@ mod tests {
         div.append_child(&component).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JSPLUS-CONNECT");
+        assert_eq!(js_plus.tag_name(), "JRS-PLUS-CONNECT");
 
         // check one more child
         let js_plus: Element = js_plus.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JSPLUS-CONNECT");
+        assert_eq!(js_plus.tag_name(), "JRS-PLUS-CONNECT");
 
         let child: Element = js_plus.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.tag_name(), "P");
@@ -260,7 +260,7 @@ mod tests {
         div.append_child(&component).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JSPLUS-CONNECT");
+        assert_eq!(js_plus.tag_name(), "JRS-PLUS-CONNECT");
 
         let child: Element = js_plus.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.tag_name(), "DIV");
