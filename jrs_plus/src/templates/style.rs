@@ -3,7 +3,7 @@ use std::{borrow::Cow, collections::HashMap};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement, console};
 
-use crate::templates::ParseAttrExpr;
+use crate::templates::{Ctx, ParseAttrExpr};
 
 //////////////////////////////////////////////////////////// Style objects
 
@@ -64,13 +64,13 @@ fn adapt_style(style: &Style, node: &Element) -> Result<(), JsValue> {
 }
 
 impl ParseAttrExpr for Style {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_style(&self, node)
     }
 }
 
 impl ParseAttrExpr for &Style {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_style(self, node)
     }
 }

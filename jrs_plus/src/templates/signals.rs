@@ -5,7 +5,7 @@ use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js
 
 use crate::{
     signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
-    templates::{Ctx, JsHtmlConnect, ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx, Style},
+    templates::{Ctx, JsHtmlConnect, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
 };
 
@@ -15,7 +15,7 @@ fn adapt_signal_string<I, F, N, T>(
     signal: Signal<I, F, N, T>,
     node: &Element,
     attr: &str,
-    ctx: &Ctx,
+    ctx: &mut Ctx,
 ) -> Result<(), JsValue>
 where
     N: AsRef<str> + 'static,
@@ -43,33 +43,33 @@ where
     Ok(())
 }
 
-macro_rules! impl_ParseAttrCtx_adapt_per_type {
+macro_rules! impl_ParseAttr_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttrCtx for Signal<I, F, $t, TypeSignal>
+        impl<F, I> ParseAttr<TypeSignal> for Signal<I, F, $t, TypeSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
         }
 
-        impl<F, I> ParseAttrCtx for Signal<I, F, $t, TypeAsyncSignal>
+        impl<F, I> ParseAttr<TypeAsyncSignal> for Signal<I, F, $t, TypeAsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
         }
     };
 }
 
-impl_ParseAttrCtx_adapt_per_type!(String);
-impl_ParseAttrCtx_adapt_per_type!(Cow<'static, str>);
-impl_ParseAttrCtx_adapt_per_type!(&'static str);
+impl_ParseAttr_adapt_per_type!(String);
+impl_ParseAttr_adapt_per_type!(Cow<'static, str>);
+impl_ParseAttr_adapt_per_type!(&'static str);
 
 //////////////////////////////////////////////////////////// Parse node
 
@@ -105,7 +105,7 @@ fn resolve_signal(
 fn adapt_signal_node<I, F, N, T>(
     signal: Signal<I, F, N, T>,
     node: &Node,
-    ctx: &Ctx,
+    ctx: &mut Ctx,
 ) -> Result<(), JsValue>
 where
     F: 'static,
@@ -139,41 +139,41 @@ where
     Ok(())
 }
 
-macro_rules! impl_ParseNodeCtx_nodes {
+macro_rules! impl_ParseNode_nodes {
     ($t:ty) => {
-        impl<F, I> ParseNodeCtx for Signal<I, F, $t, TypeSignal>
+        impl<F, I> ParseNode for Signal<I, F, $t, TypeSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_node(self, node, ctx)
             }
         }
 
-        impl<F, I> ParseNodeCtx for Signal<I, F, $t, TypeAsyncSignal>
+        impl<F, I> ParseNode for Signal<I, F, $t, TypeAsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
         {
-            fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_node(self, node, ctx)
             }
         }
     };
 }
 
-impl_ParseNodeCtx_nodes!(Node);
-impl_ParseNodeCtx_nodes!(DocumentFragment);
-impl_ParseNodeCtx_nodes!(Element);
-impl_ParseNodeCtx_nodes!(JsHtmlConnect);
+impl_ParseNode_nodes!(Node);
+impl_ParseNode_nodes!(DocumentFragment);
+impl_ParseNode_nodes!(Element);
+impl_ParseNode_nodes!(JsHtmlConnect);
 
 //////////////////////////////////////////////////////////// Style
 
 fn adapt_signal_style<I, F, T>(
     signal: Signal<I, F, Style, T>,
     node: &Element,
-    ctx: &Ctx,
+    ctx: &mut Ctx,
 ) -> Result<(), JsValue>
 where
     F: 'static,
@@ -201,22 +201,22 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, TypeSignal>
+impl<F, I> ParseAttrExpr for Signal<I, F, Style, TypeSignal>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
 {
-    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, TypeAsyncSignal>
+impl<F, I> ParseAttrExpr for Signal<I, F, Style, TypeAsyncSignal>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,
 {
-    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }
 }
@@ -233,7 +233,7 @@ mod tests {
 
     use crate::{
         signals::{async_signal, signal},
-        templates::{Ctx, html, style},
+        templates::{html, style},
         utils::{
             doc,
             tests::{ListChildren, generate_div, style_first_child, yield_ev},
@@ -247,8 +247,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn root_sync() {
         let signal = signal!(9 => |t| format!("{t}px"));
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <p height=signal>"text"</p>);
+        let frag = html!(<p height=signal>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let text = first_child.get_attribute("height");
         assert_eq!(text.as_deref(), Some("9px"));
@@ -257,8 +256,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn root_async() {
         let signal = async_signal!(9 => async |t| format!("{t}px")).await;
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <p height={ signal.clone() }>"text"</p>);
+        let frag = html!(<p height={ signal.clone() }>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("9px"));
@@ -270,8 +268,7 @@ mod tests {
     async fn root_multiple() {
         let signal = async_signal!(2 => async |t| t * 2).await;
         let signal2 = async_signal!(async |s| format!("{s}px"), signal).await;
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <p width=signal2>"text"</p>);
+        let frag = html!(<p width=signal2>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("4px"));
@@ -285,8 +282,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_id_attribute() {
         let signal = signal!("random1" => |id| id);
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <p id={ signal.clone() }>"found you"</p>);
+        let frag = html!(<p id={ signal.clone() }>"found you"</p>);
         generate_div().append_child(&frag).unwrap();
 
         let res = doc().unwrap().query_selector("#random1");
@@ -301,8 +297,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_node() {
         let signal = signal!("one" => |text| html!(<p>text</p>));
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <div>{ signal.clone() }</div>);
+        let frag = html!(<div>{ signal.clone() }</div>);
         let div = generate_div();
         div.append_child(&frag).unwrap();
 
@@ -341,8 +336,7 @@ mod tests {
             style! { "opacity": (opacity.get()) }
         });
 
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <img style="opacity: 0.2;" { signal.clone() }/>);
+        let frag = html!(<img style="opacity: 0.2;" { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
@@ -364,8 +358,7 @@ mod tests {
             }
         });
 
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <img { signal.clone() }/>);
+        let frag = html!(<img { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
@@ -387,8 +380,7 @@ mod tests {
             }
         });
 
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <img { signal.clone() }/>);
+        let frag = html!(<img { signal.clone() }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
@@ -405,8 +397,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn signal_style() {
         let style_signal = signal!(0.2 => |value: f32| style!{ opacity: value });
-        let ctx = &Ctx::new();
-        let frag = html!(ctx => <p { style_signal.clone() }>"ciao"</p>);
+        let frag = html!(<p { style_signal.clone() }>"ciao"</p>);
 
         // create a div and append the node
         let div = generate_div();

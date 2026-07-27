@@ -8,31 +8,17 @@ use crate::{
 
 //////////////////////////////////////////////////////////// Into Nodes
 
-/// This is the version of ParseNode with Ctx
-pub trait ParseNodeCtx {
-    fn adapt(self, node: &Node, ctx: &Ctx) -> Result<(), JsValue>;
-}
-
-impl<N> ParseNodeCtx for N
-where
-    N: ParseNode,
-{
-    fn adapt(self, node: &Node, _ctx: &Ctx) -> Result<(), JsValue> {
-        ParseNode::adapt(self, node)
-    }
-}
-
 /// This trait is necessary for passing structs to the macro templating "H".
 ///
 /// In order to be templatable, define this for generics Element and DocumentFragment.
 pub trait ParseNode {
     /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
-    fn adapt(self, node: &Node) -> Result<(), JsValue>;
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
 
 /// No-op which allows to template empty ().
 impl ParseNode for () {
-    fn adapt(self, _node: &Node) -> Result<(), JsValue> {
+    fn adapt(self, _node: &Node, _ctx: &mut Ctx) -> Result<(), JsValue> {
         Ok(())
     }
 }
@@ -40,7 +26,7 @@ impl ParseNode for () {
 macro_rules! impl_parse_node_node {
     ($t:ty) => {
         impl ParseNode for $t {
-            fn adapt(self, node: &Node) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, _ctx: &mut Ctx) -> Result<(), JsValue> {
                 node.append_child(&self)?;
                 Ok(())
             }
@@ -56,7 +42,7 @@ impl_parse_node_node!(JsHtmlConnect);
 macro_rules! impl_parse_node_string {
     ($t:ty) => {
         impl ParseNode for $t {
-            fn adapt(self, node: &Node) -> Result<(), JsValue> {
+            fn adapt(self, node: &Node, _ctx: &mut Ctx) -> Result<(), JsValue> {
                 let text = doc()?.create_text_node(&self);
                 node.append_child(&text)?;
                 Ok(())
@@ -70,12 +56,16 @@ impl_parse_node_string!(&String);
 impl_parse_node_string!(String);
 
 /// Implementation for iterators
-fn iter_adapt<T>(iter: impl IntoIterator<Item = T>, node: &Node) -> Result<(), JsValue>
+fn iter_adapt<T>(
+    iter: impl IntoIterator<Item = T>,
+    node: &Node,
+    ctx: &mut Ctx,
+) -> Result<(), JsValue>
 where
     T: ParseNode,
 {
     for v in iter {
-        ParseNode::adapt(v, node)?;
+        ParseNode::adapt(v, node, ctx)?;
     }
     Ok(())
 }
@@ -85,8 +75,8 @@ impl<'a, T> ParseNode for &'a [T]
 where
     &'a T: ParseNode,
 {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        iter_adapt(self, node)
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        iter_adapt(self, node, ctx)
     }
 }
 
@@ -94,8 +84,8 @@ impl<T, const N: usize> ParseNode for [T; N]
 where
     T: ParseNode,
 {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        iter_adapt(self, node)
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        iter_adapt(self, node, ctx)
     }
 }
 
@@ -104,8 +94,8 @@ impl<T> ParseNode for Vec<T>
 where
     T: ParseNode,
 {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
-        iter_adapt(self, node)
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        iter_adapt(self, node, ctx)
     }
 }
 
@@ -114,9 +104,9 @@ impl<T> ParseNode for Option<T>
 where
     T: ParseNode,
 {
-    fn adapt(self, node: &Node) -> Result<(), JsValue> {
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
         if let Some(v) = self {
-            ParseNode::adapt(v, node)?;
+            ParseNode::adapt(v, node, ctx)?;
         }
         Ok(())
     }
@@ -124,33 +114,18 @@ where
 
 //////////////////////////////////////////////////////////// Into Attributes
 
-/// This is the version of ParseAttr with Ctx
-pub trait ParseAttrCtx<T = ()> {
-    /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element, attr: &str, ctx: &Ctx) -> Result<(), JsValue>;
-}
-
-impl<N> ParseAttrCtx for N
-where
-    N: ParseAttr,
-{
-    fn adapt(self, node: &Element, attr: &str, _ctx: &Ctx) -> Result<(), JsValue> {
-        ParseAttr::adapt(self, node, attr)
-    }
-}
-
 /// This trait is necessary for a struct to be passed as an attribute.
 ///
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
-pub trait ParseAttr {
+pub trait ParseAttr<T> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue>;
+    fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
 
 macro_rules! impl_into_attribute {
     ($t:ty) => {
-        impl ParseAttr for $t {
-            fn adapt(self, node: &Element, attr: &str) -> Result<(), JsValue> {
+        impl ParseAttr<$t> for $t {
+            fn adapt(self, node: &Element, attr: &str, _ctx: &mut Ctx) -> Result<(), JsValue> {
                 node.set_attribute(attr, &self)
             }
         }
@@ -163,33 +138,18 @@ impl_into_attribute!(String);
 
 //////////////////////////////////////////////////////////// Into Attributes Expressions
 
-/// This is the version of ParseAttrExpr with Ctx
-pub trait ParseAttrExprCtx {
-    /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element, ctx: &Ctx) -> Result<(), JsValue>;
-}
-
-impl<N> ParseAttrExprCtx for N
-where
-    N: ParseAttrExpr,
-{
-    fn adapt(self, node: &Element, _ctx: &Ctx) -> Result<(), JsValue> {
-        ParseAttrExpr::adapt(self, node)
-    }
-}
-
 /// This trait is necessary for a struct to be passed as an attribute.
 ///
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
 pub trait ParseAttrExpr {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
-    fn adapt(self, node: &Element) -> Result<(), JsValue>;
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
 
 macro_rules! impl_into_attribute {
     ($t:ty) => {
         impl ParseAttrExpr for $t {
-            fn adapt(self, node: &Element) -> Result<(), JsValue> {
+            fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
                 node.set_attribute(&self, "")
             }
         }
@@ -235,23 +195,16 @@ pub use __html as html;
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __try_html {
-    ($ctx:ident => $($tt:tt)*) => {{
-        use web_sys::wasm_bindgen::JsValue;
-        use web_sys::DocumentFragment;
-
-        (|| -> Result<DocumentFragment, JsValue> {
-            let fragment = $crate::utils::doc()?.create_document_fragment();
-            $crate::__H_nodes!(@$ctx, [fragment __f,], $($tt)*);
-            Ok(fragment)
-        })()
-    }};
     ($($tt:tt)*) => {{
-        use web_sys::wasm_bindgen::JsValue;
-        use web_sys::DocumentFragment;
+        use ::web_sys::wasm_bindgen::JsValue;
+        use ::web_sys::DocumentFragment;
 
         (|| -> Result<DocumentFragment, JsValue> {
-            let fragment = $crate::utils::doc()?.create_document_fragment();
-            $crate::__H_nodes!([fragment __f,], $($tt)*);
+            #[allow(unused_mut)]
+            let mut ctx = $crate::templates::Ctx::new();
+            let doc = $crate::utils::doc()?;
+            let fragment = doc.create_document_fragment();
+            $crate::__H_nodes!(doc, ctx, [fragment __f,], $($tt)*);
             Ok(fragment)
         })()
     }};
@@ -263,19 +216,21 @@ pub use __try_html as try_html;
 macro_rules! __H_nodes {
     // COMMENT
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         <!-- $text:tt --> $($tt:tt)*
     ) => {{
         let text = $text; // evalute the expression
-        let comment = $crate::utils::doc()?.create_comment(&text);
+        let comment = $doc.create_comment(&text);
         $n.append_child(&comment)?;
-        $crate::__H_nodes!($(@$ctx,)? [$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - pop the element
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         </ $tag:tt > $($tt:tt)*
     ) => {{
@@ -285,84 +240,87 @@ macro_rules! __H_nodes {
             ($tag) => {compile_error!("Identifiers do not match!");};
         }
         match_ident!($tag);
-        $crate::__H_nodes!($(@$ctx,)? [$($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!($doc, $ctx, [$($ns $nst,)*], $($tt)*);
     }};
 
     // START ELEMENT
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         < $tag:tt $($tt:tt)*
     ) => {{
-        let node = $crate::utils::doc()?.create_element($crate::__to_str!($tag))?;
+        let node = $doc.create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
-        $crate::__H_attributes!($(@$ctx,)? [node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_attributes!($doc, $ctx, [node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // CONTENT (passed by value)
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $b:tt $($tt:tt)*
     ) => {{
-        macro_rules! parse_with_ctx {
-            () => { $crate::templates::ParseNode::adapt($b, &$n)? };
-            ($c:expr) => { $crate::templates::ParseNodeCtx::adapt($b, &$n, $c)? };
-        }
-        parse_with_ctx!($($ctx)?);
-        $crate::__H_nodes!($(@$ctx,)? [$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::templates::ParseNode::adapt($b, &$n, &mut $ctx)?;
+        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst,)*], $($tt)*);
     }};
 
     // END MACRO
-    ($(@$ctx:expr,)? [$n:ident __f, ], ) => {};
+    (
+        $doc:ident,
+        $ctx:ident,
+        [$n:ident __f, ],
+    ) => {{
+        if !$ctx.is_empty() {
+            let component = $ctx.generate_component()?;
+            $n.append_child(&component)?;
+        }
+    }};
 }
 
 #[macro_export]
 macro_rules! __H_attributes {
     // END VOID ELEMENT - pop the element
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         /> $($tt:tt)*
     ) => {{
-        $crate::__H_nodes!($(@$ctx,)? [$($ns $nst, )*], $($tt)*);
+        $crate::__H_nodes!($doc, $ctx, [$($ns $nst, )*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - keep the element
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         > $($tt:tt)*
     ) => {{
-        $crate::__H_nodes!($(@$ctx,)? [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE (passed by value)
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
-        macro_rules! parse_with_ctx {
-            () => { $crate::templates::ParseAttr::adapt($v, &$n, $crate::__to_str!($a))?; };
-            ($c:expr) => { $crate::templates::ParseAttrCtx::adapt($v, &$n, $crate::__to_str!($a), $c)?; };
-        }
-        parse_with_ctx!($($ctx)?);
-        $crate::__H_attributes!($(@$ctx,)? [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::templates::ParseAttr::adapt($v, &$n, $crate::__to_str!($a), &mut $ctx)?;
+        $crate::__H_attributes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE EXPR (pass by value)
     (
-        $(@$ctx:expr,)?
+        $doc:ident,
+        $ctx:ident,
         [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
         $a:tt $($tt:tt)*
     ) => {{
-        macro_rules! parse_with_ctx {
-            () => { $crate::templates::ParseAttrExpr::adapt($a, &$n)?; };
-            ($c:expr) => { $crate::templates::ParseAttrExprCtx::adapt($a, &$n, $c)?; };
-        }
-        parse_with_ctx!($($ctx)?);
-        $crate::__H_attributes!($(@$ctx,)? [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::templates::ParseAttrExpr::adapt($a, &$n, &mut $ctx)?;
+        $crate::__H_attributes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
     }};
 }
 

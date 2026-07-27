@@ -3,7 +3,7 @@ use std::{cell::OnceCell, rc::Rc};
 use wasm_bindgen::JsValue;
 use web_sys::{Element, Node, js_sys::WeakRef};
 
-use crate::templates::ParseAttrExpr;
+use crate::templates::{Ctx, ParseAttrExpr};
 
 /// Reference struct, pass as an attribute to nodes to insert a reference in it.
 ///
@@ -30,14 +30,14 @@ impl Ref {
 }
 
 impl ParseAttrExpr for &Ref {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         self.set(&node)?;
         Ok(())
     }
 }
 
 impl ParseAttrExpr for Ref {
-    fn adapt(self, node: &Element) -> Result<(), JsValue> {
+    fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         self.set(&node)?;
         Ok(())
     }

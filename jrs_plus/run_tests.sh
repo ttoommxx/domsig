@@ -13,6 +13,8 @@ while [[ $# -gt 0 ]]; do
             shift
             ;;
         *)
+            echo "Input not recognized"
+            exit 0
             ;;
     esac
 done
