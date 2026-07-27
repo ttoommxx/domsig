@@ -36,23 +36,30 @@ impl<I, F, R, T> Signal<I, F, R, T> {
     }
 
     /// Turn the signal in a callback that adds to its dependencies
-    pub(crate) fn into_callback_add_dependencies(self) -> Box<impl FnOnce(WeakSignal)> {
-        Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
-    }
-
-    /// Register derived signal to parents (the derived signal is always of type I=())
-    pub(crate) fn add_as_dependency<const N: usize>(
-        &self,
-        parents: [Box<dyn FnOnce(WeakSignal)>; N],
-    ) where
-        SignalInternal<I, F, R, T>: SignalTrait,
-        I: 'static,
+    #[doc(hidden)]
+    #[allow(private_interfaces)]
+    pub fn into_callback_add_dependencies(self) -> Box<dyn FnOnce(WeakSignal)>
+    where
         F: 'static,
+        I: 'static,
         R: 'static,
         T: 'static,
     {
-        for add_dep in parents {
-            add_dep(Rc::downgrade(&self.0) as WeakSignal);
+        Box::new(move |s| self.0.dependencies.borrow_mut().push(s))
+    }
+
+    #[doc(hidden)]
+    #[allow(private_interfaces, private_bounds)]
+    pub fn add_parents<const N: usize>(&self, parents: [Box<dyn FnOnce(WeakSignal)>; N])
+    where
+        SignalInternal<I, F, R, T>: SignalTrait,
+        F: 'static,
+        I: 'static,
+        R: 'static,
+        T: 'static,
+    {
+        for parent in parents {
+            parent(Rc::downgrade(&self.0) as WeakSignal);
         }
     }
 }
@@ -116,7 +123,8 @@ where
 /// This trait is implemented on Synchronous and Asynchronous signals.
 ///
 /// It optionally returns a future if the signal is async.
-pub(crate) trait SignalTrait {
+#[doc(hidden)]
+pub trait SignalTrait {
     /// Execute the signal
     fn execute(self: Rc<Self>, sched: &Scheduler);
 

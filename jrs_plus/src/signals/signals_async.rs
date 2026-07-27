@@ -6,12 +6,12 @@ use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Async signal type attributes
 
-pub(crate) struct AsyncSignal {
+pub struct TypeAsyncSignal {
     is_queued: Cell<bool>,
     runs: Cell<u32>,
 }
 
-impl AsyncSignal {
+impl TypeAsyncSignal {
     fn new() -> Self {
         Self {
             is_queued: Cell::new(false),
@@ -22,7 +22,7 @@ impl AsyncSignal {
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-impl<F, R> SignalTrait for SignalInternal<(), F, R, AsyncSignal>
+impl<F, R> SignalTrait for SignalInternal<(), F, R, TypeAsyncSignal>
 where
     F: AsyncFn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -53,33 +53,44 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> Signal<I, F, R, AsyncSignal>
+impl<I, F, R> Signal<I, F, R, TypeAsyncSignal>
 where
     F: AsyncFn(I) -> R,
     R: PartialEq,
+    I: Sized,
 {
-    /// Run the signal with the current inputs
-    pub async fn run(&self, input: I, sched: &Scheduler) {
+    /// Run the signal with the current inputs concurrenctly with other signals
+    pub async fn schedule(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input).await;
         self.0.propagate(res, sched);
+    }
+
+    /// Run the signal with the current inputs
+    pub async fn run(&self, input: I) {
+        Scheduler::async_run(async |sched| self.schedule(input, sched).await).await
     }
 
     /// Create a new async signals
     pub(crate) async fn async_new(callback: F, input: I) -> Self {
         let value = callback(input).await;
-        Self::new(callback, value, AsyncSignal::new())
+        Self::new(callback, value, TypeAsyncSignal::new())
     }
 }
 
 /// Implementation for derived signals
-impl<F, R> Signal<(), F, R, AsyncSignal>
+impl<F, R> Signal<(), F, R, TypeAsyncSignal>
 where
     F: AsyncFn(()) -> R,
     R: PartialEq,
 {
+    /// Trigger the signal concurrenctly with other signals
+    pub async fn schedule_trigger(&self, sched: &Scheduler) {
+        self.schedule((), sched).await;
+    }
+
     /// Trigger the signal
-    pub async fn trigger(&self, sched: &Scheduler) {
-        self.run((), sched).await;
+    pub async fn trigger(&self) {
+        self.run(()).await
     }
 }
 
@@ -118,18 +129,15 @@ macro_rules! __async_signal {
     };
 
     ($callback:expr $(, $sig:ident)*) => { async {
-        use $crate::signals::{Signal, WeakSignal};
+        use $crate::signals::Signal;
 
         $( let $sig = $sig.clone(); )*
-
-        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
-            $( $sig.clone().into_callback_add_dependencies() ,)*
-        ];
+        let parents = [ $( $sig.clone().into_callback_add_dependencies() ,)* ];
 
         let callback = async move |_: ()| ($callback)( $( &*$sig.get(), )* ).await;
         let signal = Signal::async_new(callback, ()).await;
 
-        signal.add_as_dependency(add_deps);
+        signal.add_parents(parents);
 
         signal
     }};
@@ -145,7 +153,7 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{
-        signals::{Scheduler, async_signal, signal},
+        signals::{async_signal, signal},
         utils::tests::yield_ev,
     };
 
@@ -197,7 +205,7 @@ mod tests {
 
         assert_eq!(*r2.get(), 2);
 
-        Scheduler::async_run(async |sched| r1.run(2, sched).await).await;
+        r1.run(2).await;
         // need to wait, we push new signal callbacks on the micro queue
         yield_ev(1).await;
         assert_eq!(*r2.get(), 6);
@@ -215,7 +223,7 @@ mod tests {
         )
         .await;
 
-        Scheduler::run(|sched| r1.run(3, sched));
+        r1.run(3);
 
         yield_ev(10).await;
 

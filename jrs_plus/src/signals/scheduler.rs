@@ -87,10 +87,10 @@ mod tests {
         // initially it has run only once.
         assert_eq!(*n_execution.borrow(), 1);
 
-        Scheduler::run(|sched| s1.run(1, sched));
+        s1.run(1);
         assert_eq!(*n_execution.borrow(), 2);
 
-        Scheduler::run(|sched| s1.run(2, sched));
+        s1.run(2);
         assert_eq!(*n_execution.borrow(), 3);
     }
 
@@ -105,14 +105,14 @@ mod tests {
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run
-        Scheduler::run(|sched| r1.run(10, sched));
-        Scheduler::run(|sched| r2.run(-21, sched));
+        r1.run(10);
+        r2.run(-21);
         assert_eq!(*count.borrow(), 3);
 
         // calling them together triggers 1 re-run
         Scheduler::run(|sched| {
-            r1.run(100, sched);
-            r2.run(-211, sched);
+            r1.schedule(100, sched);
+            r2.schedule(-211, sched);
         });
 
         assert_eq!(*count.borrow(), 4);
@@ -129,13 +129,13 @@ mod tests {
         assert_eq!(*count.borrow(), 1);
 
         // calling each individual signals triggers one re-run
-        Scheduler::async_run(async |sched| r1.run(10, sched).await).await;
-        Scheduler::async_run(async |sched| r2.run(-21, sched).await).await;
+        r1.run(10).await;
+        r2.run(-21).await;
         assert_eq!(*count.borrow(), 3);
 
         // calling them together triggers 1 re-run
         Scheduler::async_run(async |sched| {
-            futures::join!(r1.run(100, sched), r2.run(-211, sched));
+            futures::join!(r1.schedule(100, sched), r2.schedule(-211, sched));
         })
         .await;
 

@@ -4,7 +4,7 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js_sys::WeakRef};
 
 use crate::{
-    signals::{AsyncSignal, Signal, SyncSignal, signal},
+    signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
     templates::{Ctx, JsHtmlConnect, ParseAttrCtx, ParseAttrExprCtx, ParseNodeCtx, Style},
     utils::doc,
 };
@@ -45,7 +45,7 @@ where
 
 macro_rules! impl_ParseAttrCtx_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttrCtx for Signal<I, F, $t, SyncSignal>
+        impl<F, I> ParseAttrCtx for Signal<I, F, $t, TypeSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -55,7 +55,7 @@ macro_rules! impl_ParseAttrCtx_adapt_per_type {
             }
         }
 
-        impl<F, I> ParseAttrCtx for Signal<I, F, $t, AsyncSignal>
+        impl<F, I> ParseAttrCtx for Signal<I, F, $t, TypeAsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -141,7 +141,7 @@ where
 
 macro_rules! impl_ParseNodeCtx_nodes {
     ($t:ty) => {
-        impl<F, I> ParseNodeCtx for Signal<I, F, $t, SyncSignal>
+        impl<F, I> ParseNodeCtx for Signal<I, F, $t, TypeSignal>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -151,7 +151,7 @@ macro_rules! impl_ParseNodeCtx_nodes {
             }
         }
 
-        impl<F, I> ParseNodeCtx for Signal<I, F, $t, AsyncSignal>
+        impl<F, I> ParseNodeCtx for Signal<I, F, $t, TypeAsyncSignal>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -201,7 +201,7 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, SyncSignal>
+impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, TypeSignal>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
@@ -211,7 +211,7 @@ where
     }
 }
 
-impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, AsyncSignal>
+impl<F, I> ParseAttrExprCtx for Signal<I, F, Style, TypeAsyncSignal>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,
@@ -232,7 +232,7 @@ mod tests {
     use web_sys::{Element, HtmlElement};
 
     use crate::{
-        signals::{Scheduler, async_signal, signal},
+        signals::{async_signal, signal},
         templates::{Ctx, html, style},
         utils::{
             doc,
@@ -262,7 +262,7 @@ mod tests {
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("9px"));
-        Scheduler::async_run(async |sched| signal.run(10, sched).await).await;
+        signal.run(10).await;
         assert_eq!(first_child.get_attribute("height").as_deref(), Some("10px"));
     }
 
@@ -275,7 +275,7 @@ mod tests {
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("4px"));
-        Scheduler::async_run(async |sched| signal.run(10, sched).await).await;
+        signal.run(10).await;
         yield_ev(1).await;
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("20px"));
     }
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(p.text_content().as_deref(), Some("one"));
 
         // change the signal output and re-run the checks
-        Scheduler::run(|sched| signal.run("two", sched));
+        signal.run("two");
         let elements = div.list_children();
         assert_eq!(elements.len(), 3);
 
@@ -347,7 +347,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        Scheduler::run(|sched| signal.trigger(sched));
+        signal.trigger();
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }
@@ -370,7 +370,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
 
         // re-run and check that is changing the style
-        Scheduler::run(|sched| signal.trigger(sched));
+        signal.trigger();
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok(""));
     }
@@ -394,7 +394,7 @@ mod tests {
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok(""));
 
         // re-run and check that is changing the style
-        Scheduler::run(|sched| signal.trigger(sched));
+        signal.trigger();
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.1"));
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("4px"));
@@ -412,7 +412,7 @@ mod tests {
         let div = generate_div();
         div.append_child(&frag).unwrap();
 
-        Scheduler::run(|sched| style_signal.run(0.8, sched));
+        style_signal.run(0.8);
 
         let st_child = style_first_child(&div);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.8"));

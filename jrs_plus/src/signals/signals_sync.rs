@@ -4,11 +4,11 @@ use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
 
 //////////////////////////////////////////////////////////// Sync signal type attributes
 
-pub(crate) struct SyncSignal {
+pub struct TypeSignal {
     is_queued: Cell<bool>,
 }
 
-impl SyncSignal {
+impl TypeSignal {
     fn new() -> Self {
         Self {
             is_queued: Cell::new(false),
@@ -18,7 +18,7 @@ impl SyncSignal {
 
 //////////////////////////////////////////////////////////// Internal structure implementation
 
-impl<F, R> SignalTrait for SignalInternal<(), F, R, SyncSignal>
+impl<F, R> SignalTrait for SignalInternal<(), F, R, TypeSignal>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -40,33 +40,43 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> Signal<I, F, R, SyncSignal>
+impl<I, F, R> Signal<I, F, R, TypeSignal>
 where
     F: Fn(I) -> R,
     R: PartialEq,
 {
-    /// Run the signal with the current inputs
-    pub fn run(&self, input: I, sched: &Scheduler) {
+    /// Run the signal with the current inputs concurrenctly with other signals
+    pub fn schedule(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input);
         self.0.propagate(res, sched);
     }
 
+    /// Run the signal with the current inputs
+    pub fn run(&self, input: I) {
+        Scheduler::run(|sched| self.schedule(input, sched));
+    }
+
     /// Create a new signal
-    pub(crate) fn sync_new(callback: F, input: I) -> Self {
+    pub fn sync_new(callback: F, input: I) -> Self {
         let value = callback(input);
-        Self::new(callback, value, SyncSignal::new())
+        Self::new(callback, value, TypeSignal::new())
     }
 }
 
 /// Implementation for derived signals
-impl<F, R> Signal<(), F, R, SyncSignal>
+impl<F, R> Signal<(), F, R, TypeSignal>
 where
     F: Fn(()) -> R,
     R: PartialEq,
 {
+    /// Trigger the signal concurrenctly with other signals
+    pub fn schedule_trigger(&self, sched: &Scheduler) {
+        self.schedule((), sched);
+    }
+
     /// Trigger the signal
-    pub fn trigger(&self, sched: &Scheduler) {
-        self.run((), sched);
+    pub fn trigger(&self) {
+        self.run(())
     }
 }
 
@@ -102,18 +112,15 @@ macro_rules! __signal {
     };
 
     ($callback:expr $(, $sig:ident)*) => {{
-        use $crate::signals::{Signal, WeakSignal};
+        use $crate::signals::{Signal};
 
         $( let $sig = $sig.clone(); )*
-
-        let add_deps: [Box<dyn FnOnce(WeakSignal)>; _] = [
-            $( $sig.clone().into_callback_add_dependencies() ,)*
-        ];
+        let parents = [ $( $sig.clone().into_callback_add_dependencies() ,)* ];
 
         let callback = move |_: ()| ($callback)( $( &*$sig.get(), )* );
         let signal = Signal::sync_new(callback, ());
 
-        signal.add_as_dependency(add_deps);
+        signal.add_parents(parents);
 
         signal
     }};
@@ -129,7 +136,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::signals::{Scheduler, signal};
+    use crate::signals::signal;
 
     wasm_bindgen_test_configure!(run_in_browser);
 
@@ -162,7 +169,7 @@ mod tests {
         let mut v = 0;
         let signal = signal!(v => |c| c + 1);
         v += 2;
-        Scheduler::run(|sched| signal.run(v, sched));
+        signal.run(v);
 
         assert_eq!(*signal.get(), 3);
     }
@@ -181,7 +188,7 @@ mod tests {
             sig_der_1,
             sig_der_2
         );
-        Scheduler::run(|sched| sig_root.trigger(sched));
+        sig_root.trigger();
 
         assert_eq!(*runs.borrow(), 1);
     }
