@@ -31,7 +31,8 @@ where
         |v: &N| {
             if let Some(node) = weak_node.deref() {
                 if let Err(e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
-                    console::error_1(&e);
+                    #[cfg(debug_assertions)]
+                    console::warn_1(&e);
                 }
             }
         },
@@ -73,13 +74,23 @@ impl_ParseAttr_adapt_per_type!(&'static str);
 
 //////////////////////////////////////////////////////////// Parse node
 
-/// Internal function of signals that resolve to nodes
+/// Internal function of signals that resolve to nodes.
+///
+/// Return the state of success of the resolver.
 fn resolve_signal(
     new_node: &Node,
-    comment_start: Comment,
-    comment_end: Node,
-    parent: Node,
+    weak_start: &WeakRef<Comment>,
+    weak_end: &WeakRef<Comment>,
+    weak_parent: &WeakRef<Node>,
 ) -> Option<()> {
+    let comment_start = weak_start.deref()?;
+    let comment_end: Node = weak_end.deref()?.into();
+    let parent = weak_parent.deref()?;
+
+    // step 0: establish the invariant that the parent is correct
+    if parent != comment_start.parent_node()? {
+        return None;
+    }
     // step 1: remove everything between start and end
     loop {
         // if the next sibling is missing or is equal to next, we stop!
@@ -90,7 +101,7 @@ fn resolve_signal(
         if let Err(e) = parent.remove_child(&next_sibling) {
             console::error_1(&e);
             return None;
-        }
+        };
     }
 
     // step 2: add the new node
@@ -99,7 +110,7 @@ fn resolve_signal(
         return None;
     }
 
-    None
+    Some(())
 }
 
 fn adapt_signal_node<I, F, N, T>(
@@ -118,18 +129,15 @@ where
     node.append_child(&comment_start)?;
     node.append_child(&comment_end)?;
 
-    let weak_node = WeakRef::new(node);
+    let weak_parent = WeakRef::new(node);
     let weak_start = WeakRef::new(&comment_start);
     let weak_end = WeakRef::new(&comment_end);
 
     let signal = signal!(
-        |new_node: &N| -> Option<()> {
-            let comment_start = weak_start.deref()?;
-            let comment_end = weak_end.deref().map(Node::from)?;
-            let parent = weak_node.deref()?;
-
-            // we don't care of expanding the result here
-            resolve_signal(new_node.as_ref(), comment_start, comment_end, parent)
+        |new_node: &N| {
+            if resolve_signal(new_node.as_ref(), &weak_start, &weak_end, &weak_parent).is_none() {
+                console::error_1(&"Failed to register a new node".into());
+            }
         },
         signal
     );
@@ -189,7 +197,8 @@ where
                 let node_style = node.style();
                 for (property, value) in sig_style.iter() {
                     if let Err(e) = node_style.set_property(property, value) {
-                        console::error_1(&e);
+                        #[cfg(debug_assertions)]
+                        console::warn_1(&e);
                     }
                 }
             }

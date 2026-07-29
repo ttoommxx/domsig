@@ -19,7 +19,8 @@ impl Drop for Router {
             .unchecked_into::<EventTarget>()
             .remove_event_listener_with_callback("popstate", popstate.as_ref().unchecked_ref())
         {
-            console::error_2(&"Error while dropping the router:".into(), &e);
+            #[cfg(debug_assertions)]
+            console::error_1(&e);
         }
     }
 }
@@ -36,16 +37,16 @@ impl Router {
     where
         S: Fn(&str, &JsValue) + 'static,
     {
-        let win = window().ok_or(JsValue::from("Window not found"))?;
-        let history = win.history()?;
-        let location = win.location();
+        let window = window().ok_or(JsValue::from("Window not found"))?;
+        let history = window.history()?;
+        let location = window.location();
         let serve_callback = Rc::new(serve_callback);
 
         // attach a global event handler for the pop state navigation
         let popstate = {
             let serve_callback = serve_callback.clone();
             ScopedClosure::<'static, dyn Fn(PopStateEvent)>::new(move |e: PopStateEvent| {
-                let path = window().expect("Window not found").location().pathname();
+                let path = window.location().pathname();
                 let page = path.as_deref().unwrap_or("/");
                 let state = e.state();
                 serve_callback(page, &state);

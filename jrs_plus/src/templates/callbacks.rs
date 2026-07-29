@@ -23,9 +23,7 @@ fn register_closure_cleanup(
             let closure = closure.as_ref().unchecked_ref();
             if let Some(node) = node.deref() {
                 let res = node.remove_event_listener_with_callback(&attr, closure);
-                if let Err(e) = res {
-                    console::error_1(&e);
-                };
+                debug_assert!(res.is_ok(), "Failed to remove callback");
             }
         }
     });

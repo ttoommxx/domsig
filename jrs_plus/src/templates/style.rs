@@ -69,7 +69,8 @@ fn adapt_style(style: &Style, node: &Element) -> Result<(), JsValue> {
             css_style.set_property(property, value)?;
         }
     } else {
-        console::error_1(&"Element cannot be converted to HtmlElement".into());
+        #[cfg(debug_assertions)]
+        console::warn_1(&"Cannot add style to a non HtmlElement".into());
     }
     Ok(())
 }
