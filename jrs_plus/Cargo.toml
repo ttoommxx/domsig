@@ -11,6 +11,9 @@ doctest = false
 web-sys = {
     version = "0.3",
     features = [
+        "History",
+        "Location",
+        "PopStateEvent",
         "Text",
         "Window",
         "Document",

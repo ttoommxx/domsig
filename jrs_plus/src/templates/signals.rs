@@ -187,7 +187,7 @@ where
         |sig_style: &Style| {
             if let Some(node) = weak_node.deref() {
                 let node_style = node.style();
-                for (property, value) in sig_style.map() {
+                for (property, value) in sig_style.iter() {
                     if let Err(e) = node_style.set_property(property, value) {
                         console::error_1(&e);
                     }

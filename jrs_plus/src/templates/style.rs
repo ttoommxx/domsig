@@ -14,12 +14,23 @@ impl Style {
         Self(map)
     }
 
-    pub fn map_mut(&mut self) -> &mut HashMap<Cow<'static, str>, String> {
-        &mut self.0
+    pub fn insert<T, S>(&mut self, key: T, value: S)
+    where
+        T: Into<Cow<'static, str>>,
+        S: Into<String>,
+    {
+        self.0.insert(key.into(), value.into());
     }
 
-    pub fn map(&self) -> &HashMap<Cow<'static, str>, String> {
-        &self.0
+    pub fn delete<T>(&mut self, key: T) -> Option<String>
+    where
+        T: Into<Cow<'static, str>>,
+    {
+        self.0.remove(&key.into())
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().map(|(k, v)| (k.as_ref(), v.as_ref()))
     }
 }
 
