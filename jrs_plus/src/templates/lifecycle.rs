@@ -40,11 +40,13 @@ where
 mod tests {
     use std::{cell::Cell, rc::Rc};
 
+    use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
+    use web_sys::HtmlElement;
 
     use crate::{
         signals::signal,
-        templates::{LifeCycle, html},
+        templates::{LifeCycle, Ref, html},
         utils::tests::generate_div,
     };
 
@@ -90,5 +92,20 @@ mod tests {
         // we delete div, and so the disconnected callback should run again
         div.remove();
         assert_eq!(counter.get(), 2)
+    }
+
+    #[wasm_bindgen_test]
+    fn void_elements() {
+        // test that ctx works with void elements (we are adding an element inside a node)
+        let trigger = Rc::new(Cell::new(false));
+        let _ref = Ref::new();
+
+        let trigger_clone = trigger.clone();
+        let ref_clone = _ref.clone();
+        let _ = html!(<img alt="test" click = { move || trigger_clone.set(true) } ref_clone />);
+        let node = _ref.get().unwrap();
+        node.dyn_ref::<HtmlElement>().unwrap().click();
+
+        assert!(trigger.get());
     }
 }

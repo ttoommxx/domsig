@@ -9,7 +9,7 @@ use web_sys::{Element, HtmlElement, Node};
 //////////////////////////////////////////////////////////// Web component
 
 #[wasm_bindgen(inline_js = r#"
-export class JsHtmlConnect extends HTMLElement {
+export class HtmlLifecycle extends HTMLElement {
     #onconnect;
     #ondisconnect;
 
@@ -39,24 +39,24 @@ export class JsHtmlConnect extends HTMLElement {
     }
 }
 
-customElements.define("jrs-plus-connect", JsHtmlConnect);
+customElements.define("jrs-lifecycle", HtmlLifecycle);
 "#)]
 extern "C" {
     #[wasm_bindgen(
         extends = HtmlElement,
         extends = Element,
         extends = Node,
-        js_name = "JsHtmlConnect"
+        js_name = "HtmlLifecycle"
     )]
-    pub type JsHtmlConnect;
+    pub type HtmlLifecycle;
 
-    #[wasm_bindgen(constructor, js_class = "JsHtmlConnect")]
+    #[wasm_bindgen(constructor, js_class = "HtmlLifecycle")]
     pub(crate) fn new(
         closure: ScopedClosure<
             'static,
-            dyn FnMut(JsHtmlConnect) -> Option<ScopedClosure<'static, dyn FnMut(JsHtmlConnect)>>,
+            dyn FnMut(HtmlLifecycle) -> Option<ScopedClosure<'static, dyn FnMut(HtmlLifecycle)>>,
         >,
-    ) -> JsHtmlConnect;
+    ) -> HtmlLifecycle;
 }
 
 //////////////////////////////////////////////////////////// Callbacks traits for lifecycle
@@ -116,12 +116,16 @@ impl Ctx {
             .push(Box::new(|| LifeCycleCallback::adapt(value())));
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.values.is_empty() && self.callbacks.is_empty()
+    pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
+        if !self.values.is_empty() || !self.callbacks.is_empty() {
+            let lifecycle = self.generate_component()?;
+            node.append_child(&lifecycle)?;
+        }
+        Ok(())
     }
 
-    /// Cosume the context and a templateable value and generate the component
-    pub fn generate_component(self) -> Result<JsHtmlConnect, JsValue> {
+    /// Cosume the context and generate the component
+    pub(crate) fn generate_component(self) -> Result<HtmlLifecycle, JsValue> {
         let Ctx { callbacks, values } = self;
         let closure = ScopedClosure::once(move |_| {
             // run callbacks
@@ -130,7 +134,7 @@ impl Ctx {
                 .flat_map(|post_render| post_render())
                 .collect();
             // create a return value, this will take care of freeing owned values and run cleanupsd
-            Some(ScopedClosure::once(move |_: JsHtmlConnect| {
+            Some(ScopedClosure::once(move |_: HtmlLifecycle| {
                 // run cleanups
                 for callback in disconnect_callbacks {
                     callback();
@@ -139,7 +143,7 @@ impl Ctx {
                 drop(values);
             }))
         });
-        Ok(JsHtmlConnect::new(closure))
+        Ok(HtmlLifecycle::new(closure))
     }
 }
 
@@ -164,7 +168,7 @@ mod tests {
         div.append_child(&component).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JRS-PLUS-CONNECT");
+        assert_eq!(js_plus.tag_name(), "JRS-LIFECYCLE");
     }
 
     // Lifecycles

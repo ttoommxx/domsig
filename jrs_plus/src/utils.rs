@@ -36,7 +36,7 @@ pub(crate) type Task<'a, Output = ()> = Pin<Box<dyn Future<Output = Output> + 'a
 #[cfg(test)]
 pub(crate) mod tests {
     use wasm_bindgen::{JsCast, JsValue};
-    use web_sys::{CssStyleDeclaration, Element, HtmlElement, Node, js_sys::Promise};
+    use web_sys::{CssStyleDeclaration, HtmlElement, Node, js_sys::Promise};
 
     use crate::utils::doc;
 
@@ -66,10 +66,10 @@ pub(crate) mod tests {
     }
 
     /// Return a random new node
-    pub(crate) fn generate_div() -> Element {
-        (|| -> Result<Element, JsValue> {
+    pub(crate) fn generate_div() -> HtmlElement {
+        (|| -> Result<HtmlElement, JsValue> {
             let doc = doc()?;
-            let elem = doc.create_element("div")?;
+            let elem = doc.create_element("div")?.dyn_into::<HtmlElement>()?;
             doc.body()
                 .ok_or_else(|| JsValue::from("Body not found"))?
                 .append_with_node_1(&elem)?;

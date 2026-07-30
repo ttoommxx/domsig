@@ -7,7 +7,7 @@ mod signals;
 mod style;
 mod template;
 
-pub use component::{Ctx, JsHtmlConnect};
+pub use component::{Ctx, HtmlLifecycle};
 pub use lifecycle::LifeCycle;
 pub use refs::Ref;
 pub use style::{Style, style};

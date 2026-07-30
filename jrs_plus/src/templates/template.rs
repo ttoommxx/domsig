@@ -2,7 +2,7 @@ use wasm_bindgen::JsValue;
 use web_sys::{DocumentFragment, Element, Node};
 
 use crate::{
-    templates::{Ctx, JsHtmlConnect},
+    templates::{Ctx, HtmlLifecycle},
     utils::doc,
 };
 
@@ -37,7 +37,7 @@ macro_rules! impl_parse_node_node {
 impl_parse_node_node!(Node);
 impl_parse_node_node!(Element);
 impl_parse_node_node!(DocumentFragment);
-impl_parse_node_node!(JsHtmlConnect);
+impl_parse_node_node!(HtmlLifecycle);
 
 macro_rules! impl_parse_node_string {
     ($t:ty) => {
@@ -200,11 +200,12 @@ macro_rules! __try_html {
         use ::web_sys::DocumentFragment;
 
         (|| -> Result<DocumentFragment, JsValue> {
-            #[allow(unused_mut)]
-            let mut ctx = $crate::templates::Ctx::new();
             let doc = $crate::utils::doc()?;
             let fragment = doc.create_document_fragment();
-            $crate::__H_nodes!(doc, ctx, [fragment __f,], $($tt)*);
+            #[allow(unused_mut)]
+            let mut ctx = $crate::templates::Ctx::new();
+            $crate::__H_nodes!(doc, [fragment ctx __f,], $($tt)*);
+            ctx.attach_to_parent(&fragment)?;
             Ok(fragment)
         })()
     }};
@@ -217,21 +218,19 @@ macro_rules! __H_nodes {
     // COMMENT
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         <!-- $text:tt --> $($tt:tt)*
     ) => {{
         let text = $text; // evalute the expression
         let comment = $doc.create_comment(&text);
         $n.append_child(&comment)?;
-        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!($doc, [$n $ctx $nt, $($ns $ctxs $nst,)*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - pop the element
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         </ $tag:tt > $($tt:tt)*
     ) => {{
         // match again the current tag - compile time blocker
@@ -240,43 +239,38 @@ macro_rules! __H_nodes {
             ($tag) => {compile_error!("Identifiers do not match!");};
         }
         match_ident!($tag);
-        $crate::__H_nodes!($doc, $ctx, [$($ns $nst,)*], $($tt)*);
+        $ctx.attach_to_parent(&$n)?;
+        $crate::__H_nodes!($doc, [$($ns $ctxs $nst,)*], $($tt)*);
     }};
 
     // START ELEMENT
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         < $tag:tt $($tt:tt)*
     ) => {{
         let node = $doc.create_element($crate::__to_str!($tag))?;
         $n.append_child(&node)?;
-        $crate::__H_attributes!($doc, $ctx, [node $tag, $n $nt, $($ns $nst,)*], $($tt)*);
+        #[allow(unused_mut)]
+        let mut ctx = $crate::templates::Ctx::new();
+        $crate::__H_attributes!($doc, [node ctx $tag, $n $ctx $nt, $($ns $ctxs $nst,)*], $($tt)*);
     }};
 
     // CONTENT (passed by value)
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         $b:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseNode::adapt($b, &$n, &mut $ctx)?;
-        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst,)*], $($tt)*);
+        $crate::__H_nodes!($doc, [$n $ctx $nt, $($ns $ctxs $nst,)*], $($tt)*);
     }};
 
     // END MACRO
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident __f, ],
-    ) => {{
-        if !$ctx.is_empty() {
-            let component = $ctx.generate_component()?;
-            $n.append_child(&component)?;
-        }
-    }};
+        [$n:ident $ctx:ident __f, ],
+    ) => {};
 }
 
 #[macro_export]
@@ -284,43 +278,40 @@ macro_rules! __H_attributes {
     // END VOID ELEMENT - pop the element
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         /> $($tt:tt)*
     ) => {{
-        $crate::__H_nodes!($doc, $ctx, [$($ns $nst, )*], $($tt)*);
+        $ctx.attach_to_parent(&$n)?;
+        $crate::__H_nodes!($doc, [$($ns $ctxs $nst, )*], $($tt)*);
     }};
 
     // END CONTAINER ELEMENT - keep the element
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         > $($tt:tt)*
     ) => {{
-        $crate::__H_nodes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_nodes!($doc, [$n $ctx $nt, $($ns $ctxs $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE (passed by value)
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         $a:tt = $v:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseAttr::adapt($v, &$n, $crate::__to_str!($a), &mut $ctx)?;
-        $crate::__H_attributes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_attributes!($doc, [$n $ctx $nt, $($ns $ctxs $nst, )*], $($tt)*);
     }};
 
     // ATTRIBUTE EXPR (pass by value)
     (
         $doc:ident,
-        $ctx:ident,
-        [$n:ident $nt:tt, $($ns:ident $nst:tt, )*],
+        [$n:ident $ctx:ident $nt:tt, $($ns:ident $ctxs:ident $nst:tt, )*],
         $a:tt $($tt:tt)*
     ) => {{
         $crate::templates::ParseAttrExpr::adapt($a, &$n, &mut $ctx)?;
-        $crate::__H_attributes!($doc, $ctx, [$n $nt, $($ns $nst, )*], $($tt)*);
+        $crate::__H_attributes!($doc, [$n $ctx $nt, $($ns $ctxs $nst, )*], $($tt)*);
     }};
 }
 

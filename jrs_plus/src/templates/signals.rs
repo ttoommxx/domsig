@@ -5,7 +5,7 @@ use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js
 
 use crate::{
     signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
-    templates::{Ctx, JsHtmlConnect, ParseAttr, ParseAttrExpr, ParseNode, Style},
+    templates::{Ctx, HtmlLifecycle, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
 };
 
@@ -91,6 +91,7 @@ fn resolve_signal(
     if parent != comment_start.parent_node()? {
         return None;
     }
+
     // step 1: remove everything between start and end
     loop {
         // if the next sibling is missing or is equal to next, we stop!
@@ -174,7 +175,7 @@ macro_rules! impl_ParseNode_nodes {
 impl_ParseNode_nodes!(Node);
 impl_ParseNode_nodes!(DocumentFragment);
 impl_ParseNode_nodes!(Element);
-impl_ParseNode_nodes!(JsHtmlConnect);
+impl_ParseNode_nodes!(HtmlLifecycle);
 
 //////////////////////////////////////////////////////////// Style
 
@@ -313,9 +314,9 @@ mod tests {
         // override div with the nested div
         let div = div.first_child().unwrap();
 
-        // the structure is: comment, node1, node2, ..., comment
+        // the structure is: <comment/>, <p>test</p>, <comment/>, <jsconnect/>
         let elements = div.list_children();
-        assert_eq!(elements.len(), 3);
+        assert_eq!(elements.len(), 4);
 
         let p: Element = elements.get(1).unwrap().clone().dyn_into().unwrap();
         assert_eq!(p.tag_name(), "P");
@@ -324,7 +325,7 @@ mod tests {
         // change the signal output and re-run the checks
         signal.run("two");
         let elements = div.list_children();
-        assert_eq!(elements.len(), 3);
+        assert_eq!(elements.len(), 4);
 
         let p: Element = elements.get(1).unwrap().clone().dyn_into().unwrap();
         assert_eq!(p.tag_name(), "P");

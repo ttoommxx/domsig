@@ -1,7 +1,7 @@
 use std::{cell::OnceCell, rc::Rc};
 
 use wasm_bindgen::JsValue;
-use web_sys::{Element, Node, js_sys::WeakRef};
+use web_sys::{Element, js_sys::WeakRef};
 
 use crate::templates::{Ctx, ParseAttrExpr};
 
@@ -9,7 +9,7 @@ use crate::templates::{Ctx, ParseAttrExpr};
 ///
 /// It can only be set once.
 #[derive(Debug, Clone)]
-pub struct Ref(Rc<OnceCell<WeakRef<Node>>>);
+pub struct Ref(Rc<OnceCell<WeakRef<Element>>>);
 
 impl Ref {
     /// Initialise as empty.
@@ -17,13 +17,13 @@ impl Ref {
         Self(Rc::new(OnceCell::new()))
     }
 
-    /// Get a copy of the Node node if it has been set already.
-    pub fn get(&self) -> Option<Node> {
+    /// Get a copy of the element if it has been set already.
+    pub fn get(&self) -> Option<Element> {
         self.0.get().and_then(|weak_ref| weak_ref.deref())
     }
 
-    /// Set the node.
-    pub fn set(&self, elem: &Node) -> Result<(), JsValue> {
+    /// Set the element.
+    pub fn set(&self, elem: &Element) -> Result<(), JsValue> {
         self.0.set(WeakRef::new(elem))?;
         Ok(())
     }
