@@ -71,7 +71,7 @@ where
     }
 
     /// Create a new async signals
-    pub(crate) async fn async_new(callback: F, input: I) -> Self {
+    pub async fn async_new(callback: F, input: I) -> Self {
         let value = callback(input).await;
         Self::new(callback, value, TypeAsyncSignal::new())
     }

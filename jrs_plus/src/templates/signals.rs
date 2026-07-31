@@ -1,11 +1,11 @@
 use std::borrow::Cow;
 
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Comment, DocumentFragment, Element, HtmlElement, Node, console, js_sys::WeakRef};
+use web_sys::{Comment, Element, HtmlElement, Node, console, js_sys::WeakRef};
 
 use crate::{
     signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
-    templates::{Ctx, HtmlLifecycle, ParseAttr, ParseAttrExpr, ParseNode, Style},
+    templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
 };
 
@@ -148,34 +148,27 @@ where
     Ok(())
 }
 
-macro_rules! impl_ParseNode_nodes {
-    ($t:ty) => {
-        impl<F, I> ParseNode for Signal<I, F, $t, TypeSignal>
-        where
-            F: Fn(I) -> $t + 'static,
-            I: 'static,
-        {
-            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
-                adapt_signal_node(self, node, ctx)
-            }
-        }
-
-        impl<F, I> ParseNode for Signal<I, F, $t, TypeAsyncSignal>
-        where
-            F: AsyncFn(I) -> $t + 'static,
-            I: 'static,
-        {
-            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
-                adapt_signal_node(self, node, ctx)
-            }
-        }
-    };
+impl<F, I, N> ParseNode for Signal<I, F, N, TypeSignal>
+where
+    F: Fn(I) -> N + 'static,
+    I: 'static,
+    N: AsRef<Node> + 'static,
+{
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        adapt_signal_node(self, node, ctx)
+    }
 }
 
-impl_ParseNode_nodes!(Node);
-impl_ParseNode_nodes!(DocumentFragment);
-impl_ParseNode_nodes!(Element);
-impl_ParseNode_nodes!(HtmlLifecycle);
+impl<F, I, N> ParseNode for Signal<I, F, N, TypeAsyncSignal>
+where
+    F: AsyncFn(I) -> N + 'static,
+    I: 'static,
+    N: AsRef<Node> + 'static,
+{
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        adapt_signal_node(self, node, ctx)
+    }
+}
 
 //////////////////////////////////////////////////////////// Style
 
