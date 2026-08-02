@@ -14,14 +14,16 @@ use crate::templates::LifeCycleCallback;
 export class HtmlLifecycle extends HTMLElement {
     #onconnect;
     #ondisconnect;
+    #parent;
 
-    constructor(onconnect) {
+    constructor(onconnect, parent) {
         super();
         this.style.setProperty("display", "none", "important");
         this.setAttribute("role", "none");
 
         this.#onconnect = onconnect;
         this.#ondisconnect = null;
+        this.#parent = parent;
     }
 
     connectedCallback() {
@@ -33,7 +35,10 @@ export class HtmlLifecycle extends HTMLElement {
     }
 
     disconnectedCallback() {
-        if (this.#ondisconnect != null) {
+        if (this.#parent.isConnected) {
+            // when not connected, we attach it back immediately
+            this.#parent.appendChild(this);
+        } else if (this.#ondisconnect != null) {
             const _ondisconnect = this.#ondisconnect;
             this.#ondisconnect = null;
             _ondisconnect(this);
@@ -58,6 +63,7 @@ extern "C" {
             'static,
             dyn FnMut(HtmlLifecycle) -> Option<ScopedClosure<'static, dyn FnMut(HtmlLifecycle)>>,
         >,
+        parent: &Node,
     ) -> HtmlLifecycle;
 }
 
@@ -95,14 +101,13 @@ impl Ctx {
 
     pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
         if !self.values.is_empty() || !self.callbacks.is_empty() {
-            let lifecycle = self.generate_component()?;
-            node.append_child(&lifecycle)?;
+            self.generate_component(node)?;
         }
         Ok(())
     }
 
     /// Cosume the context and generate the component
-    pub(crate) fn generate_component(self) -> Result<HtmlLifecycle, JsValue> {
+    pub(crate) fn generate_component(self, node: &Node) -> Result<(), JsValue> {
         let Ctx { callbacks, values } = self;
         let closure = ScopedClosure::once(move |_| {
             // run callbacks
@@ -120,7 +125,11 @@ impl Ctx {
                 drop(values);
             }))
         });
-        Ok(HtmlLifecycle::new(closure))
+
+        let lifecycle = HtmlLifecycle::new(closure, node);
+        node.append_child(&lifecycle)?;
+
+        Ok(())
     }
 }
 
@@ -136,13 +145,20 @@ mod tests {
 
     wasm_bindgen_test_configure!(run_in_browser);
 
+    struct ValueTestDrop(Rc<Cell<bool>>);
+
+    impl Drop for ValueTestDrop {
+        fn drop(&mut self) {
+            self.0.replace(true);
+        }
+    }
+
     // Sync component
 
     #[wasm_bindgen_test]
     fn simple_component() {
-        let component = Ctx::new().generate_component().unwrap();
         let div = generate_div();
-        div.append_child(&component).unwrap();
+        Ctx::new().generate_component(&div).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(js_plus.tag_name(), "JRS-LIFECYCLE");
@@ -152,20 +168,20 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn post_render() {
+        let div = generate_div();
         let res = Rc::new(Cell::new(false));
 
         let _res = res.clone();
         let mut ctx = Ctx::new();
         ctx.register_callback(move || _res.set(true));
-        let component = ctx.generate_component().unwrap();
-
-        generate_div().append_child(&component).unwrap();
+        ctx.generate_component(&div).unwrap();
 
         assert!(res.get());
     }
 
     #[wasm_bindgen_test]
     fn multi_ordered_post_render() {
+        let div = generate_div();
         let res = Rc::new(Cell::new(0));
 
         let res1 = res.clone();
@@ -181,23 +197,20 @@ mod tests {
                 res2.set(2);
             }
         });
-        let component = ctx.generate_component().unwrap();
-
-        generate_div().append_child(&component).unwrap();
+        ctx.generate_component(&div).unwrap();
 
         assert_eq!(res.get(), 2)
     }
 
     #[wasm_bindgen_test]
     fn cleanup() {
+        let div = generate_div();
         let cleaned = Rc::new(Cell::new(false));
 
         let _cleaned = cleaned.clone();
         let mut ctx = Ctx::new();
         ctx.register_callback(|| move || _cleaned.set(true));
-        let component = ctx.generate_component().unwrap();
-        let div = generate_div();
-        div.append_child(&component).unwrap();
+        ctx.generate_component(&div).unwrap();
 
         // remove it to trigger the cleanup
         div.remove();
@@ -207,6 +220,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn multi_cleanup() {
+        let div = generate_div();
         let res = Rc::new(Cell::new(0));
 
         let res1 = res.clone();
@@ -223,9 +237,7 @@ mod tests {
                 res2.set(2);
             }
         });
-        let component = ctx.generate_component().unwrap();
-        let div = generate_div();
-        div.append_child(&component).unwrap();
+        ctx.generate_component(&div).unwrap();
 
         // remove it to trigger the cleanup
         div.remove();
@@ -237,24 +249,37 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn drop_values() {
-        struct Value(Rc<Cell<bool>>);
-
-        impl Drop for Value {
-            fn drop(&mut self) {
-                self.0.replace(true);
-            }
-        }
+        let div = generate_div();
 
         let check = Rc::new(Cell::new(false));
-        let val = Value(check.clone());
+        let val = ValueTestDrop(check.clone());
         let mut ctx = Ctx::new();
         ctx.register_value(val);
-        let component = ctx.generate_component().unwrap();
+        ctx.generate_component(&div).unwrap();
 
-        let div = generate_div();
-        div.append_child(&component).unwrap();
         div.remove();
 
+        assert!(check.get());
+    }
+
+    // Resilience
+
+    #[wasm_bindgen_test]
+    fn resilience_remove_lifecycle() {
+        let div = generate_div();
+
+        let check = Rc::new(Cell::new(false));
+        let val = ValueTestDrop(check.clone());
+        let mut ctx = Ctx::new();
+        ctx.register_value(val);
+        ctx.generate_component(&div).unwrap();
+        assert!(!check.get());
+
+        // delete all children - it should come back up
+        div.replace_children_with_node_0();
+        assert!(!check.get());
+
+        div.remove();
         assert!(check.get());
     }
 }
