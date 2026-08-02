@@ -1,4 +1,4 @@
-use std::pin::Pin;
+use std::{any::Any, pin::Pin};
 
 use wasm_bindgen::JsValue;
 use web_sys::{Document, window};

@@ -1,5 +1,6 @@
 mod callbacks;
 mod component;
+mod context_provider;
 mod lifecycle;
 mod promises;
 mod refs;
