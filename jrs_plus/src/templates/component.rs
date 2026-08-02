@@ -6,6 +6,8 @@ use wasm_bindgen::{
 };
 use web_sys::{Element, HtmlElement, Node};
 
+use crate::templates::LifeCycleCallback;
+
 //////////////////////////////////////////////////////////// Web component
 
 #[wasm_bindgen(inline_js = r#"
@@ -57,31 +59,6 @@ extern "C" {
             dyn FnMut(HtmlLifecycle) -> Option<ScopedClosure<'static, dyn FnMut(HtmlLifecycle)>>,
         >,
     ) -> HtmlLifecycle;
-}
-
-//////////////////////////////////////////////////////////// Callbacks traits for lifecycle
-///
-/// We use trait to convert () to None and a closure to a Box<dyn FnOnce()> at compile time.
-
-/// LifeCycleCallback is a trait used to identify if
-/// the resut of a life cycle callback is a closure ( FnOnce() ) or nothing ( () ).
-pub(crate) trait LifeCycleCallback {
-    fn adapt(self) -> Option<Box<dyn FnOnce()>>;
-}
-
-impl LifeCycleCallback for () {
-    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
-        None
-    }
-}
-
-impl<F> LifeCycleCallback for F
-where
-    F: FnOnce() + 'static,
-{
-    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
-        Some(Box::new(self))
-    }
 }
 
 //////////////////////////////////////////////////////////// Context

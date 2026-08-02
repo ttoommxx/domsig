@@ -1,35 +1,58 @@
 use wasm_bindgen::JsValue;
-use web_sys::Node;
 
 use crate::{
     signals::Signal,
-    templates::{Ctx, ParseNode, component::LifeCycleCallback},
+    templates::{Ctx, ParseAttrExpr},
 };
 
+//////////////////////////////////////////////////////////// Callbacks traits for lifecycle
+///
+/// We use trait to convert () to None and a closure to a Box<dyn FnOnce()> at compile time.
+
+/// LifeCycleCallback is a trait used to identify if
+/// the resut of a life cycle callback is a closure ( FnOnce() ) or nothing ( () ).
+pub(crate) trait LifeCycleCallback {
+    fn adapt(self) -> Option<Box<dyn FnOnce()>>;
+}
+
+impl LifeCycleCallback for () {
+    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
+        None
+    }
+}
+
+impl<F> LifeCycleCallback for F
+where
+    F: FnOnce() + 'static,
+{
+    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
+        Some(Box::new(self))
+    }
+}
+
 //////////////////////////////////////////////////////////// LifeCycle
+///
+///  These elements get registered within a node, and follow the lifecycle of the node itself.
 
-pub struct LifeCycle<E>(pub E);
-
-impl<I, F, R, T> ParseNode for LifeCycle<Signal<I, F, R, T>>
+impl<I, F, T> ParseAttrExpr for Signal<I, F, (), T>
 where
     I: 'static,
     F: 'static,
-    R: 'static,
     T: 'static,
 {
-    fn adapt(self, _node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         ctx.register_value(self.0);
         Ok(())
     }
 }
 
-impl<F, R> ParseNode for LifeCycle<F>
+impl<F, R> ParseAttrExpr for F
 where
     F: FnOnce() -> R + 'static,
     R: LifeCycleCallback,
 {
-    fn adapt(self, _node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
-        ctx.register_callback(self.0);
+    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+        ctx.register_callback(self);
         Ok(())
     }
 }
@@ -46,7 +69,7 @@ mod tests {
 
     use crate::{
         signals::signal,
-        templates::{LifeCycle, Ref, html},
+        templates::{Ref, html},
         utils::tests::generate_div,
     };
 
@@ -60,7 +83,7 @@ mod tests {
         let counter_clone = counter.clone();
         let child_signal = signal!(|_| counter_clone.update(|t| t + 1), signal);
         let div = generate_div();
-        div.append_child(html!({ LifeCycle(child_signal) }).as_ref())
+        div.append_child(html!(<div child_signal></div>).as_ref())
             .unwrap();
 
         // run once at the start, and again now
@@ -83,7 +106,7 @@ mod tests {
             move || counter_clone.update(|t| t + 1)
         };
         let div = generate_div();
-        div.append_child(html!({ LifeCycle(callback) }).as_ref())
+        div.append_child(html!(<img { callback } />).as_ref())
             .unwrap();
 
         // run once that it has attached
