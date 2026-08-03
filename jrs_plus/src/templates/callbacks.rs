@@ -19,19 +19,17 @@ fn register_closure_cleanup(
     let node = WeakRef::new(node);
     let attr = attr.to_string();
     ctx.register_callback(move || {
-        move || {
+        Some(Box::new(move || {
             let closure = closure.as_ref().unchecked_ref();
             if let Some(node) = node.deref() {
                 let res = node.remove_event_listener_with_callback(&attr, closure);
                 debug_assert!(res.is_ok(), "Failed to remove callback");
             }
-        }
+        }))
     });
 }
 
-pub struct EvenListenerInput<const HAS_INPUT: bool, T>(T);
-
-impl<F, T> ParseAttr<EvenListenerInput<true, T>> for F
+impl<F, T> ParseAttr<(F, T)> for F
 where
     F: FnMut(T) + 'static,
     T: JsCast,
@@ -52,7 +50,7 @@ where
     }
 }
 
-impl<F> ParseAttr<EvenListenerInput<false, ()>> for F
+impl<F> ParseAttr<(F,)> for F
 where
     F: FnMut() + 'static,
 {

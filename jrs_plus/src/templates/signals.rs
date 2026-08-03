@@ -204,7 +204,7 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExpr for Signal<I, F, Style, TypeSignal>
+impl<F, I> ParseAttrExpr<Signal<I, F, Style, TypeSignal>> for Signal<I, F, Style, TypeSignal>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
@@ -214,7 +214,8 @@ where
     }
 }
 
-impl<F, I> ParseAttrExpr for Signal<I, F, Style, TypeAsyncSignal>
+impl<F, I> ParseAttrExpr<Signal<I, F, Style, TypeAsyncSignal>>
+    for Signal<I, F, Style, TypeAsyncSignal>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,

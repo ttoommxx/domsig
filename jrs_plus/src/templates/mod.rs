@@ -8,8 +8,6 @@ mod signals;
 mod style;
 mod template;
 
-pub(crate) use lifecycle::LifeCycleCallback;
-
 pub use component::{Ctx, HtmlLifecycle};
 pub use refs::Ref;
 pub use style::{Style, style};

@@ -6,24 +6,20 @@ use wasm_bindgen::{
 };
 use web_sys::{Element, HtmlElement, Node};
 
-use crate::templates::LifeCycleCallback;
-
 //////////////////////////////////////////////////////////// Web component
 
 #[wasm_bindgen(inline_js = r#"
 export class HtmlLifecycle extends HTMLElement {
     #onconnect;
     #ondisconnect;
-    #parent;
 
-    constructor(onconnect, parent) {
+    constructor(onconnect) {
         super();
         this.style.setProperty("display", "none", "important");
         this.setAttribute("role", "none");
 
         this.#onconnect = onconnect;
         this.#ondisconnect = null;
-        this.#parent = parent;
     }
 
     connectedCallback() {
@@ -35,10 +31,7 @@ export class HtmlLifecycle extends HTMLElement {
     }
 
     disconnectedCallback() {
-        if (this.#parent.isConnected) {
-            // when not connected, we attach it back immediately
-            this.#parent.appendChild(this);
-        } else if (this.#ondisconnect != null) {
+        if (this.#ondisconnect != null) {
             const _ondisconnect = this.#ondisconnect;
             this.#ondisconnect = null;
             _ondisconnect(this);
@@ -63,7 +56,6 @@ extern "C" {
             'static,
             dyn FnMut(HtmlLifecycle) -> Option<ScopedClosure<'static, dyn FnMut(HtmlLifecycle)>>,
         >,
-        parent: &Node,
     ) -> HtmlLifecycle;
 }
 
@@ -90,13 +82,11 @@ impl Ctx {
     }
 
     /// Register a value to own and cleanup on disconnect.
-    pub(crate) fn register_callback<F, G>(&mut self, value: F)
+    pub(crate) fn register_callback<F>(&mut self, value: F)
     where
-        F: FnOnce() -> G + 'static,
-        G: LifeCycleCallback,
+        F: FnOnce() -> Option<Box<dyn FnOnce()>> + 'static,
     {
-        self.callbacks
-            .push(Box::new(|| LifeCycleCallback::adapt(value())));
+        self.callbacks.push(Box::new(value));
     }
 
     pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
@@ -126,7 +116,7 @@ impl Ctx {
             }))
         });
 
-        let lifecycle = HtmlLifecycle::new(closure, node);
+        let lifecycle = HtmlLifecycle::new(closure);
         node.append_child(&lifecycle)?;
 
         Ok(())
@@ -173,7 +163,10 @@ mod tests {
 
         let _res = res.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(move || _res.set(true));
+        ctx.register_callback(move || {
+            _res.set(true);
+            None
+        });
         ctx.generate_component(&div).unwrap();
 
         assert!(res.get());
@@ -191,11 +184,13 @@ mod tests {
             if res1.get() == 0 {
                 res1.set(1);
             }
+            None
         });
         ctx.register_callback(move || {
             if res2.get() == 1 {
                 res2.set(2);
             }
+            None
         });
         ctx.generate_component(&div).unwrap();
 
@@ -209,7 +204,7 @@ mod tests {
 
         let _cleaned = cleaned.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(|| move || _cleaned.set(true));
+        ctx.register_callback(|| Some(Box::new(move || _cleaned.set(true))));
         ctx.generate_component(&div).unwrap();
 
         // remove it to trigger the cleanup
@@ -230,12 +225,14 @@ mod tests {
             if res1.get() == 0 {
                 res1.set(1);
             }
+            None
         });
 
         ctx.register_callback(move || {
             if res2.get() == 1 {
                 res2.set(2);
             }
+            None
         });
         ctx.generate_component(&div).unwrap();
 
@@ -259,27 +256,6 @@ mod tests {
 
         div.remove();
 
-        assert!(check.get());
-    }
-
-    // Resilience
-
-    #[wasm_bindgen_test]
-    fn resilience_remove_lifecycle() {
-        let div = generate_div();
-
-        let check = Rc::new(Cell::new(false));
-        let val = ValueTestDrop(check.clone());
-        let mut ctx = Ctx::new();
-        ctx.register_value(val);
-        ctx.generate_component(&div).unwrap();
-        assert!(!check.get());
-
-        // delete all children - it should come back up
-        div.replace_children_with_node_0();
-        assert!(!check.get());
-
-        div.remove();
         assert!(check.get());
     }
 }

@@ -141,14 +141,14 @@ impl_into_attribute!(String);
 /// This trait is necessary for a struct to be passed as an attribute.
 ///
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
-pub trait ParseAttrExpr {
+pub trait ParseAttrExpr<T> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>;
 }
 
 macro_rules! impl_into_attribute {
     ($t:ty) => {
-        impl ParseAttrExpr for $t {
+        impl ParseAttrExpr<$t> for $t {
             fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
                 node.set_attribute(&self, "")
             }

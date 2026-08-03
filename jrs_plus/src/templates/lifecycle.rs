@@ -6,36 +6,11 @@ use crate::{
     templates::{Ctx, ParseAttrExpr},
 };
 
-//////////////////////////////////////////////////////////// Callbacks traits for lifecycle
-///
-/// We use trait to convert () to None and a closure to a Box<dyn FnOnce()> at compile time.
-
-/// LifeCycleCallback is a trait used to identify if
-/// the resut of a life cycle callback is a closure ( FnOnce() ) or nothing ( () ).
-pub(crate) trait LifeCycleCallback {
-    fn adapt(self) -> Option<Box<dyn FnOnce()>>;
-}
-
-impl LifeCycleCallback for () {
-    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
-        None
-    }
-}
-
-impl<F> LifeCycleCallback for F
-where
-    F: FnOnce() + 'static,
-{
-    fn adapt(self) -> Option<Box<dyn FnOnce()>> {
-        Some(Box::new(self))
-    }
-}
-
 //////////////////////////////////////////////////////////// LifeCycle
 ///
 ///  These elements get registered within a node, and follow the lifecycle of the node itself.
 
-impl<I, F, T> ParseAttrExpr for Signal<I, F, (), T>
+impl<I, F, T> ParseAttrExpr<Signal<I, F, (), T>> for Signal<I, F, (), T>
 where
     I: 'static,
     F: 'static,
@@ -47,13 +22,28 @@ where
     }
 }
 
-impl<F, R> ParseAttrExpr for F
+impl<F, R> ParseAttrExpr<(F, R)> for F
 where
     F: FnOnce() -> R + 'static,
-    R: LifeCycleCallback,
+    R: FnOnce() + 'static,
 {
     fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
-        ctx.register_callback(self);
+        let callback = || Some(Box::new(self()) as Box<dyn FnOnce()>);
+        ctx.register_callback(callback);
+        Ok(())
+    }
+}
+
+impl<F> ParseAttrExpr<(F,)> for F
+where
+    F: FnOnce() + 'static,
+{
+    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+        let callback = || {
+            self();
+            None
+        };
+        ctx.register_callback(callback);
         Ok(())
     }
 }

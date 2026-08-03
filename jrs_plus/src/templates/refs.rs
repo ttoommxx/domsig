@@ -29,14 +29,14 @@ impl Ref {
     }
 }
 
-impl ParseAttrExpr for &Ref {
+impl ParseAttrExpr<&Ref> for &Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         self.set(&node)?;
         Ok(())
     }
 }
 
-impl ParseAttrExpr for Ref {
+impl ParseAttrExpr<Ref> for Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         self.set(&node)?;
         Ok(())

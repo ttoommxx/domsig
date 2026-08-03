@@ -75,13 +75,13 @@ fn adapt_style(style: &Style, node: &Element) -> Result<(), JsValue> {
     Ok(())
 }
 
-impl ParseAttrExpr for Style {
+impl ParseAttrExpr<Style> for Style {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_style(&self, node)
     }
 }
 
-impl ParseAttrExpr for &Style {
+impl ParseAttrExpr<&Style> for &Style {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_style(self, node)
     }
