@@ -1,6 +1,9 @@
+use std::any::Any;
+
 use wasm_bindgen::JsValue;
 use web_sys::Element;
 
+use super::{Callbacks, HtmlLifecycle};
 use crate::{
     signals::Signal,
     templates::{Ctx, ParseAttrExpr},
@@ -29,7 +32,7 @@ where
 {
     fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         let callback = || Some(Box::new(self()) as Box<dyn FnOnce()>);
-        ctx.register_callback(callback);
+        ctx.register_lifecycle_callback(callback);
         Ok(())
     }
 }
@@ -43,8 +46,29 @@ where
             self();
             None
         };
-        ctx.register_callback(callback);
+        ctx.register_lifecycle_callback(callback);
         Ok(())
+    }
+}
+
+pub(crate) fn resolve_lifecycle_callback(
+    callbacks: Callbacks,
+    values: Vec<Box<dyn Any>>,
+) -> impl FnOnce(HtmlLifecycle) {
+    // run callbacks
+    let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
+        .into_iter()
+        .flat_map(|post_render| post_render())
+        .collect();
+
+    // create a return value, this will take care of freeing owned values and run cleanupsd
+    move |_: HtmlLifecycle| {
+        // run cleanups
+        for callback in disconnect_callbacks {
+            callback();
+        }
+        // drop owned values
+        drop(values);
     }
 }
 

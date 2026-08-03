@@ -23,10 +23,11 @@ macro_rules! __to_str {
 
 /// Return document from window.
 pub fn doc() -> Result<Document, JsValue> {
-    window()
-        .ok_or_else(|| JsValue::from("Window not found"))?
+    let window = window()
+        .ok_or("Window not found")?
         .document()
-        .ok_or_else(|| JsValue::from("Document not found"))
+        .ok_or("Document not found")?;
+    Ok(window)
 }
 
 pub(crate) type Task<'a, Output = ()> = Pin<Box<dyn Future<Output = Output> + 'a>>;

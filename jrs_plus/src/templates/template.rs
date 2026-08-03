@@ -1,10 +1,7 @@
 use wasm_bindgen::JsValue;
 use web_sys::{DocumentFragment, Element, Node};
 
-use crate::{
-    templates::{Ctx, HtmlLifecycle},
-    utils::doc,
-};
+use crate::{templates::Ctx, utils::doc};
 
 //////////////////////////////////////////////////////////// Into Nodes
 
@@ -35,9 +32,11 @@ macro_rules! impl_parse_node_node {
 }
 
 impl_parse_node_node!(Node);
+impl_parse_node_node!(&Node);
 impl_parse_node_node!(Element);
+impl_parse_node_node!(&Element);
 impl_parse_node_node!(DocumentFragment);
-impl_parse_node_node!(HtmlLifecycle);
+impl_parse_node_node!(&DocumentFragment);
 
 macro_rules! impl_parse_node_string {
     ($t:ty) => {

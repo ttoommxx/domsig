@@ -1,33 +1,9 @@
 use std::any::type_name;
 
-use wasm_bindgen::{
-    JsCast, JsValue,
-    prelude::{Closure, ScopedClosure},
-};
-use web_sys::{Element, Event, Node, console, js_sys::WeakRef};
+use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
+use web_sys::{Element, Event, console};
 
 use crate::templates::{Ctx, ParseAttr};
-
-/// When the component disconnects we add a cleanup that removes the closure from the node.
-/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
-fn register_closure_cleanup(
-    ctx: &mut Ctx,
-    node: &Node,
-    attr: &str,
-    closure: ScopedClosure<'static, dyn FnMut(Event) + 'static>,
-) {
-    let node = WeakRef::new(node);
-    let attr = attr.to_string();
-    ctx.register_callback(move || {
-        Some(Box::new(move || {
-            let closure = closure.as_ref().unchecked_ref();
-            if let Some(node) = node.deref() {
-                let res = node.remove_event_listener_with_callback(&attr, closure);
-                debug_assert!(res.is_ok(), "Failed to remove callback");
-            }
-        }))
-    });
-}
 
 impl<F, T> ParseAttr<(F, T)> for F
 where
@@ -42,11 +18,7 @@ where
                 &err,
             ),
         });
-
-        node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-
-        register_closure_cleanup(ctx, node, attr, closure);
-        Ok(())
+        ctx.register_event_callback(node, attr, closure)
     }
 }
 
@@ -56,11 +28,7 @@ where
 {
     fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |_: Event| self());
-
-        node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-
-        register_closure_cleanup(ctx, node, attr, closure);
-        Ok(())
+        ctx.register_event_callback(node, attr, closure)
     }
 }
 

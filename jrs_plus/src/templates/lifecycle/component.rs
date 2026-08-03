@@ -1,10 +1,17 @@
-use std::any::Any;
+use std::{
+    any::{Any, TypeId},
+    collections::HashMap,
+    rc::Rc,
+};
 
 use wasm_bindgen::{
-    JsValue,
+    JsCast, JsValue,
     prelude::{ScopedClosure, wasm_bindgen},
 };
-use web_sys::{Element, HtmlElement, Node};
+use web_sys::{Element, Event, HtmlElement, Node, js_sys::WeakRef};
+
+use super::{resolve_ctx_provider, resolve_lifecycle_callback};
+use crate::templates::ContextProvider;
 
 //////////////////////////////////////////////////////////// Web component
 
@@ -48,7 +55,7 @@ extern "C" {
         extends = Node,
         js_name = "HtmlLifecycle"
     )]
-    pub type HtmlLifecycle;
+    pub(crate) type HtmlLifecycle;
 
     #[wasm_bindgen(constructor, js_class = "HtmlLifecycle")]
     pub(crate) fn new(
@@ -61,10 +68,13 @@ extern "C" {
 
 //////////////////////////////////////////////////////////// Context
 
+pub(crate) type Callbacks = Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>;
+
 #[doc(hidden)]
 pub struct Ctx {
     values: Vec<Box<dyn Any>>,
-    callbacks: Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>,
+    callbacks: Callbacks,
+    ctx_providers: HashMap<TypeId, Rc<dyn Any>>,
 }
 
 impl Ctx {
@@ -73,54 +83,112 @@ impl Ctx {
         Self {
             values: Vec::new(),
             callbacks: Vec::new(),
+            ctx_providers: HashMap::new(),
         }
     }
+
+    /// Attach ctx to the parent if not empty - otherwise consume and do nothing
+    pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
+        if !self.values.is_empty() || !self.callbacks.is_empty() || !self.ctx_providers.is_empty() {
+            self.generate_component(node)?;
+        }
+        Ok(())
+    }
+
+    //////////////////////////////////////////////////////////// Register lifecycles
 
     /// Register a value to own and cleanup on disconnect.
     pub(crate) fn register_value(&mut self, value: impl Any) {
         self.values.push(Box::new(value));
     }
 
-    /// Register a value to own and cleanup on disconnect.
-    pub(crate) fn register_callback<F>(&mut self, value: F)
+    /// Register a callback to run on DOM connect and its result on DOM disconnect (if present)
+    pub(crate) fn register_lifecycle_callback<F>(&mut self, value: F)
     where
         F: FnOnce() -> Option<Box<dyn FnOnce()>> + 'static,
     {
         self.callbacks.push(Box::new(value));
     }
 
-    pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
-        if !self.values.is_empty() || !self.callbacks.is_empty() {
-            self.generate_component(node)?;
-        }
-        Ok(())
+    /// Register a context provider
+    pub(crate) fn register_ctx_provider<T: 'static>(&mut self, value: ContextProvider<T>) {
+        self.ctx_providers
+            .insert(TypeId::of::<T>(), Rc::new(value.0));
     }
+
+    //////////////////////////////////////////////////////////// Helpers
+
+    /// Register an event callback to an element.
+    ///
+    /// When the component disconnects we add a cleanup that removes the closure from the node.
+    /// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
+    pub(crate) fn register_event_callback(
+        &mut self,
+        node: &Node,
+        attr: &str,
+        closure: ScopedClosure<'static, dyn FnMut(Event)>,
+    ) -> Result<(), JsValue> {
+        register_event_callback(&mut self.callbacks, node, attr, closure)
+    }
+
+    //////////////////////////////////////////////////////////// Generate a component with the lifecycles
 
     /// Cosume the context and generate the component
     pub(crate) fn generate_component(self, node: &Node) -> Result<(), JsValue> {
-        let Ctx { callbacks, values } = self;
-        let closure = ScopedClosure::once(move |_| {
-            // run callbacks
-            let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
-                .into_iter()
-                .flat_map(|post_render| post_render())
-                .collect();
-            // create a return value, this will take care of freeing owned values and run cleanupsd
-            Some(ScopedClosure::once(move |_: HtmlLifecycle| {
-                // run cleanups
-                for callback in disconnect_callbacks {
-                    callback();
-                }
-                // drop owned values
-                drop(values);
-            }))
+        let Ctx {
+            mut callbacks,
+            values,
+            ctx_providers,
+        } = self;
+
+        // create the closure for context providers and attach it
+        if !ctx_providers.is_empty() {
+            let providers_closure = ScopedClosure::<dyn FnMut(_)>::own(move |event: Event| {
+                let _ = resolve_ctx_provider(&ctx_providers, &event);
+            });
+            register_event_callback(&mut callbacks, node, "context_provider", providers_closure)?;
+        }
+
+        // This closure is passed to the element so that it can register actions
+        let lifecycle_closure = ScopedClosure::once(move |_| {
+            let res = resolve_lifecycle_callback(callbacks, values);
+            Some(ScopedClosure::once(res))
         });
 
-        let lifecycle = HtmlLifecycle::new(closure);
-        node.append_child(&lifecycle)?;
-
+        // Generate the element and attach it
+        let lifecycle_elem = HtmlLifecycle::new(lifecycle_closure);
+        node.append_child(&lifecycle_elem)?;
         Ok(())
     }
+}
+
+/// Register an event callback to an element.
+///
+/// When the component disconnects we add a cleanup that removes the closure from the node.
+/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
+pub(crate) fn register_event_callback(
+    callbacks: &mut Callbacks,
+    node: &Node,
+    attr: &str,
+    closure: ScopedClosure<'static, dyn FnMut(Event)>,
+) -> Result<(), JsValue> {
+    // add event to the node
+    node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
+
+    // register cleanup when the node detatches
+    let weak_node = WeakRef::new(node);
+    let attr = attr.to_string();
+    callbacks.push(Box::new(move || {
+        Some(Box::new(move || {
+            let closure = closure.as_ref().unchecked_ref();
+            if let Some(live_node) = weak_node.deref() {
+                let res = live_node.remove_event_listener_with_callback(&attr, closure);
+                debug_assert!(res.is_ok(), "Failed to remove callback");
+            }
+        }))
+    }));
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -163,7 +231,7 @@ mod tests {
 
         let _res = res.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(move || {
+        ctx.register_lifecycle_callback(move || {
             _res.set(true);
             None
         });
@@ -180,13 +248,13 @@ mod tests {
         let res1 = res.clone();
         let res2 = res.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(move || {
+        ctx.register_lifecycle_callback(move || {
             if res1.get() == 0 {
                 res1.set(1);
             }
             None
         });
-        ctx.register_callback(move || {
+        ctx.register_lifecycle_callback(move || {
             if res2.get() == 1 {
                 res2.set(2);
             }
@@ -204,7 +272,7 @@ mod tests {
 
         let _cleaned = cleaned.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(|| Some(Box::new(move || _cleaned.set(true))));
+        ctx.register_lifecycle_callback(|| Some(Box::new(move || _cleaned.set(true))));
         ctx.generate_component(&div).unwrap();
 
         // remove it to trigger the cleanup
@@ -221,14 +289,14 @@ mod tests {
         let res1 = res.clone();
         let res2 = res.clone();
         let mut ctx = Ctx::new();
-        ctx.register_callback(move || {
+        ctx.register_lifecycle_callback(move || {
             if res1.get() == 0 {
                 res1.set(1);
             }
             None
         });
 
-        ctx.register_callback(move || {
+        ctx.register_lifecycle_callback(move || {
             if res2.get() == 1 {
                 res2.set(2);
             }
