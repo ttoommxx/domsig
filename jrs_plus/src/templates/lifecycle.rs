@@ -1,4 +1,5 @@
 use wasm_bindgen::JsValue;
+use web_sys::Element;
 
 use crate::{
     signals::Signal,
@@ -40,7 +41,7 @@ where
     F: 'static,
     T: 'static,
 {
-    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         ctx.register_value(self.0);
         Ok(())
     }
