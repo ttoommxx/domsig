@@ -1,16 +1,16 @@
 use std::{
     any::{Any, TypeId},
     cell::Cell,
-    collections::HashMap,
     rc::Rc,
 };
 
-use wasm_bindgen::{ JsCast, JsValue};
+use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
     CustomEvent, CustomEventInit, Element, Event, Node,
     js_sys::{Array, BigInt, Object},
 };
 
+use super::CtxProviders;
 use crate::templates::{Ctx, ParseAttrExpr};
 
 /// Context provider creates a seekable object
@@ -75,10 +75,7 @@ where
 /// Resolve the ctx provider by checking if the event has a compatible type.
 ///
 /// If so, set the new value in the context event payload.
-pub(crate) fn resolve_ctx_provider(
-    map: &HashMap<TypeId, Rc<dyn Any>>,
-    event: &Event,
-) -> Option<()> {
+pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &Event) -> Option<()> {
     let event = event.dyn_ref::<CustomEvent>()?;
     let detail = event.detail().dyn_into::<Array>().ok()?;
     // identifier

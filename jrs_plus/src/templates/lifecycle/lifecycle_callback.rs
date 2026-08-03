@@ -1,9 +1,7 @@
-use std::any::Any;
+use wasm_bindgen::{JsCast, JsValue, prelude::ScopedClosure};
+use web_sys::{Element, Event, Node, js_sys::WeakRef};
 
-use wasm_bindgen::JsValue;
-use web_sys::Element;
-
-use super::{Callbacks, HtmlLifecycle};
+use super::{Callbacks, HtmlLifecycle, Values};
 use crate::{
     signals::Signal,
     templates::{Ctx, ParseAttrExpr},
@@ -51,9 +49,10 @@ where
     }
 }
 
+/// Resolve the lifecycle callback by evaluating the current functions and collecting the disconnected callbacks.
 pub(crate) fn resolve_lifecycle_callback(
     callbacks: Callbacks,
-    values: Vec<Box<dyn Any>>,
+    values: Values,
 ) -> impl FnOnce(HtmlLifecycle) {
     // run callbacks
     let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
@@ -70,6 +69,34 @@ pub(crate) fn resolve_lifecycle_callback(
         // drop owned values
         drop(values);
     }
+}
+
+/// Register an event callback to an element.
+///
+/// When the component disconnects we add a cleanup that removes the closure from the node.
+/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
+pub(crate) fn register_event_callback(
+    callbacks: &mut Callbacks,
+    node: &Node,
+    attr: &str,
+    closure: ScopedClosure<'static, dyn FnMut(Event)>,
+) -> Result<(), JsValue> {
+    // add event to the node
+    node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
+
+    // register cleanup when the node detatches
+    let weak_node = WeakRef::new(node);
+    let attr = attr.to_string();
+    callbacks.push(Box::new(move || {
+        Some(Box::new(move || {
+            let closure = closure.as_ref().unchecked_ref();
+            if let Some(live_node) = weak_node.deref() {
+                let res = live_node.remove_event_listener_with_callback(&attr, closure);
+                debug_assert!(res.is_ok(), "Failed to remove callback");
+            }
+        }))
+    }));
+    Ok(())
 }
 
 //////////////////////////////////////////////////////////// Tests

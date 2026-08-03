@@ -5,12 +5,12 @@ use std::{
 };
 
 use wasm_bindgen::{
-    JsCast, JsValue,
+    JsValue,
     prelude::{ScopedClosure, wasm_bindgen},
 };
-use web_sys::{Element, Event, HtmlElement, Node, js_sys::WeakRef};
+use web_sys::{Element, Event, HtmlElement, Node};
 
-use super::{resolve_ctx_provider, resolve_lifecycle_callback};
+use super::{register_event_callback, resolve_ctx_provider, resolve_lifecycle_callback};
 use crate::templates::ContextProvider;
 
 //////////////////////////////////////////////////////////// Web component
@@ -69,12 +69,14 @@ extern "C" {
 //////////////////////////////////////////////////////////// Context
 
 pub(crate) type Callbacks = Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>;
+pub(crate) type CtxProviders = HashMap<TypeId, Rc<dyn Any>>;
+pub(crate) type Values = Vec<Box<dyn Any>>;
 
 #[doc(hidden)]
 pub struct Ctx {
-    values: Vec<Box<dyn Any>>,
+    values: Values,
     callbacks: Callbacks,
-    ctx_providers: HashMap<TypeId, Rc<dyn Any>>,
+    ctx_providers: CtxProviders,
 }
 
 impl Ctx {
@@ -160,35 +162,6 @@ impl Ctx {
         node.append_child(&lifecycle_elem)?;
         Ok(())
     }
-}
-
-/// Register an event callback to an element.
-///
-/// When the component disconnects we add a cleanup that removes the closure from the node.
-/// The closure is owned and dropped and so cleanuped up, and there is not risk of calling via an event.
-pub(crate) fn register_event_callback(
-    callbacks: &mut Callbacks,
-    node: &Node,
-    attr: &str,
-    closure: ScopedClosure<'static, dyn FnMut(Event)>,
-) -> Result<(), JsValue> {
-    // add event to the node
-    node.add_event_listener_with_callback(attr, closure.as_ref().unchecked_ref())?;
-
-    // register cleanup when the node detatches
-    let weak_node = WeakRef::new(node);
-    let attr = attr.to_string();
-    callbacks.push(Box::new(move || {
-        Some(Box::new(move || {
-            let closure = closure.as_ref().unchecked_ref();
-            if let Some(live_node) = weak_node.deref() {
-                let res = live_node.remove_event_listener_with_callback(&attr, closure);
-                debug_assert!(res.is_ok(), "Failed to remove callback");
-            }
-        }))
-    }));
-
-    Ok(())
 }
 
 #[cfg(test)]
