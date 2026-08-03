@@ -1,4 +1,8 @@
-use std::any::Any;
+use std::{
+    any::{Any, TypeId},
+    collections::HashMap,
+    rc::Rc,
+};
 
 use wasm_bindgen::{
     JsValue,
@@ -6,7 +10,7 @@ use wasm_bindgen::{
 };
 use web_sys::{Element, HtmlElement, Node};
 
-use crate::templates::LifeCycleCallback;
+use crate::templates::{LifeCycleCallback, context_provider::ContextProvider};
 
 //////////////////////////////////////////////////////////// Web component
 
@@ -73,6 +77,7 @@ extern "C" {
 pub struct Ctx {
     values: Vec<Box<dyn Any>>,
     callbacks: Vec<Box<dyn FnOnce() -> Option<Box<dyn FnOnce()>>>>,
+    ctx_providers: HashMap<TypeId, Rc<dyn Any>>,
 }
 
 impl Ctx {
@@ -81,6 +86,7 @@ impl Ctx {
         Self {
             values: Vec::new(),
             callbacks: Vec::new(),
+            ctx_providers: HashMap::new(),
         }
     }
 
@@ -99,8 +105,20 @@ impl Ctx {
             .push(Box::new(|| LifeCycleCallback::adapt(value())));
     }
 
+    /// Register a context provider
+    pub(crate) fn register_ctx_provider<T: 'static>(&mut self, value: ContextProvider<T>) {
+        self.ctx_providers
+            .insert(TypeId::of::<T>(), Rc::new(value.0));
+    }
+
+    /// Take the context provider map out of ctx
+    pub(crate) fn take_ctx_provider(&mut self) -> HashMap<TypeId, Rc<dyn Any>> {
+        std::mem::take(&mut self.ctx_providers)
+    }
+
+    /// Attach ctx to the parent if not empty - otherwise consume and do nothing
     pub fn attach_to_parent(self, node: &Node) -> Result<(), JsValue> {
-        if !self.values.is_empty() || !self.callbacks.is_empty() {
+        if !self.values.is_empty() || !self.callbacks.is_empty() || !self.ctx_providers.is_empty() {
             self.generate_component(node)?;
         }
         Ok(())
@@ -108,7 +126,11 @@ impl Ctx {
 
     /// Cosume the context and generate the component
     pub(crate) fn generate_component(self, node: &Node) -> Result<(), JsValue> {
-        let Ctx { callbacks, values } = self;
+        let Ctx {
+            callbacks,
+            values,
+            ctx_providers,
+        } = self;
         let closure = ScopedClosure::once(move |_| {
             // run callbacks
             let disconnect_callbacks: Vec<Box<dyn FnOnce()>> = callbacks
@@ -125,6 +147,8 @@ impl Ctx {
                 drop(values);
             }))
         });
+
+        // TODO: attach callback here..
 
         let lifecycle = HtmlLifecycle::new(closure, node);
         node.append_child(&lifecycle)?;

@@ -25,6 +25,8 @@ web-sys = {
         "Event",
         "console",
         "CssStyleDeclaration",
+        "CustomEventInit",
+        "CustomEvent"
     ]
 }
 wasm-bindgen = "0.2"
