@@ -1,14 +1,11 @@
 use std::{
     any::{Any, TypeId},
-    cell::Cell,
+    cell::{Cell, RefCell},
     rc::Rc,
 };
 
-use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{
-    CustomEvent, CustomEventInit, Element, Event, Node,
-    js_sys::{Array, BigInt, Object},
-};
+use wasm_bindgen::JsValue;
+use web_sys::{Element, Event, EventInit, Node};
 
 use super::CtxProviders;
 use crate::templates::{Ctx, ParseAttrExpr};
@@ -16,15 +13,10 @@ use crate::templates::{Ctx, ParseAttrExpr};
 /// Context provider creates a seekable object
 pub struct ContextProvider<T>(pub T);
 
-/// This struct is pass as a pointer to an event so to communicate between the context provider holder and the current node
-struct ContextEventPayload {
-    ptr: Cell<Option<Rc<dyn Any>>>,
-    type_id: TypeId,
-}
-
 thread_local! {
     /// This unique JavaScript identifier (object) is used to prevent the event from being triggered by the user
-    static CONTEXT_PROVIDER_IDENTIFIER: Object = Object::new();
+    static CTX_PROVIDER_POINTER: Cell<Option<Rc<dyn Any>>> = Cell::new(None);
+    static CTX_PROVIDER_TYPEID: RefCell<TypeId> = RefCell::new(TypeId::of::<()>());
 }
 
 impl<T> ContextProvider<T>
@@ -33,29 +25,19 @@ where
 {
     /// Find a state shared by the context provider
     pub fn find(node: &Node) -> Option<Rc<T>> {
-        // this payload gets passed as a pointer
-        let mut ctx_payload = ContextEventPayload {
-            ptr: Cell::new(None),
-            type_id: TypeId::of::<T>(),
-        };
-        // take a raw pointer, we are going to send that and read it back
-        let raw_ptr = &mut ctx_payload as *mut ContextEventPayload as usize;
-        let js_value = Array::of2(
-            &CONTEXT_PROVIDER_IDENTIFIER.with(Clone::clone),
-            &BigInt::from(raw_ptr),
-        );
+        // reset the thread local variables
+        CTX_PROVIDER_POINTER.replace(None);
+        CTX_PROVIDER_TYPEID.replace(TypeId::of::<T>());
 
         // create a js event and dispatch it
-        let init = CustomEventInit::new();
-        init.set_detail(&js_value);
+        let init = EventInit::new();
         init.set_bubbles(true);
-        init.set_cancelable(true);
-        let event = CustomEvent::new_with_event_init_dict("context_provider", &init).ok()?;
+        let event = Event::new_with_event_init_dict("jrs-plus:context-provider", &init).ok()?;
         // we propagate from the parent to avoid the current node triggering its own context provider
         node.parent_node()?.dispatch_event(&event).ok()?;
 
         // read back the value
-        if let Some(value) = ctx_payload.ptr.into_inner() {
+        if let Some(value) = CTX_PROVIDER_POINTER.take() {
             value.downcast::<T>().ok()
         } else {
             None
@@ -77,23 +59,10 @@ where
 ///
 /// If so, set the new value in the context event payload.
 pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &Event) -> Result<(), JsValue> {
-    let custom_event = event.clone().dyn_into::<CustomEvent>()?;
-    let detail = custom_event.detail().dyn_into::<Array>()?;
-    // identifier
-    let ident = detail.at(0).dyn_into::<Object>()?;
-    if ident != CONTEXT_PROVIDER_IDENTIFIER.with(Clone::clone) {
-        return Ok(());
-    }
-    // ptr
-    let ptr_bigint = detail.at(1).dyn_into::<BigInt>()?;
-    let ptr_str = String::from(ptr_bigint.to_string(10)?);
-    let Ok(ptr_usize) = ptr_str.parse::<usize>() else {
-        return Err("Could not parse pointer from string".into());
-    };
-    let ctx_payload = unsafe { &mut *(ptr_usize as *mut ContextEventPayload) };
-    // read the value from the mapping and set if match
-    if let Some(value) = map.get(&ctx_payload.type_id) {
-        ctx_payload.ptr.set(Some(value.clone()));
+    let value = CTX_PROVIDER_TYPEID.with_borrow(|type_id| map.get(type_id));
+    if let Some(value) = value {
+        CTX_PROVIDER_POINTER.replace(Some(value.clone()));
+        // we are done, stop propagation so we don't continue further
         event.stop_propagation();
     }
     Ok(())
@@ -205,6 +174,34 @@ mod tests {
         let elem: HtmlElement = _ref.get().unwrap().dyn_into().unwrap();
         elem.click();
         assert!(value.get() == 42);
+    }
+
+    #[wasm_bindgen_test]
+    fn block_same_type() {
+        let provider = ContextProvider(42_i8);
+        let other_provider = ContextProvider(13_i8);
+        let _ref = Ref::new();
+        let value = Rc::new(Cell::new(0_i8));
+        let value_clone = value.clone();
+        let div = html!(
+            <div provider >
+                <div other_provider >
+                    <p {_ref.clone()} click={move |e: Event| {
+                        let node: Node = e.current_target().unwrap().dyn_into().unwrap();
+                        if let Some(ctx_prov) = ContextProvider::<i8>::find(&node) {
+                            value_clone.set(*ctx_prov);
+                        }
+                    }}>
+                    </p>
+                </div>
+            </div>
+        );
+        generate_div().append_child(&div).unwrap();
+        assert!(value.get() == 0);
+
+        let elem: HtmlElement = _ref.get().unwrap().dyn_into().unwrap();
+        elem.click();
+        assert!(value.get() == 13);
     }
 
     #[wasm_bindgen_test]

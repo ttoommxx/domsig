@@ -149,7 +149,12 @@ impl Ctx {
                 let res = resolve_ctx_provider(&ctx_providers, &event);
                 debug_assert_eq!(res, Ok(()), "Could not parse the pointer correctly");
             });
-            register_event_callback(&mut callbacks, node, "context_provider", providers_closure)?;
+            register_event_callback(
+                &mut callbacks,
+                node,
+                "jrs-plus:context-provider",
+                providers_closure,
+            )?;
         }
 
         // This closure is passed to the element so that it can register actions

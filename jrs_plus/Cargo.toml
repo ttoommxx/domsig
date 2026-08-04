@@ -22,11 +22,10 @@ web-sys = {
         "HtmlElement",
         "DocumentFragment",
         "Comment",
+        "EventInit",
         "Event",
         "console",
         "CssStyleDeclaration",
-        "CustomEventInit",
-        "CustomEvent"
     ]
 }
 wasm-bindgen = "0.2"
