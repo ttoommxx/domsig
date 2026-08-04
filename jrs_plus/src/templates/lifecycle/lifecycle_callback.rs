@@ -28,7 +28,7 @@ where
     F: FnOnce() -> R + 'static,
     R: FnOnce() + 'static,
 {
-    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         let callback = || Some(Box::new(self()) as Box<dyn FnOnce()>);
         ctx.register_lifecycle_callback(callback);
         Ok(())
@@ -39,7 +39,7 @@ impl<F> ParseAttrExpr<(F,)> for F
 where
     F: FnOnce() + 'static,
 {
-    fn adapt(self, _node: &web_sys::Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+    fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         let callback = || {
             self();
             None
@@ -92,7 +92,7 @@ pub(crate) fn register_event_callback(
             let closure = closure.as_ref().unchecked_ref();
             if let Some(live_node) = weak_node.deref() {
                 let res = live_node.remove_event_listener_with_callback(&attr, closure);
-                debug_assert!(res.is_ok(), "Failed to remove callback");
+                debug_assert_eq!(res, Ok(()), "Failed to remove callback");
             }
         }))
     }));

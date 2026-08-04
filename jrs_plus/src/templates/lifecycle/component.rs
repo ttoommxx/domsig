@@ -146,7 +146,8 @@ impl Ctx {
         // create the closure for context providers and attach it
         if !ctx_providers.is_empty() {
             let providers_closure = ScopedClosure::<dyn FnMut(_)>::own(move |event: Event| {
-                let _ = resolve_ctx_provider(&ctx_providers, &event);
+                let res = resolve_ctx_provider(&ctx_providers, &event);
+                debug_assert_eq!(res, Ok(()), "Could not parse the pointer correctly");
             });
             register_event_callback(&mut callbacks, node, "context_provider", providers_closure)?;
         }
@@ -172,17 +173,12 @@ mod tests {
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::Element;
 
-    use crate::{templates::Ctx, utils::tests::generate_div};
+    use crate::{
+        templates::Ctx,
+        utils::tests::{ValueTestDrop, generate_div},
+    };
 
     wasm_bindgen_test_configure!(run_in_browser);
-
-    struct ValueTestDrop(Rc<Cell<bool>>);
-
-    impl Drop for ValueTestDrop {
-        fn drop(&mut self) {
-            self.0.replace(true);
-        }
-    }
 
     // Sync component
 
@@ -289,8 +285,7 @@ mod tests {
     fn drop_values() {
         let div = generate_div();
 
-        let check = Rc::new(Cell::new(false));
-        let val = ValueTestDrop(check.clone());
+        let (val, check) = ValueTestDrop::new();
         let mut ctx = Ctx::new();
         ctx.register_value(val);
         ctx.generate_component(&div).unwrap();

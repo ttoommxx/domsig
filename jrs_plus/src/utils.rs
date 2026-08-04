@@ -36,6 +36,8 @@ pub(crate) type Task<'a, Output = ()> = Pin<Box<dyn Future<Output = Output> + 'a
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::{cell::Cell, rc::Rc};
+
     use wasm_bindgen::{JsCast, JsValue};
     use web_sys::{CssStyleDeclaration, HtmlElement, Node, js_sys::Promise};
 
@@ -86,5 +88,21 @@ pub(crate) mod tests {
             .dyn_into::<HtmlElement>()
             .unwrap()
             .style()
+    }
+
+    /// This struct is used to test drops
+    pub(crate) struct ValueTestDrop(Rc<Cell<bool>>);
+
+    impl ValueTestDrop {
+        pub(crate) fn new() -> (Self, Rc<Cell<bool>>) {
+            let rc_cell = Rc::new(Cell::new(false));
+            (ValueTestDrop(rc_cell.clone()), rc_cell)
+        }
+    }
+
+    impl Drop for ValueTestDrop {
+        fn drop(&mut self) {
+            self.0.replace(true);
+        }
     }
 }
