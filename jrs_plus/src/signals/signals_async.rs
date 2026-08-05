@@ -134,7 +134,7 @@ macro_rules! __async_signal {
         $( let $sig = $sig.clone(); )*
         let parents = [ $( $sig.clone().into_callback_add_dependencies() ,)* ];
 
-        let callback = async move |_: ()| ($callback)( $( &*$sig.get(), )* ).await;
+        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
         let signal = Signal::async_new(callback, ()).await;
 
         signal.add_parents(parents);

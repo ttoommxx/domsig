@@ -5,6 +5,18 @@ use web_sys::{Document, window};
 
 //////////////////////////////////////////////////////////// Macros
 
+#[macro_export]
+macro_rules! __console_debug {
+    ($msg_type:ident $(, $arg:expr)*) => {{
+        #[cfg(debug_assertions)]
+        {
+            let arr = ::web_sys::js_sys::Array::new();
+            $( arr.push(&$arg.into()); )*
+            ::web_sys::console::$msg_type(&arr);
+        }
+    }};
+}
+
 /// Convert an identifier or a literal to a str.
 #[macro_export]
 macro_rules! __to_str {

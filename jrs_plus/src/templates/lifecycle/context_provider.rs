@@ -8,7 +8,10 @@ use wasm_bindgen::JsValue;
 use web_sys::{Element, Event, EventInit, Node};
 
 use super::CtxProviders;
-use crate::templates::{Ctx, ParseAttrExpr};
+use crate::{
+    __console_debug,
+    templates::{Ctx, ParseAttrExpr},
+};
 
 /// Context provider creates a seekable object
 pub struct ContextProvider<T>(pub T);
@@ -24,7 +27,10 @@ where
     T: 'static,
 {
     /// Find a state shared by the context provider
-    pub fn find(node: &Node) -> Option<Rc<T>> {
+    pub fn find<F>(node: &Node, callback: F)
+    where
+        F: FnOnce(Option<&T>),
+    {
         // reset the thread local variables
         CTX_PROVIDER_POINTER.replace(None);
         CTX_PROVIDER_TYPEID.replace(TypeId::of::<T>());
@@ -32,15 +38,31 @@ where
         // create a js event and dispatch it
         let init = EventInit::new();
         init.set_bubbles(true);
-        let event = Event::new_with_event_init_dict("jrs-plus:context-provider", &init).ok()?;
+        let event = match Event::new_with_event_init_dict("jrs-plus:context-provider", &init) {
+            Ok(event) => event,
+            Err(e) => {
+                __console_debug!(warn, "Failed to create event for context provider", e);
+                return;
+            }
+        };
         // we propagate from the parent to avoid the current node triggering its own context provider
-        node.parent_node()?.dispatch_event(&event).ok()?;
+        let Some(parent) = node.parent_node() else {
+            return;
+        };
+        if let Err(e) = parent.dispatch_event(&event) {
+            __console_debug!(warn, "Failed to dispatch event for context provider", e);
+            return;
+        }
 
         // read back the value
         if let Some(value) = CTX_PROVIDER_POINTER.take() {
-            value.downcast::<T>().ok()
+            let Ok(value) = value.downcast::<T>() else {
+                __console_debug!(error, "Could not downcast value");
+                return;
+            };
+            callback(Some(value.as_ref()))
         } else {
-            None
+            callback(None)
         }
     }
 }
@@ -58,14 +80,13 @@ where
 /// Resolve the ctx provider by checking if the event has a compatible type.
 ///
 /// If so, set the new value in the context event payload.
-pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &Event) -> Result<(), JsValue> {
+pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &Event) {
     let value = CTX_PROVIDER_TYPEID.with_borrow(|type_id| map.get(type_id));
     if let Some(value) = value {
         CTX_PROVIDER_POINTER.replace(Some(value.clone()));
         // we are done, stop propagation so we don't continue further
         event.stop_propagation();
     }
-    Ok(())
 }
 
 //////////////////////////////////////////////////////////// Tests
@@ -110,9 +131,7 @@ mod tests {
             <div provider>
                 <p {_ref.clone()} click={move |e: Event| {
                     let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                    if let Some(ctx_prov) = ContextProvider::<i8>::find(&node) {
-                        value_clone.set(*ctx_prov);
-                    }
+                    ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
                 }}>
                 </p>
             </div>
@@ -134,9 +153,7 @@ mod tests {
         let div = html!(
             <p provider_self {_ref.clone()} click={move |e: Event| {
                 let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                if let Some(ctx_prov) = ContextProvider::<i8>::find(&node) {
-                    value_clone.set(*ctx_prov);
-                }
+                ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
             }}>
             </p>
         );
@@ -160,9 +177,7 @@ mod tests {
                 <div other_provider >
                     <p {_ref.clone()} click={move |e: Event| {
                         let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                        if let Some(ctx_prov) = ContextProvider::<i8>::find(&node) {
-                            value_clone.set(*ctx_prov);
-                        }
+                        ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) });
                     }}>
                     </p>
                 </div>
@@ -188,9 +203,7 @@ mod tests {
                 <div other_provider >
                     <p {_ref.clone()} click={move |e: Event| {
                         let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                        if let Some(ctx_prov) = ContextProvider::<i8>::find(&node) {
-                            value_clone.set(*ctx_prov);
-                        }
+                        ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
                     }}>
                     </p>
                 </div>
@@ -212,9 +225,7 @@ mod tests {
         let div = html!(
             <p {_ref.clone()} click={move |e: Event| {
                 let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                let ctx_prov = ContextProvider::<i8>::find(&node);
-                let v = ctx_prov.map(|t| *t);
-                value_clone.set(v);
+                ContextProvider::<i8>::find(&node, |i| value_clone.set(i.map(|i| *i)))
             }}>
             </p>
         );

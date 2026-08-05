@@ -1,9 +1,10 @@
 use std::borrow::Cow;
 
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Comment, Element, HtmlElement, Node, console, js_sys::WeakRef};
+use web_sys::{Comment, Element, HtmlElement, Node, js_sys::WeakRef};
 
 use crate::{
+    __console_debug,
     signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
     templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
@@ -31,8 +32,7 @@ where
         |v: &N| {
             if let Some(node) = weak_node.deref() {
                 if let Err(e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
-                    #[cfg(debug_assertions)]
-                    console::warn_1(&e);
+                    __console_debug!(warn, format!("Failed to add attribute: {}", attr_str), e);
                 }
             }
         },
@@ -100,14 +100,14 @@ fn resolve_signal(
             break;
         }
         if let Err(e) = parent.remove_child(&next_sibling) {
-            console::error_1(&e);
+            __console_debug!(error, e);
             return None;
         };
     }
 
     // step 2: add the new node
     if let Err(e) = comment_start.after_with_node_1(new_node) {
-        console::error_1(&e);
+        __console_debug!(error, e);
         return None;
     }
 
@@ -137,7 +137,7 @@ where
     let signal = signal!(
         |new_node: &N| {
             if resolve_signal(new_node.as_ref(), &weak_start, &weak_end, &weak_parent).is_none() {
-                console::error_1(&"Failed to register a new node".into());
+                __console_debug!(error, "Failed to register a new node");
             }
         },
         signal
@@ -191,8 +191,11 @@ where
                 let node_style = node.style();
                 for (property, value) in sig_style.iter() {
                     if let Err(e) = node_style.set_property(property, value) {
-                        #[cfg(debug_assertions)]
-                        console::warn_1(&e);
+                        __console_debug!(
+                            warn,
+                            format!("Failed to add style property: {} = {}", property, value),
+                            e
+                        );
                     }
                 }
             }
@@ -229,7 +232,7 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
+    use std::{assert_matches, cell::Cell};
 
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
@@ -290,7 +293,7 @@ mod tests {
         generate_div().append_child(&frag).unwrap();
 
         let res = doc().unwrap().query_selector("#random1");
-        assert!(matches!(res, Ok(Some(_))));
+        assert_matches!(res, Ok(Some(_)));
         let res = res.unwrap().unwrap();
 
         assert_eq!(res.text_content().as_deref(), Some("found you"));

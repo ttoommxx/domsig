@@ -1,9 +1,12 @@
 use std::{borrow::Cow, collections::HashMap};
 
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Element, HtmlElement, console};
+use web_sys::{Element, HtmlElement};
 
-use crate::templates::{Ctx, ParseAttrExpr};
+use crate::{
+    __console_debug,
+    templates::{Ctx, ParseAttrExpr},
+};
 
 //////////////////////////////////////////////////////////// Style objects
 
@@ -69,8 +72,7 @@ fn adapt_style(style: &Style, node: &Element) -> Result<(), JsValue> {
             css_style.set_property(property, value)?;
         }
     } else {
-        #[cfg(debug_assertions)]
-        console::warn_1(&"Cannot add style to a non HtmlElement".into());
+        __console_debug!(warn, "Cannot add style to a non HtmlElement");
     }
     Ok(())
 }

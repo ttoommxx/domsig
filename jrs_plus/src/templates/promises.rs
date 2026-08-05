@@ -1,8 +1,8 @@
 use wasm_bindgen::JsValue;
-use web_sys::{Comment, Node, console, js_sys::futures::spawn_local};
+use web_sys::{Comment, Node, js_sys::futures::spawn_local};
 
 use crate::{
-    doc,
+    __console_debug, doc,
     templates::{Ctx, ParseNode, try_html},
     utils::Task,
 };
@@ -21,7 +21,7 @@ where
         // the comment gets immediately attached and so it's safe to replace
         let res = try_html!(value).and_then(|n| comment_clone.replace_with_with_node_1(&n));
         if let Err(err) = res {
-            console::error_2(&"Failed to template the html".into(), &err);
+            __console_debug!(error, "Failed to template the html", err);
             comment_clone.remove();
         }
     });

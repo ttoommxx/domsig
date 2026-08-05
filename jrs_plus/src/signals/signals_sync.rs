@@ -117,7 +117,7 @@ macro_rules! __signal {
         $( let $sig = $sig.clone(); )*
         let parents = [ $( $sig.clone().into_callback_add_dependencies() ,)* ];
 
-        let callback = move |_: ()| ($callback)( $( &*$sig.get(), )* );
+        let callback = move |_: ()| ($callback)( $( $sig.get().as_ref(), )* );
         let signal = Signal::sync_new(callback, ());
 
         signal.add_parents(parents);

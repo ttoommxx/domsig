@@ -1,7 +1,7 @@
-use std::rc::Rc;
+use std::{debug_assert_matches, rc::Rc};
 
 use wasm_bindgen::{JsCast, JsValue, prelude::ScopedClosure};
-use web_sys::{EventTarget, History, Location, PopStateEvent, console, js_sys, window};
+use web_sys::{EventTarget, History, Location, PopStateEvent, js_sys, window};
 
 pub struct Router {
     // memorize various objects, out of convenience
@@ -15,13 +15,10 @@ pub struct Router {
 impl Drop for Router {
     fn drop(&mut self) {
         let popstate = &self._popstate;
-        if let Err(e) = js_sys::global()
+        let res = js_sys::global()
             .unchecked_into::<EventTarget>()
-            .remove_event_listener_with_callback("popstate", popstate.as_ref().unchecked_ref())
-        {
-            #[cfg(debug_assertions)]
-            console::error_1(&e);
-        }
+            .remove_event_listener_with_callback("popstate", popstate.as_ref().unchecked_ref());
+        debug_assert_matches!(res, Ok(_), "Failed to remove the router popstate");
     }
 }
 

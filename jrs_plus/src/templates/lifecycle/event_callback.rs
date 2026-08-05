@@ -1,9 +1,12 @@
 use std::any::type_name;
 
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
-use web_sys::{Element, Event, console};
+use web_sys::{Element, Event};
 
-use crate::templates::{Ctx, ParseAttr};
+use crate::{
+    __console_debug,
+    templates::{Ctx, ParseAttr},
+};
 
 impl<F, T> ParseAttr<(F, T)> for F
 where
@@ -13,10 +16,13 @@ where
     fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |event: Event| match event.dyn_into::<T>() {
             Ok(sub_event) => self(sub_event),
-            Err(err) => console::error_2(
-                &format!("Event does not match type {}", type_name::<T>()).into(),
-                &err,
-            ),
+            Err(err) => {
+                __console_debug!(
+                    error,
+                    format!("Event does not match type {}", type_name::<T>()),
+                    err
+                );
+            }
         });
         ctx.register_event_callback(node, attr, closure)
     }

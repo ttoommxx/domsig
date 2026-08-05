@@ -3,6 +3,7 @@ use web_sys::{Element, Event, Node, js_sys::WeakRef};
 
 use super::{Callbacks, HtmlLifecycle, Values};
 use crate::{
+    __console_debug,
     signals::Signal,
     templates::{Ctx, ParseAttrExpr},
 };
@@ -91,8 +92,9 @@ pub(crate) fn register_event_callback(
         Some(Box::new(move || {
             let closure = closure.as_ref().unchecked_ref();
             if let Some(live_node) = weak_node.deref() {
-                let res = live_node.remove_event_listener_with_callback(&attr, closure);
-                debug_assert_eq!(res, Ok(()), "Failed to remove callback");
+                if let Err(e) = live_node.remove_event_listener_with_callback(&attr, closure) {
+                    __console_debug!(error, "Failed to remove callback", e);
+                }
             }
         }))
     }));

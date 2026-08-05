@@ -318,6 +318,8 @@ macro_rules! __H_attributes {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use wasm_bindgen::JsCast;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
     use web_sys::{Comment, Element, HtmlElement};
@@ -364,7 +366,7 @@ mod tests {
     fn comment() {
         let frag = html!(<!-- "and so?" -->);
         let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
-        assert!(matches!(child, Ok(_)));
+        assert_matches!(child, Ok(_));
         assert_eq!(child.unwrap().text_content().as_deref(), Some("and so?"))
     }
 
@@ -372,7 +374,7 @@ mod tests {
     fn comment_string() {
         let frag = html!(<!-- {format!("String {}", 1)} -->);
         let child: Result<Comment, _> = frag.first_child().unwrap().dyn_into();
-        assert!(matches!(child, Ok(_)));
+        assert_matches!(child, Ok(_));
         assert_eq!(child.unwrap().text_content().as_deref(), Some("String 1"))
     }
 

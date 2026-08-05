@@ -146,8 +146,7 @@ impl Ctx {
         // create the closure for context providers and attach it
         if !ctx_providers.is_empty() {
             let providers_closure = ScopedClosure::<dyn FnMut(_)>::own(move |event: Event| {
-                let res = resolve_ctx_provider(&ctx_providers, &event);
-                debug_assert_eq!(res, Ok(()), "Could not parse the pointer correctly");
+                resolve_ctx_provider(&ctx_providers, &event);
             });
             register_event_callback(
                 &mut callbacks,
