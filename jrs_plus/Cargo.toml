@@ -24,7 +24,6 @@ web-sys = {
         "Comment",
         "EventInit",
         "Event",
-        "console",
         "CssStyleDeclaration",
     ]
 }
@@ -37,6 +36,7 @@ web-sys = {
         "HtmlFormElement",
         "PointerEvent",
         "NodeList",
+        "console",
     ]
 }
 wasm-bindgen-test = "0.3"
