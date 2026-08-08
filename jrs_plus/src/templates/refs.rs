@@ -17,6 +17,12 @@ impl Ref {
         Self(Rc::new(OnceCell::new()))
     }
 
+    /// Initialize N references
+    pub fn clones<const N: usize>() -> [Self; N] {
+        let ref_ = Self::new();
+        [(); N].map(|_| ref_.clone())
+    }
+
     /// Get a copy of the element if it has been set already.
     pub fn get(&self) -> Option<Element> {
         self.0.get().and_then(|weak_ref| weak_ref.deref())
@@ -53,7 +59,7 @@ mod tests {
 
     use crate::{
         templates::{Ref, html},
-        utils::doc,
+        utils::{doc, tests::generate_div},
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
@@ -64,6 +70,14 @@ mod tests {
     fn ref_none() {
         let rf = Ref::new();
         assert_eq!(rf.get(), None);
+    }
+
+    #[wasm_bindgen_test]
+    fn ref_clones() {
+        let [rf, rf2] = Ref::clones();
+        let div = generate_div();
+        rf.set(&div).unwrap();
+        assert_eq!(rf2.get(), Some(div.into()));
     }
 
     #[wasm_bindgen_test]
