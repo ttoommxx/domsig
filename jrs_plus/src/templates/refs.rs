@@ -19,8 +19,12 @@ impl Ref {
 
     /// Initialize N references
     pub fn clones<const N: usize>() -> [Self; N] {
-        let ref_ = Self::new();
-        [(); N].map(|_| ref_.clone())
+        Self::new().self_clones()
+    }
+
+    /// Initialize N references
+    pub fn self_clones<const N: usize>(&self) -> [Self; N] {
+        [(); N].map(|_| self.clone())
     }
 
     /// Get a copy of the element if it has been set already.
