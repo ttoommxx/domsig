@@ -28,6 +28,7 @@ web-sys = {
     ]
 }
 wasm-bindgen = "0.2"
+html-template = { path = "./html-template" }
 
 [dev-dependencies]
 web-sys = {

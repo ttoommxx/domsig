@@ -19,4 +19,9 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+(
+    cd ./html-template;
+    cargo test  --lib;
+)
+
 wasm-pack test --chrome $headless
