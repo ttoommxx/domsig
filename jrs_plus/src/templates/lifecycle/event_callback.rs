@@ -1,5 +1,3 @@
-use std::any::type_name;
-
 use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::{Element, Event};
 
@@ -16,11 +14,11 @@ where
     fn adapt(mut self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
         let closure = Closure::own(move |event: Event| match event.dyn_into::<T>() {
             Ok(sub_event) => self(sub_event),
-            Err(err) => {
+            Err(_e) => {
                 __console_debug!(
                     error,
-                    format!("Event does not match type {}", type_name::<T>()),
-                    err
+                    format!("Event does not match type {}", ::std::any::type_name::<T>()),
+                    _e
                 );
             }
         });
@@ -73,7 +71,7 @@ mod tests {
         let ev_focus = ev.clone();
         let callback = move || ev_click.update(|t| t + 1);
         let frag = html!(<form
-            click = callback
+            click = { callback }
             reset = { move || ev_focus.update(|t| t+1) }
         />);
 

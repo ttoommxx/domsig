@@ -31,8 +31,8 @@ where
     let signal = signal!(
         |v: &N| {
             if let Some(node) = weak_node.deref() {
-                if let Err(e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
-                    __console_debug!(warn, format!("Failed to add attribute: {}", attr_str), e);
+                if let Err(_e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
+                    __console_debug!(warn, format!("Failed to add attribute: {}", attr_str), _e);
                 }
             }
         },
@@ -99,15 +99,15 @@ fn resolve_signal(
         if next_sibling == comment_end {
             break;
         }
-        if let Err(e) = parent.remove_child(&next_sibling) {
-            __console_debug!(error, e);
+        if let Err(_e) = parent.remove_child(&next_sibling) {
+            __console_debug!(error, _e);
             return None;
         };
     }
 
     // step 2: add the new node
-    if let Err(e) = comment_start.after_with_node_1(new_node) {
-        __console_debug!(error, e);
+    if let Err(_e) = comment_start.after_with_node_1(new_node) {
+        __console_debug!(error, _e);
         return None;
     }
 
@@ -190,11 +190,11 @@ where
             if let Some(node) = weak_node.deref() {
                 let node_style = node.style();
                 for (property, value) in sig_style.iter() {
-                    if let Err(e) = node_style.set_property(property, value) {
+                    if let Err(_e) = node_style.set_property(property, value) {
                         __console_debug!(
                             warn,
                             format!("Failed to add style property: {} = {}", property, value),
-                            e
+                            _e
                         );
                     }
                 }
@@ -254,7 +254,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn root_sync() {
         let signal = signal!(9 => |t| format!("{t}px"));
-        let frag = html!(<p height=signal>"text"</p>);
+        let frag = html!(<p height={ signal }>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         let text = first_child.get_attribute("height");
         assert_eq!(text.as_deref(), Some("9px"));
@@ -275,7 +275,7 @@ mod tests {
     async fn root_multiple() {
         let signal = async_signal!(2 => async |t| t * 2).await;
         let signal2 = async_signal!(async |s| format!("{s}px"), signal).await;
-        let frag = html!(<p width=signal2>"text"</p>);
+        let frag = html!(<p width={ signal2 }>"text"</p>);
         let first_child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
 
         assert_eq!(first_child.get_attribute("width").as_deref(), Some("4px"));
@@ -303,7 +303,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn signal_node() {
-        let signal = signal!("one" => |text| html!(<p>text</p>));
+        let signal = signal!("one" => |text| html!(<p>{text}</p>));
         let frag = html!(<div>{ signal.clone() }</div>);
         let div = generate_div();
         div.append_child(&frag).unwrap();

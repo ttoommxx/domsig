@@ -8,7 +8,7 @@ use web_sys::{Document, window};
 #[macro_export]
 macro_rules! __console_debug {
     ($msg_type:ident $(, $arg:expr)*) => {{
-        #[cfg(debug_assertions)]
+        #[cfg(all(debug_assertions, test))]
         {
             let arr = ::web_sys::js_sys::Array::new();
             $( arr.push(&$arg.into()); )*

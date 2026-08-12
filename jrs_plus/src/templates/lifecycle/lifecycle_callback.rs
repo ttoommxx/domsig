@@ -92,8 +92,8 @@ pub(crate) fn register_event_callback(
         Some(Box::new(move || {
             let closure = closure.as_ref().unchecked_ref();
             if let Some(live_node) = weak_node.deref() {
-                if let Err(e) = live_node.remove_event_listener_with_callback(&attr, closure) {
-                    __console_debug!(error, "Failed to remove callback", e);
+                if let Err(_e) = live_node.remove_event_listener_with_callback(&attr, closure) {
+                    __console_debug!(error, "Failed to remove callback", _e);
                 }
             }
         }))
@@ -127,7 +127,7 @@ mod tests {
         let counter_clone = counter.clone();
         let child_signal = signal!(|_| counter_clone.update(|t| t + 1), signal);
         let div = generate_div();
-        div.append_child(html!(<div child_signal></div>).as_ref())
+        div.append_child(html!(<div { child_signal }></div>).as_ref())
             .unwrap();
 
         // run once at the start, and again now
@@ -169,7 +169,7 @@ mod tests {
 
         let trigger_clone = trigger.clone();
         let ref_clone = _ref.clone();
-        let _ = html!(<img alt="test" click = { move || trigger_clone.set(true) } ref_clone />);
+        let _ = html!(<img alt="test" click = { move || trigger_clone.set(true) } { ref_clone } />);
         let node = _ref.get().unwrap();
         node.dyn_ref::<HtmlElement>().unwrap().click();
 

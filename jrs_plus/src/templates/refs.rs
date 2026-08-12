@@ -97,7 +97,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn template() {
         let rf = &Ref::new();
-        let _h = html!(<div rf>"hello kitty"</div>);
+        let _h = html!(<div { rf }>"hello kitty"</div>);
         assert_matches!(rf.get(), Some(_));
         let child: Element = rf.get().clone().take().unwrap().dyn_into().unwrap();
         let text = child.text_content();

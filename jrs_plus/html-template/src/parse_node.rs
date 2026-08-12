@@ -5,7 +5,7 @@ use syn::{Error, Result, Token, parse::ParseStream, spanned::Spanned};
 use crate::{
     parse_attribute::parse_attributes,
     parse_fragment::TNodeStack,
-    utils::{LiteralString, RuntimeString},
+    utils::{parse_literal_string, parse_runtime_string},
 };
 
 /// Parse an element, an element starts with `<`.
@@ -28,7 +28,7 @@ fn parse_comment(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStr
     input.parse::<Token![!]>()?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![-]>()?;
-    let text = RuntimeString::from_stream(input)?.to_stream_cow_str();
+    let text = parse_runtime_string(input)?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![>]>()?;
@@ -39,8 +39,7 @@ fn parse_comment(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStr
     let node = &nstack.peek().node;
     Ok(quote_spanned! {
         text_span => {
-            let text = #text; // evalute in case it is an expression
-            let comment = #doc.create_comment(&text);
+            let comment = #doc.create_comment((#text).as_ref());
             #node.append_child(&comment)?;
         }
     })
@@ -53,7 +52,7 @@ fn parse_comment(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStr
 /// We pop the stack.
 fn parse_end_node(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
     input.parse::<Token![/]>()?;
-    let close_tag = LiteralString::from_stream(input)?;
+    let close_tag = parse_literal_string(input)?;
     input.parse::<Token![>]>()?;
 
     let open_tag = &nstack.peek().tag;
@@ -87,11 +86,10 @@ fn parse_end_node(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenSt
 /// We push to the stack.
 fn parse_new_node(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
     // parse input
-    let open_tag = LiteralString::from_stream(input)?;
+    let open_tag = parse_literal_string(input)?;
 
     // new node variables
-    let new_tag = LiteralString::to_stream_cow_str(&open_tag);
-    let new_tnode = nstack.new_tnode(open_tag);
+    let new_tnode = nstack.new_tnode(open_tag.clone());
     let new_node = &new_tnode.node;
     let new_ctx = &new_tnode.ctx;
 
@@ -99,7 +97,8 @@ fn parse_new_node(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenSt
     let doc = nstack.doc();
     let node = &nstack.peek().node;
     let mut stream = quote! {
-        let #new_node = #doc.create_element((#new_tag).as_ref())?;
+        let new_tag = ::std::borrow::Cow::<'static, str>::from(#open_tag);
+        let #new_node = #doc.create_element(new_tag.as_ref())?;
         #node.append_child(&#new_node)?;
         let mut #new_ctx = ::jrs_plus::templates::Ctx::new();
     };

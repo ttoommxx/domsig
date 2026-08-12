@@ -105,7 +105,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn set_style() {
         let st = &style! {"height": "5px"};
-        let frag = html!(<p st>"text"</p>);
+        let frag = html!(<p { st }>"text"</p>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("height").as_deref(), Ok("5px"));
     }
@@ -113,7 +113,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn set_2_styles() {
         let st = &style! { "height": 5, "opacity": 0.9 };
-        let frag = html!(<img st/>);
+        let frag = html!(<img { st }/>);
         let st_child = style_first_child(&frag);
         assert_eq!(st_child.get_property_value("opacity").as_deref(), Ok("0.9"));
     }

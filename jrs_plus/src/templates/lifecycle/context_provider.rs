@@ -40,8 +40,8 @@ where
         init.set_bubbles(true);
         let event = match Event::new_with_event_init_dict("jrs-plus:context-provider", &init) {
             Ok(event) => event,
-            Err(e) => {
-                __console_debug!(warn, "Failed to create event for context provider", e);
+            Err(_e) => {
+                __console_debug!(warn, "Failed to create event for context provider", _e);
                 return;
             }
         };
@@ -49,8 +49,8 @@ where
         let Some(parent) = node.parent_node() else {
             return;
         };
-        if let Err(e) = parent.dispatch_event(&event) {
-            __console_debug!(warn, "Failed to dispatch event for context provider", e);
+        if let Err(_e) = parent.dispatch_event(&event) {
+            __console_debug!(warn, "Failed to dispatch event for context provider", _e);
             return;
         }
 
@@ -112,7 +112,7 @@ mod tests {
     fn drop_context_provider() {
         let (val, check) = ValueTestDrop::new();
         let ctx_provider = ContextProvider(val);
-        let div = html!(<div ctx_provider></div>);
+        let div = html!(<div { ctx_provider }></div>);
         let parent = generate_div();
         parent.append_child(&div).unwrap();
         assert!(!check.get());
@@ -128,7 +128,7 @@ mod tests {
         let value = Rc::new(Cell::new(0_i8));
         let value_clone = value.clone();
         let div = html!(
-            <div provider>
+            <div { provider }>
                 <p {_ref.clone()} click={move |e: Event| {
                     let node: Node = e.current_target().unwrap().dyn_into().unwrap();
                     ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
@@ -151,7 +151,7 @@ mod tests {
         let value = Rc::new(Cell::new(0_i8));
         let value_clone = value.clone();
         let div = html!(
-            <p provider_self {_ref.clone()} click={move |e: Event| {
+            <p { provider_self } { _ref.clone() } click={move |e: Event| {
                 let node: Node = e.current_target().unwrap().dyn_into().unwrap();
                 ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
             }}>
@@ -173,9 +173,9 @@ mod tests {
         let value = Rc::new(Cell::new(0_i8));
         let value_clone = value.clone();
         let div = html!(
-            <div provider >
-                <div other_provider >
-                    <p {_ref.clone()} click={move |e: Event| {
+            <div { provider } >
+                <div { other_provider } >
+                    <p { _ref.clone() } click={move |e: Event| {
                         let node: Node = e.current_target().unwrap().dyn_into().unwrap();
                         ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) });
                     }}>
@@ -199,8 +199,8 @@ mod tests {
         let value = Rc::new(Cell::new(0_i8));
         let value_clone = value.clone();
         let div = html!(
-            <div provider >
-                <div other_provider >
+            <div { provider } >
+                <div { other_provider } >
                     <p {_ref.clone()} click={move |e: Event| {
                         let node: Node = e.current_target().unwrap().dyn_into().unwrap();
                         ContextProvider::<i8>::find(&node, |i| if let Some(i) = i { value_clone.set(*i) })
@@ -223,7 +223,7 @@ mod tests {
         let value = Rc::new(Cell::new(Some(0_i8)));
         let value_clone = value.clone();
         let div = html!(
-            <p {_ref.clone()} click={move |e: Event| {
+            <p { _ref.clone() } click={move |e: Event| {
                 let node: Node = e.current_target().unwrap().dyn_into().unwrap();
                 ContextProvider::<i8>::find(&node, |i| value_clone.set(i.map(|i| *i)))
             }}>

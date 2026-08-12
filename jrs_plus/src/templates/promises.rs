@@ -3,7 +3,7 @@ use web_sys::{Comment, Node, js_sys::futures::spawn_local};
 
 use crate::{
     __console_debug, doc,
-    templates::{Ctx, ParseNode, try_html},
+    templates::{Ctx, ParseNode, html},
     utils::Task,
 };
 
@@ -19,9 +19,9 @@ where
         let value = future.await;
         // template the result and add it
         // the comment gets immediately attached and so it's safe to replace
-        let res = try_html!(value).and_then(|n| comment_clone.replace_with_with_node_1(&n));
-        if let Err(err) = res {
-            __console_debug!(error, "Failed to template the html", err);
+        let res = html!(? { value }).and_then(|n| comment_clone.replace_with_with_node_1(&n));
+        if let Err(_e) = res {
+            __console_debug!(error, "Failed to template the html", _e);
             comment_clone.remove();
         }
     });
@@ -70,8 +70,7 @@ mod tests {
     #[wasm_bindgen_test]
     async fn promise_template() {
         // ideally this should be an array
-        let elems = async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed_local();
-        let frag = html!(elems);
+        let frag = html!({ async { html!(<p>"ciao"</p> <div>"test"</div>) }.boxed_local() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
@@ -88,8 +87,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_node() {
-        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed_local();
-        let frag = html!(elem);
+        let frag = html!({ async { doc().unwrap().create_element("p").unwrap() }.boxed_local() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
@@ -106,8 +104,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_fail() {
-        let res = async { Option::<String>::None }.boxed_local();
-        let frag = html!(res);
+        let frag = html!({ async { Option::<String>::None }.boxed_local() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 
@@ -118,8 +115,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_not_attach_dom() {
-        let elem = async { doc().unwrap().create_element("p").unwrap() }.boxed_local();
-        let frag = html!(elem);
+        let frag = html!({ async { doc().unwrap().create_element("p").unwrap() }.boxed_local() });
 
         yield_ev(1).await;
 

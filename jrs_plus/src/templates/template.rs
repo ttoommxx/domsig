@@ -188,8 +188,6 @@ macro_rules! __html {
     }};
 }
 
-pub use __html as html;
-
 /// Templating macro (try).
 #[doc(hidden)]
 #[macro_export]
@@ -209,8 +207,6 @@ macro_rules! __try_html {
         })()
     }};
 }
-
-pub use __try_html as try_html;
 
 #[macro_export]
 macro_rules! __H_nodes {
@@ -395,7 +391,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn add_node_flat() {
         let node = doc().unwrap().create_element("div").unwrap();
-        let frag = html!({ node.clone() }<p>{"text".to_string()}</p>);
+        let frag = html!({ node.clone() }<p>{ "text".to_string() }</p>);
         let first_child = frag.first_child().unwrap().dyn_into::<Element>();
         assert_eq!(first_child, Ok(node));
     }
@@ -436,7 +432,7 @@ mod tests {
     #[wasm_bindgen_test]
     fn attribute_single() {
         let num = "55";
-        let frag = html!(<"div-1" class=num></"div-1">);
+        let frag = html!(<"div-1" class={ num }></"div-1">);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.class_name(), "55");
     }
@@ -450,14 +446,14 @@ mod tests {
 
     #[wasm_bindgen_test]
     fn attribute_flag() {
-        let frag = html!(<"well" "ok-nice"="" />);
+        let frag = html!(<"well" "ok-nice" = "" />);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("ok-nice").as_deref(), Some(""));
     }
 
     #[wasm_bindgen_test]
     fn attribute_space() {
-        let frag = html!(<div custom = (&"works".to_string())></div>);
+        let frag = html!(<div custom = { &"works".to_string() }></div>);
         let child: HtmlElement = frag.first_child().unwrap().dyn_into().unwrap();
         assert_eq!(child.get_attribute("custom").as_deref(), Some("works"));
     }

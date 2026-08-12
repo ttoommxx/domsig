@@ -2,7 +2,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Error, Ident, LitStr, Result, Token, parse::ParseStream};
 
-use crate::{parse_expression::parse_content, parse_node::parse_element};
+use crate::{parse_content::parse_content, parse_node::parse_element};
 
 //////////////////////////////////////////////////////////// TNode
 
@@ -92,6 +92,11 @@ impl TNodeStack {
 
 /// Parse input and turns it into a fragment
 pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
+    let is_result = input.peek(Token![?]);
+    if is_result {
+        input.parse::<Token![?]>()?;
+    }
+
     // parse the input stream
     let mut nstack = TNodeStack::new();
     let content = parse_html(input, &mut nstack)?;
@@ -100,7 +105,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
     let doc = nstack.doc();
     let node = &nstack.peek().node;
     let ctx = &nstack.peek().ctx;
-    Ok(quote! {
+    let res = quote! {
         (|| -> ::core::result::Result<
             ::web_sys::DocumentFragment,
             ::web_sys::wasm_bindgen::JsValue
@@ -112,7 +117,15 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
             #ctx.attach_to_parent(&#node)?;
             Ok(#node)
         })()
-    })
+    };
+
+    if is_result {
+        Ok(res)
+    } else {
+        Ok(quote! {
+            (#res).expect("Could not create the node")
+        })
+    }
 }
 
 /// Parse the entire content of input
