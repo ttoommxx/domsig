@@ -110,7 +110,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
             let #node = #doc.create_document_fragment();
             let mut #ctx = ::jrs_plus::templates::Ctx::new();
             #content;
-            #ctx.attach_to_parent(&#node)?;
+            #ctx.attach_to_node(&#node)?;
             Ok(#node)
         })()
     };
@@ -139,4 +139,4 @@ fn parse_html(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream>
     Ok(stream)
 }
 
-// todo: remove the old declarative macro and unit tests the small individual functions
+// TODO: remove the old declarative macro and unit tests the small individual functions
