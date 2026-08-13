@@ -1,31 +1,31 @@
 use proc_macro2::TokenStream;
 use quote::{quote, quote_spanned};
-use syn::{Error, LitStr, Result, Token, parse::ParseStream, spanned::Spanned, token::Brace};
+use syn::{Error, Result, Token, parse::ParseStream, spanned::Spanned};
 
 use crate::{
-    parse_fragment::TNodeStack,
-    utils::{parse_block_expression, parse_runtime_string},
+    parse_fragment::NodeStack,
+    utils::{BlockExpression, DynamicString},
 };
 
 /// Parse an element attributes.
-pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
+pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     let mut is_finished = false;
-    while !input.is_empty() && !is_finished {
-        let attr_stream = if input.peek(Token![/]) && input.peek2(Token![>]) {
+    while !is_finished && !input.is_empty() {
+        let attr_stream = if EnvVoidElement::is(input) {
             is_finished = true;
-            parse_end_void_element(input, nstack)
-        } else if input.peek(Token![>]) {
+            EnvVoidElement::parse(input, nstack) // `/>`
+        } else if EndAttributes::is(input) {
             is_finished = true;
-            parse_end_attributes_element(input, nstack)
-        } else if input.peek2(Token![=]) {
-            parse_attribute_key_value(input, nstack)
-        } else if input.peek(Brace) || input.peek(LitStr) {
-            parse_attribute_expression(input, nstack)
+            EndAttributes::parse(input, nstack) // `>`
+        } else if AttributeKeyValue::is(input) {
+            AttributeKeyValue::parse(input, nstack) // `#key = #value`
+        } else if AttributeExpression::is(input) {
+            AttributeExpression::parse(input, nstack) // `"literal string"` or `{ #expression }`
         } else {
             Err(Error::new(
                 input.span(),
-                "Pass \"/>\", \">\", a braced expression or \"key = value\"",
+                r#"Pass "/>", ">", "{ braced expression }" or "key = value""#,
             ))
         };
         stream.extend(attr_stream?);
@@ -37,56 +37,85 @@ pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut TNodeStack) -> R
 /// A void element ends with `/>`.
 ///
 /// We pop the stack.
-fn parse_end_void_element(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
-    input.parse::<Token![/]>()?;
-    input.parse::<Token![>]>()?;
-    let tnode = nstack.pop();
-    let node = &tnode.node;
-    let ctx = &tnode.ctx;
-    Ok(quote! {
-        #ctx.attach_to_parent(&#node)?;
-    })
+struct EnvVoidElement;
+
+impl EnvVoidElement {
+    fn is(input: ParseStream) -> bool {
+        input.peek(Token![/]) && input.peek2(Token![>])
+    }
+
+    fn parse(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+        input.parse::<Token![/]>()?;
+        input.parse::<Token![>]>()?;
+        let tnode = nstack.pop();
+        let node = &tnode.node;
+        let ctx = &tnode.ctx;
+        Ok(quote! {
+            #ctx.attach_to_parent(&#node)?;
+        })
+    }
 }
 
 /// End of attributes of an element.
 /// The attributes end with `>`.
-fn parse_end_attributes_element(
-    input: ParseStream,
-    _nstack: &mut TNodeStack,
-) -> Result<TokenStream> {
-    input.parse::<Token![>]>()?;
-    Ok(TokenStream::new())
-}
+struct EndAttributes;
 
-/// Parse an attribute expression.
-/// An attribute expression is just a braced expression.
-fn parse_attribute_expression(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
-    let value = parse_block_expression(input)?;
-    let value_span = value.span();
-    let node = &nstack.peek().node;
-    let ctx = &nstack.peek().ctx;
-    Ok(quote_spanned! {
-        value_span => {
-            let value = #value;
-            ::jrs_plus::templates::ParseAttrExpr::adapt(value, &#node, &mut #ctx)?;
-        }
-    })
+impl EndAttributes {
+    fn is(input: ParseStream) -> bool {
+        input.peek(Token![>])
+    }
+
+    fn parse(input: ParseStream, _nstack: &mut NodeStack) -> Result<TokenStream> {
+        input.parse::<Token![>]>()?;
+        Ok(TokenStream::new())
+    }
 }
 
 /// Parse a key value attribute.
 /// A key value attribute is of the form `#key = #value`,
 /// where #key is a RuntimeString and #value is an Expr.
-fn parse_attribute_key_value(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
-    let key = parse_runtime_string(input)?;
-    input.parse::<Token![=]>()?;
-    let value = parse_block_expression(input)?;
-    let value_span = value.span();
-    let node = &nstack.peek().node;
-    let ctx = &nstack.peek().ctx;
-    Ok(quote_spanned! {
-        value_span => {
-            let value = #value;
-            ::jrs_plus::templates::ParseAttr::adapt(value, &#node, (#key).as_ref(), &mut #ctx)?;
-        }
-    })
+struct AttributeKeyValue;
+
+impl AttributeKeyValue {
+    fn is(input: ParseStream) -> bool {
+        DynamicString::is::<1>(input) && input.peek2(Token![=])
+    }
+
+    fn parse(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+        let key = DynamicString::parse(input)?;
+        input.parse::<Token![=]>()?;
+        let value = BlockExpression::parse(input)?;
+        let value_span = value.span();
+        let node = &nstack.peek().node;
+        let ctx = &nstack.peek().ctx;
+        Ok(quote_spanned! {
+            value_span => {
+                let value = #value;
+                ::jrs_plus::templates::ParseAttr::adapt(value, &#node, (#key).as_ref(), &mut #ctx)?;
+            }
+        })
+    }
+}
+
+/// Parse an attribute expression.
+/// An attribute expression is just a braced expression.
+struct AttributeExpression;
+
+impl AttributeExpression {
+    fn is(input: ParseStream) -> bool {
+        BlockExpression::is::<1>(input)
+    }
+
+    fn parse(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+        let value = BlockExpression::parse(input)?;
+        let value_span = value.span();
+        let node = &nstack.peek().node;
+        let ctx = &nstack.peek().ctx;
+        Ok(quote_spanned! {
+            value_span => {
+                let value = #value;
+                ::jrs_plus::templates::ParseAttrExpr::adapt(value, &#node, &mut #ctx)?;
+            }
+        })
+    }
 }

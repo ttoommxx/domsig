@@ -1,4 +1,4 @@
-use std::{cell::OnceCell, rc::Rc};
+use std::{array, cell::OnceCell, rc::Rc};
 
 use wasm_bindgen::JsValue;
 use web_sys::{Element, js_sys::WeakRef};
@@ -24,7 +24,7 @@ impl Ref {
 
     /// Initialize N references
     pub fn self_clones<const N: usize>(&self) -> [Self; N] {
-        [(); N].map(|_| self.clone())
+        array::from_fn(|_| self.clone())
     }
 
     /// Get a copy of the element if it has been set already.

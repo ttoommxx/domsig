@@ -1,6 +1,8 @@
+use std::mem;
+
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{Error, Ident, LitStr, Result, Token, parse::ParseStream};
+use syn::{Ident, LitStr, Result, Token, parse::ParseStream};
 
 use crate::{parse_content::parse_content, parse_node::parse_element};
 
@@ -22,47 +24,40 @@ impl TNode {
     }
 }
 
-//////////////////////////////////////////////////////////// TNodeStack
+//////////////////////////////////////////////////////////// NodeStack
 
-pub(crate) struct TNodeStack {
+pub(crate) struct NodeStack {
     doc: Ident,
     id: usize,
+    tnode: TNode,
     tnode_stack: Vec<TNode>,
 }
 
-impl TNodeStack {
-    fn new() -> Self {
-        // TODO: as id just use the length instead of an increasing ID
+impl NodeStack {
+    pub(crate) fn new() -> Self {
         Self {
             doc: Ident::new("doc", Span::mixed_site()),
             id: 0,
-            tnode_stack: vec![TNode::new(0, LitStr::new("!", Span::mixed_site()))],
+            tnode: TNode::new(0, LitStr::new("!", Span::mixed_site())),
+            tnode_stack: Vec::new(),
         }
     }
 
-    fn is_healthy(&self) -> Result<()> {
-        match self.tnode_stack.len() {
-            0 => panic!("INTERNAL ERROR: unsupported state, ended iteration with 0 elements"),
-            1 => Ok(()),
-            n => {
-                let mut error = Error::new(Span::call_site(), "Improper html");
-                for tnode in &self.tnode_stack[1..n] {
-                    error.combine(Error::new(
-                        tnode.tag.span(),
-                        "This html has not been closed",
-                    ));
-                }
-                Err(error)
-            }
-        }
+    pub(crate) fn health_check(&self) {
+        assert_eq!(
+            self.tnode.tag.value(),
+            "!",
+            "INTERNAL ERROR: unrecognized tag, something went wrong"
+        );
+        assert!(
+            self.tnode_stack.is_empty(),
+            "INTERNAL ERROR: the node stack still has elements"
+        );
     }
 
     #[inline]
     pub(crate) fn peek(&self) -> &TNode {
-        &self
-            .tnode_stack
-            .last()
-            .expect("INTERNAL ERROR: could not find a node in the stack")
+        &self.tnode
     }
 
     #[inline]
@@ -76,15 +71,16 @@ impl TNodeStack {
     }
 
     pub(crate) fn push(&mut self, tnode: TNode) {
-        self.tnode_stack.push(tnode);
+        let previous = mem::replace(&mut self.tnode, tnode);
+        self.tnode_stack.push(previous);
     }
 
     pub(crate) fn pop(&mut self) -> TNode {
-        assert!(
-            self.tnode_stack.len() > 1,
-            "INTERNAL ERROR: popped the fragment node"
-        );
-        self.tnode_stack.pop().unwrap()
+        let previous = self
+            .tnode_stack
+            .pop()
+            .expect("INTERNAL ERROR: popped the fragment node");
+        mem::replace(&mut self.tnode, previous)
     }
 }
 
@@ -92,15 +88,15 @@ impl TNodeStack {
 
 /// Parse input and turns it into a fragment
 pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
+    // add the optionality to parse as a result
     let is_result = input.peek(Token![?]);
     if is_result {
         input.parse::<Token![?]>()?;
     }
 
     // parse the input stream
-    let mut nstack = TNodeStack::new();
+    let mut nstack = NodeStack::new();
     let content = parse_html(input, &mut nstack)?;
-    nstack.is_healthy()?;
 
     let doc = nstack.doc();
     let node = &nstack.peek().node;
@@ -129,7 +125,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
 }
 
 /// Parse the entire content of input
-fn parse_html(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream> {
+fn parse_html(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     while !input.is_empty() {
         let new_stream = if input.peek(Token![<]) {
@@ -139,5 +135,8 @@ fn parse_html(input: ParseStream, nstack: &mut TNodeStack) -> Result<TokenStream
         };
         stream.extend(new_stream);
     }
+    nstack.health_check();
     Ok(stream)
 }
+
+// todo: remove the old declarative macro and unit tests the small individual functions
