@@ -24,6 +24,10 @@ jobs:
         working-directory: ./jrs_plus
         run: cargo check --locked
 
+      - name: Run cargo tests
+        working-directory: ./jrs_plus/html-template
+        run: cargo test
+
   build:
     name: Cargo tests (${{ matrix.os }} ${{ matrix.browser }})
     runs-on: ${{ matrix.os }}
