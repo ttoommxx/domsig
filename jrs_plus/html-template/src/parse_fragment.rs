@@ -43,7 +43,7 @@ impl NodeStack {
         }
     }
 
-    pub(crate) fn health_check(&self) {
+    fn health_check(&self) {
         assert_eq!(
             self.tnode.tag.value(),
             "!",
@@ -96,11 +96,10 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
 
     // parse the input stream
     let mut nstack = NodeStack::new();
-    let content = parse_html(input, &mut nstack)?;
+    let html_statement = parse_html(input, &mut nstack)?;
 
     let doc = nstack.doc();
-    let node = &nstack.peek().node;
-    let ctx = &nstack.peek().ctx;
+    let TNode { node, ctx, .. } = nstack.peek();
     let res = quote! {
         (|| -> ::core::result::Result<
             ::web_sys::DocumentFragment,
@@ -109,7 +108,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
             let #doc = ::jrs_plus::utils::doc()?;
             let #node = #doc.create_document_fragment();
             let mut #ctx = ::jrs_plus::templates::Ctx::new();
-            #content;
+            #html_statement
             #ctx.attach_to_node(&#node)?;
             Ok(#node)
         })()
@@ -119,7 +118,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
         Ok(res)
     } else {
         Ok(quote! {
-            (#res).expect("Could not create the node")
+            #res.expect("Could not create the node")
         })
     }
 }
@@ -139,4 +138,111 @@ fn parse_html(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream>
     Ok(stream)
 }
 
-// TODO: remove the old declarative macro and unit tests the small individual functions
+#[cfg(test)]
+mod tests {
+    use std::assert_matches;
+
+    use quote::quote;
+
+    use crate::{parse_fragment::parse_html, utils::tests::test_parser};
+
+    #[test]
+    fn parse_simple() {
+        let input = quote!(<div></div>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert!(q.contains("doc . create_element"));
+        assert!(q.contains("append_child"));
+    }
+
+    #[test]
+    fn parse_simple_void() {
+        let input = quote!(<img/>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert!(q.contains("doc . create_element"));
+        assert!(q.contains("append_child"));
+    }
+
+    #[test]
+    fn parse_expression() {
+        let input = quote!({ expression });
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert!(q.contains("{ expression }"));
+    }
+
+    #[test]
+    fn parse_literal() {
+        let input = quote!("literal");
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert!(q.contains(r#""literal""#));
+    }
+
+    #[test]
+    fn parse_nested() {
+        let input = quote!(<div><p></p></div>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert_eq!(q.matches("doc . create_element").count(), 2);
+    }
+
+    #[test]
+    fn parse_nested_expression() {
+        let input = quote!(<div>{ test }<p>{ another_test }</p></div>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert_eq!(q.matches("doc . create_element").count(), 2);
+        assert!(q.contains("{ test }"));
+        assert!(q.contains("{ another_test }"));
+    }
+
+    #[test]
+    fn parse_siblings() {
+        let input = quote!(<div></div><img/>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert_eq!(q.matches("doc . create_element").count(), 2);
+    }
+
+    #[test]
+    fn not_parse_end() {
+        let input = quote!(</p>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Err(_));
+    }
+
+    #[test]
+    fn not_parse_end_no_tag() {
+        let input = quote!(/>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Err(_));
+    }
+
+    #[test]
+    fn parse_complex() {
+        let input = quote!({ 1 }<tommaso>"test"</tommaso><img/>"yeye"<span>{ 1 + ciao }</span>);
+        let res = test_parser(parse_html)(input);
+        assert_matches!(res, Ok(_));
+        let res = res.unwrap();
+        let q = quote!(#res).to_string();
+        assert_eq!(q.matches("doc . create_element").count(), 3);
+        assert!(q.contains("{ 1 }"));
+        assert!(q.contains(r#""yeye""#));
+    }
+}

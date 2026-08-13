@@ -97,9 +97,11 @@ fn parse_new_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStr
 
     // new node variables
     let new_tnode = nstack.new_tnode(open_tag);
-    let new_node = &new_tnode.node;
-    let new_ctx = &new_tnode.ctx;
-    let new_tag = &new_tnode.tag;
+    let TNode {
+        node: new_node,
+        ctx: new_ctx,
+        tag: new_tag,
+    } = &new_tnode;
 
     // current node variables
     let doc = nstack.doc();
@@ -144,7 +146,7 @@ mod tests {
     }
 
     #[test]
-    fn parse_start_node() {
+    fn parse_parse_new_node() {
         let input = quote!(tt>);
         let res = test_parser(parse_new_node)(input);
         assert_matches!(res, Ok(_));

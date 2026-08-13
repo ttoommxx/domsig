@@ -2,15 +2,17 @@ use proc_macro2::TokenStream;
 use quote::quote_spanned;
 use syn::{Result, parse::ParseStream, spanned::Spanned};
 
-use crate::{parse_fragment::NodeStack, utils::parse_block_expression};
+use crate::{
+    parse_fragment::{NodeStack, TNode},
+    utils::parse_block_expression,
+};
 
 /// Parse content.
 /// Content is either a string literal or a braced expression.
 pub(crate) fn parse_content(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
     let value = parse_block_expression(input)?;
     let value_span = value.span();
-    let node = &nstack.peek().node;
-    let ctx = &nstack.peek().ctx;
+    let TNode { node, ctx, .. } = nstack.peek();
     Ok(quote_spanned! {
         value_span => {
             let value = #value;
