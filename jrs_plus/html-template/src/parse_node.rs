@@ -107,8 +107,7 @@ fn parse_new_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStr
     let doc = nstack.doc();
     let node = &nstack.peek().node;
     let mut stream = quote! {
-        let new_tag = ::std::borrow::Cow::<'static, str>::from(#new_tag);
-        let #new_node = #doc.create_element(new_tag.as_ref())?;
+        let #new_node = #doc.create_element(#new_tag)?;
         #node.append_child(&#new_node)?;
         let mut #new_ctx = ::jrs_plus::templates::Ctx::new();
     };
