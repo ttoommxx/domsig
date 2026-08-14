@@ -4,13 +4,13 @@ use syn::{Result, parse::ParseStream, spanned::Spanned};
 
 use crate::{
     parse_fragment::{NodeStack, TNode},
-    utils::parse_block_expression,
+    utils::parse_expression_literal,
 };
 
 /// Parse content.
 /// Content is either a string literal or a braced expression.
 pub(crate) fn parse_content(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
-    let value = parse_block_expression(input)?;
+    let value = parse_expression_literal(input)?;
     let value_span = value.span();
     let TNode { node, ctx, .. } = nstack.peek();
     Ok(quote_spanned! {

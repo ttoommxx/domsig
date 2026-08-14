@@ -5,7 +5,7 @@ use syn::{Error, Result, Token, parse::ParseStream, spanned::Spanned};
 use crate::{
     parse_attribute::parse_attributes,
     parse_fragment::{NodeStack, TNode},
-    utils::{parse_dynamic_string, parse_static_string},
+    utils::{parse_expression_literal, parse_static_string},
 };
 
 /// Parse an element, an element starts with `<`.
@@ -28,7 +28,7 @@ fn parse_comment(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStre
     input.parse::<Token![!]>()?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![-]>()?;
-    let text = parse_dynamic_string(input)?;
+    let text = parse_expression_literal(input)?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![-]>()?;
     input.parse::<Token![>]>()?;

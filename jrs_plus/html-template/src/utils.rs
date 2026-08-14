@@ -3,7 +3,7 @@ use syn::{
 };
 
 /// Convert an identifier (Ident), string literal (LitStr) or block (Block) to an expression.
-pub(crate) fn parse_dynamic_string(input: ParseStream) -> Result<Expr> {
+pub(crate) fn parse_dynamic_attribute(input: ParseStream) -> Result<Expr> {
     if input.peek(Ident) {
         let ident: Ident = input.parse()?;
         let litstr = LitStr::new(&ident.to_string(), ident.span());
@@ -37,7 +37,7 @@ pub(crate) fn parse_static_string(input: ParseStream) -> Result<LitStr> {
 }
 
 /// Convert a string literal (LitStr) or a block (Block) to an expression.
-pub(crate) fn parse_block_expression(input: ParseStream) -> Result<Expr> {
+pub(crate) fn parse_expression_literal(input: ParseStream) -> Result<Expr> {
     if input.peek(LitStr) {
         let litstr: LitStr = input.parse()?;
         Ok(parse_quote!(#litstr))
@@ -65,7 +65,7 @@ pub(crate) mod tests {
 
     use crate::{
         parse_fragment::NodeStack,
-        utils::{parse_block_expression, parse_dynamic_string, parse_static_string},
+        utils::{parse_dynamic_attribute, parse_expression_literal, parse_static_string},
     };
 
     pub(crate) fn test_parser(
@@ -82,7 +82,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn runtime_string_to_string(input: ParseStream) -> Result<String> {
-        let expr = parse_dynamic_string(input)?;
+        let expr = parse_dynamic_attribute(input)?;
         match expr {
             Expr::Lit(ExprLit {
                 lit: Lit::Str(value),
@@ -164,14 +164,14 @@ pub(crate) mod tests {
     #[test]
     fn block_parse_literal() {
         let input = quote! { "test" };
-        let expr = parse_block_expression.parse2(input).unwrap();
+        let expr = parse_expression_literal.parse2(input).unwrap();
         assert_eq!(quote! { #expr }.to_string(), "\"test\"");
     }
 
     #[test]
     fn block_parse_block() {
         let input = quote! { { let a = 1; a } };
-        let expr = parse_block_expression.parse2(input).unwrap();
+        let expr = parse_expression_literal.parse2(input).unwrap();
         assert_eq!(quote! { #expr }.to_string(), "{ let a = 1 ; a }");
     }
 
@@ -179,6 +179,6 @@ pub(crate) mod tests {
     #[should_panic = "block or a string literal"]
     fn block_parse_number() {
         let input = quote! { 12 };
-        let _parsed = parse_block_expression.parse2(input).unwrap();
+        let _parsed = parse_expression_literal.parse2(input).unwrap();
     }
 }
