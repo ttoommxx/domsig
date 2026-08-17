@@ -26,7 +26,7 @@ use parse_fragment::parse_fragment;
 /// # Example
 /// ```
 /// let node = html!("just some text");
-/// let parent_node = html!(<div "my-attribute" = { let t = "something"; t }>{ node }</div>);
+/// let parent_node = html!(<div "my-attribute" = { let t = "something"; t } marker style="display: flex">{ node }</div>);
 /// ```
 ///
 /// Add a ? at the beginning to parse it as a result (otherwise it will be expected).
