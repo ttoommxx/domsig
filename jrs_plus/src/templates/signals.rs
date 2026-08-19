@@ -28,7 +28,7 @@ where
     let weak_node = WeakRef::new(node);
     let attr_str = attr.to_string();
 
-    let signal = signal!(
+    let signal_attribute = signal!(
         |v: &N| {
             if let Some(node) = weak_node.deref() {
                 if let Err(_e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
@@ -40,7 +40,7 @@ where
     );
 
     // register the signal to the node lifecycle
-    ctx.register_value(signal);
+    ctx.register_value(signal_attribute);
     Ok(())
 }
 
@@ -134,7 +134,7 @@ where
     let weak_start = WeakRef::new(&comment_start);
     let weak_end = WeakRef::new(&comment_end);
 
-    let signal = signal!(
+    let signal_node = signal!(
         |new_node: &N| {
             if resolve_signal(new_node.as_ref(), &weak_start, &weak_end, &weak_parent).is_none() {
                 __console_debug!(error, "Failed to register a new node");
@@ -144,7 +144,7 @@ where
     );
 
     // register the signal to the node lifecycle
-    ctx.register_value(signal);
+    ctx.register_value(signal_node);
     Ok(())
 }
 
@@ -185,7 +185,7 @@ where
     let node = node.clone().dyn_into::<HtmlElement>()?;
     let weak_node = WeakRef::new(&node);
 
-    let signal = signal!(
+    let signal_style = signal!(
         |sig_style: &Style| {
             if let Some(node) = weak_node.deref() {
                 let node_style = node.style();
@@ -203,7 +203,7 @@ where
         signal
     );
 
-    ctx.register_value(signal);
+    ctx.register_value(signal_style);
     Ok(())
 }
 
