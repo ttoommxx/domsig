@@ -2,7 +2,7 @@ use std::mem;
 
 use proc_macro2::{Span, TokenStream};
 use quote::quote;
-use syn::{Ident, LitStr, Result, Token, parse::ParseStream};
+use syn::{Error, Ident, LitStr, Result, Token, parse::ParseStream};
 
 use crate::{parse_content::parse_content, parse_node::parse_element};
 
@@ -43,16 +43,14 @@ impl NodeStack {
         }
     }
 
-    fn health_check(&self) {
-        assert_eq!(
-            self.tnode.tag.value(),
-            "!",
-            "INTERNAL ERROR: unrecognized tag, something went wrong"
-        );
-        assert!(
-            self.tnode_stack.is_empty(),
-            "INTERNAL ERROR: the node stack still has elements"
-        );
+    fn health_check(&self) -> Result<()> {
+        if self.tnode.tag.value() != "!" {
+            Err(Error::new(self.tnode.tag.span(), "Tag not closed"))
+        } else if let Some(unclosed_node) = self.tnode_stack.last() {
+            Err(Error::new(unclosed_node.tag.span(), "Tag not closed"))
+        } else {
+            Ok(())
+        }
     }
 
     #[inline]
@@ -134,7 +132,7 @@ fn parse_html(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream>
         };
         stream.extend(new_stream);
     }
-    nstack.health_check();
+    nstack.health_check()?;
     Ok(stream)
 }
 

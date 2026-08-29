@@ -52,21 +52,21 @@ fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack) -> Result<T
 fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
     let TNode { node, ctx, .. } = nstack.peek();
     let key = parse_dynamic_attribute(input)?;
-    let error_span = key.span();
     if input.peek(Token![=]) {
         input.parse::<Token![=]>()?;
         let value = parse_expression_literal(input)?;
-        let error_span = error_span.join(value.span()).unwrap_or(error_span);
+        let value_span = value.span();
         Ok(quote_spanned! {
-            error_span => {
+            value_span => {
                 let key = #key;
                 let value = #value;
                 ::jrs_plus::templates::ParseAttr::adapt(value, &#node, key.as_ref(), &mut #ctx)?;
             }
         })
     } else {
+        let key_span = key.span();
         Ok(quote_spanned! {
-            error_span => {
+            key_span => {
                 let key = #key;
                 ::jrs_plus::templates::ParseAttrExpr::adapt(key, &#node, &mut #ctx)?;
             }
