@@ -5,24 +5,22 @@ use web_sys::{Comment, Element, HtmlElement, Node, js_sys::WeakRef};
 
 use crate::{
     __console_debug,
-    signals::{Signal, TypeAsyncSignal, TypeSignal, signal},
+    signals::{AsyncSignal, SignalTrait, SyncSignal, signal},
     templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
 };
 
 //////////////////////////////////////////////////////////// Parse attribute
 
-fn adapt_signal_string<I, F, N, T>(
-    signal: Signal<I, F, N, T>,
+fn adapt_signal_string<N, S>(
+    signal: S,
     node: &Element,
     attr: &str,
     ctx: &mut Ctx,
 ) -> Result<(), JsValue>
 where
+    S: SignalTrait<Result = N> + Clone + 'static,
     N: AsRef<str> + 'static,
-    F: 'static,
-    I: 'static,
-    T: 'static,
 {
     // create a new signal that changes the value of the attribute at need
     let weak_node = WeakRef::new(node);
@@ -46,7 +44,7 @@ where
 
 macro_rules! impl_ParseAttr_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttr<TypeSignal> for Signal<I, F, $t, TypeSignal>
+        impl<F, I> ParseAttr<SyncSignal<I, F, $t>> for SyncSignal<I, F, $t>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -56,7 +54,7 @@ macro_rules! impl_ParseAttr_adapt_per_type {
             }
         }
 
-        impl<F, I> ParseAttr<TypeAsyncSignal> for Signal<I, F, $t, TypeAsyncSignal>
+        impl<F, I> ParseAttr<AsyncSignal<I, F, $t>> for AsyncSignal<I, F, $t>
         where
             F: AsyncFn(I) -> $t + 'static,
             I: 'static,
@@ -114,15 +112,9 @@ fn resolve_signal(
     Some(())
 }
 
-fn adapt_signal_node<I, F, N, T>(
-    signal: Signal<I, F, N, T>,
-    node: &Node,
-    ctx: &mut Ctx,
-) -> Result<(), JsValue>
+fn adapt_signal_node<S, N>(signal: S, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue>
 where
-    F: 'static,
-    I: 'static,
-    T: 'static,
+    S: SignalTrait<Result = N> + Clone + 'static,
     N: AsRef<Node> + 'static,
 {
     let comment_start = doc()?.create_comment("[");
@@ -148,7 +140,7 @@ where
     Ok(())
 }
 
-impl<F, I, N> ParseNode for Signal<I, F, N, TypeSignal>
+impl<F, I, N> ParseNode for SyncSignal<I, F, N>
 where
     F: Fn(I) -> N + 'static,
     I: 'static,
@@ -159,7 +151,7 @@ where
     }
 }
 
-impl<F, I, N> ParseNode for Signal<I, F, N, TypeAsyncSignal>
+impl<F, I, N> ParseNode for AsyncSignal<I, F, N>
 where
     F: AsyncFn(I) -> N + 'static,
     I: 'static,
@@ -172,15 +164,9 @@ where
 
 //////////////////////////////////////////////////////////// Style
 
-fn adapt_signal_style<I, F, T>(
-    signal: Signal<I, F, Style, T>,
-    node: &Element,
-    ctx: &mut Ctx,
-) -> Result<(), JsValue>
+fn adapt_signal_style<S>(signal: S, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>
 where
-    F: 'static,
-    I: 'static,
-    T: 'static,
+    S: SignalTrait<Result = Style> + Clone + 'static,
 {
     let node = node.clone().dyn_into::<HtmlElement>()?;
     let weak_node = WeakRef::new(&node);
@@ -207,7 +193,7 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExpr<Signal<I, F, Style, TypeSignal>> for Signal<I, F, Style, TypeSignal>
+impl<F, I> ParseAttrExpr<SyncSignal<I, F, Style>> for SyncSignal<I, F, Style>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,
@@ -217,8 +203,7 @@ where
     }
 }
 
-impl<F, I> ParseAttrExpr<Signal<I, F, Style, TypeAsyncSignal>>
-    for Signal<I, F, Style, TypeAsyncSignal>
+impl<F, I> ParseAttrExpr<AsyncSignal<I, F, Style>> for AsyncSignal<I, F, Style>
 where
     F: AsyncFn(I) -> Style + 'static,
     I: 'static,

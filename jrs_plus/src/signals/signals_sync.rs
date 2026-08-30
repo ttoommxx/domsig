@@ -1,54 +1,87 @@
-use std::{cell::Cell, rc::Rc};
+use std::{cell::Cell, marker::PhantomData, rc::Rc};
 
-use crate::signals::{Scheduler, Signal, SignalInternal, SignalTrait};
+use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
 
 //////////////////////////////////////////////////////////// Sync signal type attributes
 
-pub struct TypeSignal {
-    is_queued: Cell<bool>,
-}
+#[must_use = "Signals must be stored as values to remain active, for example pass them to `html!`."]
+pub struct SyncSignal<I, F, R>(pub(crate) Rc<_SyncSignal<I, F, R>>);
 
-impl TypeSignal {
-    fn new() -> Self {
-        Self {
-            is_queued: Cell::new(false),
-        }
+impl<I, F, R> Clone for SyncSignal<I, F, R> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
     }
 }
 
-//////////////////////////////////////////////////////////// Internal structure implementation
+pub(crate) struct _SyncSignal<I, F, R> {
+    is_queued: Cell<bool>,
+    _input_marker: PhantomData<I>,
+    callback: F,
+    internal: SignalInternal<R>,
+}
 
-impl<F, R> SignalTrait for SignalInternal<(), F, R, TypeSignal>
+impl<F, R> SignalPropagate for _SyncSignal<(), F, R>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
 {
     fn execute(self: Rc<Self>, sched: &Scheduler) {
-        self.type_attr.is_queued.set(false);
+        self.is_queued.set(false);
         let res = (self.callback)(());
-        self.propagate(res, sched);
+        self.internal.propagate(res, sched);
     }
 
     fn try_queue(self: Rc<Self>, sched: &Scheduler) {
-        if !self.type_attr.is_queued.get() {
-            self.type_attr.is_queued.set(true);
+        if !self.is_queued.get() {
+            self.is_queued.set(true);
             sched.push_signal(self);
         }
+    }
+}
+
+impl<I, F, R> SignalTrait for SyncSignal<I, F, R>
+where
+    I: 'static,
+    F: Fn(I) -> R + 'static,
+    R: 'static,
+{
+    type Result = R;
+
+    #[inline]
+    fn get(&self) -> Rc<R> {
+        self.0.internal.result.borrow().clone()
+    }
+
+    #[doc(hidden)]
+    fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
+        let this_signal = self.clone().to_owned();
+        Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
     }
 }
 
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> Signal<I, F, R, TypeSignal>
+impl<I, F, R> SyncSignal<I, F, R>
 where
-    F: Fn(I) -> R,
-    R: PartialEq,
+    F: Fn(I) -> R + 'static,
+    R: PartialEq + 'static,
+    I: 'static,
 {
+    pub fn new(callback: F, init: I) -> Self {
+        let result = callback(init);
+        Self(Rc::new(_SyncSignal {
+            _input_marker: PhantomData,
+            is_queued: Cell::new(false),
+            callback,
+            internal: SignalInternal::new(result),
+        }))
+    }
+
     /// Run the signal with the current inputs concurrenctly with other signals
     pub fn schedule(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input);
-        self.0.propagate(res, sched);
+        self.0.internal.propagate(res, sched);
     }
 
     /// Run the signal with the current inputs
@@ -56,18 +89,25 @@ where
         Scheduler::run(|sched| self.schedule(input, sched));
     }
 
-    /// Create a new signal
-    pub fn sync_new(callback: F, input: I) -> Self {
-        let value = callback(input);
-        Self::new(callback, value, TypeSignal::new())
+    /// Return currently held value
+    #[inline]
+    pub fn get(&self) -> Rc<R> {
+        self.0.internal.result.borrow().clone()
+    }
+
+    /// Turn the signal in a callback that adds to its dependencies
+    #[doc(hidden)]
+    pub fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
+        let this_signal = self.clone().to_owned();
+        Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
     }
 }
 
 /// Implementation for derived signals
-impl<F, R> Signal<(), F, R, TypeSignal>
+impl<F, R> SyncSignal<(), F, R>
 where
-    F: Fn(()) -> R,
-    R: PartialEq,
+    F: Fn(()) -> R + 'static,
+    R: PartialEq + 'static,
 {
     /// Trigger the signal concurrenctly with other signals
     pub fn schedule_trigger(&self, sched: &Scheduler) {
@@ -77,6 +117,13 @@ where
     /// Trigger the signal
     pub fn trigger(&self) {
         self.run(())
+    }
+
+    #[doc(hidden)]
+    pub fn add_parents<const N: usize>(&self, parents: [Box<dyn FnOnce(WeakSignal)>; N]) {
+        for parent in parents {
+            parent(Rc::downgrade(&self.0) as WeakSignal);
+        }
     }
 }
 
@@ -108,19 +155,20 @@ where
 #[macro_export]
 macro_rules! __signal {
     ($input:expr => $callback:expr) => {
-        $crate::signals::Signal::sync_new($callback, $input)
+        $crate::signals::SyncSignal::new($callback, $input)
     };
 
     ($callback:expr $(, $sig:ident)*) => {{
-        use $crate::signals::{Signal};
+        #[allow(unused_imports)]
+        use $crate::signals::{SyncSignal, SignalTrait};
 
-        $( let $sig = $sig.clone(); )*
-        let parents = [ $( $sig.clone().into_callback_add_dependencies() ,)* ];
+        $( let $sig = ::std::clone::Clone::clone(&$sig); )*
+        let parents = [ $( SignalTrait::to_callback_add_dependencies(&$sig) ,)* ];
 
-        let callback = move |_: ()| ($callback)( $( $sig.get().as_ref(), )* );
-        let signal = Signal::sync_new(callback, ());
+        let callback = move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* );
+        let signal = SyncSignal::new(callback, ());
 
-        signal.add_parents(parents);
+        SyncSignal::add_parents(&signal, parents);
 
         signal
     }};
