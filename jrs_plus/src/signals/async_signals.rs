@@ -66,7 +66,7 @@ where
 
     #[doc(hidden)]
     fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
-        let this_signal = self.clone().to_owned();
+        let this_signal = self.to_owned();
         Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
     }
 }
@@ -171,7 +171,7 @@ macro_rules! __async_signal {
         let callback = async move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* ).await;
         let signal = AsyncSignal::new(callback, ()).await;
 
-        AsyncSignal::add_parents(&signal, parents);
+        signal.add_parents(parents);
 
         signal
     }};
