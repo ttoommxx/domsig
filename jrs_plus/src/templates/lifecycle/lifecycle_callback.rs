@@ -4,7 +4,7 @@ use web_sys::{Element, Event, Node, js_sys::WeakRef};
 use super::{Callbacks, HtmlLifecycle, Values};
 use crate::{
     __console_debug,
-    signals::{AsyncSignal, SyncSignal},
+    signals::{AsyncSignal, Signal},
     templates::{Ctx, ParseAttrExpr},
 };
 
@@ -12,7 +12,7 @@ use crate::{
 ///
 ///  These elements get registered within a node, and follow the lifecycle of the node itself.
 
-impl<I, F> ParseAttrExpr<SyncSignal<I, F, ()>> for SyncSignal<I, F, ()>
+impl<I, F> ParseAttrExpr<Signal<I, F, ()>> for Signal<I, F, ()>
 where
     I: 'static,
     F: 'static,

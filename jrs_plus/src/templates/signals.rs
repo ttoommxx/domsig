@@ -5,7 +5,7 @@ use web_sys::{Comment, Element, HtmlElement, Node, js_sys::WeakRef};
 
 use crate::{
     __console_debug,
-    signals::{AsyncSignal, SignalTrait, SyncSignal, signal},
+    signals::{AsyncSignal, Signal, SignalTrait, signal},
     templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Style},
     utils::doc,
 };
@@ -44,7 +44,7 @@ where
 
 macro_rules! impl_ParseAttr_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttr<SyncSignal<I, F, $t>> for SyncSignal<I, F, $t>
+        impl<F, I> ParseAttr<Signal<I, F, $t>> for Signal<I, F, $t>
         where
             F: Fn(I) -> $t + 'static,
             I: 'static,
@@ -140,7 +140,7 @@ where
     Ok(())
 }
 
-impl<F, I, N> ParseNode for SyncSignal<I, F, N>
+impl<F, I, N> ParseNode for Signal<I, F, N>
 where
     F: Fn(I) -> N + 'static,
     I: 'static,
@@ -193,7 +193,7 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExpr<SyncSignal<I, F, Style>> for SyncSignal<I, F, Style>
+impl<F, I> ParseAttrExpr<Signal<I, F, Style>> for Signal<I, F, Style>
 where
     F: Fn(I) -> Style + 'static,
     I: 'static,

@@ -5,22 +5,22 @@ use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, We
 //////////////////////////////////////////////////////////// Sync signal type attributes
 
 #[must_use = "Signals must be stored as values to remain active, for example pass them to `html!`."]
-pub struct SyncSignal<I, F, R>(pub(crate) Rc<_SyncSignal<I, F, R>>);
+pub struct Signal<I, F, R>(pub(crate) Rc<_Signal<I, F, R>>);
 
-impl<I, F, R> Clone for SyncSignal<I, F, R> {
+impl<I, F, R> Clone for Signal<I, F, R> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-pub(crate) struct _SyncSignal<I, F, R> {
+pub(crate) struct _Signal<I, F, R> {
     is_queued: Cell<bool>,
     _input_marker: PhantomData<I>,
     callback: F,
     internal: SignalInternal<R>,
 }
 
-impl<F, R> SignalPropagate for _SyncSignal<(), F, R>
+impl<F, R> SignalPropagate for _Signal<(), F, R>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -39,7 +39,7 @@ where
     }
 }
 
-impl<I, F, R> SignalTrait for SyncSignal<I, F, R>
+impl<I, F, R> SignalTrait for Signal<I, F, R>
 where
     I: 'static,
     F: Fn(I) -> R + 'static,
@@ -62,7 +62,7 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> SyncSignal<I, F, R>
+impl<I, F, R> Signal<I, F, R>
 where
     F: Fn(I) -> R + 'static,
     R: PartialEq + 'static,
@@ -70,7 +70,7 @@ where
 {
     pub fn new(callback: F, init: I) -> Self {
         let result = callback(init);
-        Self(Rc::new(_SyncSignal {
+        Self(Rc::new(_Signal {
             _input_marker: PhantomData,
             is_queued: Cell::new(false),
             callback,
@@ -88,23 +88,10 @@ where
     pub fn run(&self, input: I) {
         Scheduler::run(|sched| self.schedule(input, sched));
     }
-
-    /// Return currently held value
-    #[inline]
-    pub fn get(&self) -> Rc<R> {
-        self.0.internal.result.borrow().clone()
-    }
-
-    /// Turn the signal in a callback that adds to its dependencies
-    #[doc(hidden)]
-    pub fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
-        let this_signal = self.clone().to_owned();
-        Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
-    }
 }
 
 /// Implementation for derived signals
-impl<F, R> SyncSignal<(), F, R>
+impl<F, R> Signal<(), F, R>
 where
     F: Fn(()) -> R + 'static,
     R: PartialEq + 'static,
@@ -155,20 +142,20 @@ where
 #[macro_export]
 macro_rules! __signal {
     ($input:expr => $callback:expr) => {
-        $crate::signals::SyncSignal::new($callback, $input)
+        $crate::signals::Signal::new($callback, $input)
     };
 
     ($callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
-        use $crate::signals::{SyncSignal, SignalTrait};
+        use $crate::signals::{Signal, SignalTrait};
 
         $( let $sig = ::std::clone::Clone::clone(&$sig); )*
         let parents = [ $( SignalTrait::to_callback_add_dependencies(&$sig) ,)* ];
 
         let callback = move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* );
-        let signal = SyncSignal::new(callback, ());
+        let signal = Signal::new(callback, ());
 
-        SyncSignal::add_parents(&signal, parents);
+        Signal::add_parents(&signal, parents);
 
         signal
     }};
@@ -184,7 +171,7 @@ mod tests {
 
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
-    use crate::signals::signal;
+    use crate::signals::{SignalTrait, signal};
 
     wasm_bindgen_test_configure!(run_in_browser);
 

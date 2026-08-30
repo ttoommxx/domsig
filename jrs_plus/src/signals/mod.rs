@@ -1,11 +1,11 @@
+mod async_signals;
 mod internals;
 mod scheduler;
-mod signals_async;
-mod signals_sync;
+mod signals;
 
 pub(crate) use internals::{DynamicSignal, SignalInternal, SignalPropagate, WeakSignal};
 
+pub use async_signals::{AsyncSignal, async_signal};
 pub use internals::SignalTrait;
 pub use scheduler::Scheduler;
-pub use signals_async::{AsyncSignal, async_signal};
-pub use signals_sync::{SyncSignal, signal};
+pub use signals::{Signal, signal};
