@@ -422,7 +422,7 @@ class StateAPI {
 	 * @param {function(any, any): boolean} props.equal function used to compare two outputs, defaulted to Object.is
 	 * @param {boolean} props.wait set it to return a promise chaining the initial execution
 	 * @param {...Signal} signals same amount of signals as the number of arguments of fun
-	 * @returns {Signal} signal
+	 * @returns {Signal | Promise<Signal>} signal
 	 */
 	signal({ fun, init, equal, wait }, ...signals) {
 		return this.#addSignal({ fun, init, equal, wait }, ...signals);

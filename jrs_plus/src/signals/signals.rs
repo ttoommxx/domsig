@@ -149,8 +149,8 @@ macro_rules! __signal {
         #[allow(unused_imports)]
         use $crate::signals::{Signal, SignalTrait};
 
-        $( let $sig = ::std::clone::Clone::clone(&$sig); )*
-        let parents = [ $( SignalTrait::to_callback_add_dependencies(&$sig) ,)* ];
+        $( let $sig = $sig.to_owned(); )*
+        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
 
         let callback = move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* );
         let signal = Signal::new(callback, ());

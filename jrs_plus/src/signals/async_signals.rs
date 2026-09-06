@@ -165,7 +165,7 @@ macro_rules! __async_signal {
         #[allow(unused_imports)]
         use $crate::signals::{AsyncSignal, SignalTrait};
 
-        $( let $sig = ::std::clone::Clone::clone(&$sig); )*
+        $( let $sig = $sig.to_owned(); )*
         let parents = [ $( SignalTrait::to_callback_add_dependencies(&$sig) ,)* ];
 
         let callback = async move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* ).await;
