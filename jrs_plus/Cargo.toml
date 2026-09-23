@@ -29,6 +29,7 @@ web-sys = {
 }
 wasm-bindgen = "0.2"
 html-template = { path = "./html-template" }
+declarative-macros = { path = "./declarative-macros" }
 
 [dev-dependencies]
 web-sys = {

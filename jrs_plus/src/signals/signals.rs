@@ -116,52 +116,7 @@ where
 
 //////////////////////////////////////////////////////////// Macro
 
-/// Create a new signal. Each signal starts with
-/// - {function}, {signal1}, {signal2}, ... (derived signals)
-/// - {initial value} => {function} (root signals)
-///
-/// The function should accept one argument per parent signal, whose type (which has to be specified),
-/// is a reference to the type. For example
-///
-/// # Examples
-///
-/// ```
-/// let signal_1 = signal!(|| 0_u32);
-/// let signal_2 = signal!(|a: &u32| a+1, signal_1);
-/// let signal_3 = signal!(1_i32 => |j| j*2);
-/// let signal_4 = signal!(|a: &u32, b: &i32| *a as i32 - b, signal_2, signal_3);
-/// ```
-///
-/// Sync and async signals can be combined at will.
-///
-/// Signals are very aggressively dropped by the compiler as they are 'static, so it is always recommended to
-/// tie them to the lifetime of another object if they don't have children.
-/// The framework takes care of this when using them within `html!`,
-/// otherwise it is recommended to use `Ctx::register_value`.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __signal {
-    ($input:expr => $callback:expr) => {
-        $crate::signals::Signal::new($callback, $input)
-    };
-
-    ($callback:expr $(, $sig:ident)*) => {{
-        #[allow(unused_imports)]
-        use $crate::signals::{Signal, SignalTrait};
-
-        $( let $sig = $sig.to_owned(); )*
-        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
-
-        let callback = move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* );
-        let signal = Signal::new(callback, ());
-
-        signal.add_parents(parents);
-
-        signal
-    }};
-}
-
-pub use __signal as signal;
+pub use declarative_macros::signal;
 
 //////////////////////////////////////////////////////////// Tests
 

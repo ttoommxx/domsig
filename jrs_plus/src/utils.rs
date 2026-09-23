@@ -5,6 +5,7 @@ use web_sys::{Document, window};
 
 //////////////////////////////////////////////////////////// Macros
 
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __console_debug {
     ($msg_type:ident $(, $arg:expr)*) => {{
@@ -18,6 +19,7 @@ macro_rules! __console_debug {
 }
 
 /// Convert an identifier or a literal to a str.
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __to_str {
     ($i:ident) => {
