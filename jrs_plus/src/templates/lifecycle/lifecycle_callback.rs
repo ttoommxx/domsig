@@ -12,22 +12,14 @@ use crate::{
 ///
 ///  These elements get registered within a node, and follow the lifecycle of the node itself.
 
-impl<I, F> ParseAttrExpr<Signal<I, F, ()>> for Signal<I, F, ()>
-where
-    I: 'static,
-    F: 'static,
-{
+impl<I> ParseAttrExpr<Signal<(), I>> for Signal<(), I> {
     fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         ctx.register_value(self.0);
         Ok(())
     }
 }
 
-impl<I, F> ParseAttrExpr<AsyncSignal<I, F, ()>> for AsyncSignal<I, F, ()>
-where
-    I: 'static,
-    F: 'static,
-{
+impl<I> ParseAttrExpr<AsyncSignal<(), I>> for AsyncSignal<(), I> {
     fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         ctx.register_value(self.0);
         Ok(())

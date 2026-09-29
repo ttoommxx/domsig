@@ -44,21 +44,13 @@ where
 
 macro_rules! impl_ParseAttr_adapt_per_type {
     ($t:ty) => {
-        impl<F, I> ParseAttr<Signal<I, F, $t>> for Signal<I, F, $t>
-        where
-            F: Fn(I) -> $t + 'static,
-            I: 'static,
-        {
+        impl<I> ParseAttr<Signal<$t, I>> for Signal<$t, I> {
             fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
         }
 
-        impl<F, I> ParseAttr<AsyncSignal<I, F, $t>> for AsyncSignal<I, F, $t>
-        where
-            F: AsyncFn(I) -> $t + 'static,
-            I: 'static,
-        {
+        impl<I> ParseAttr<AsyncSignal<$t, I>> for AsyncSignal<$t, I> {
             fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue> {
                 adapt_signal_string(self, node, attr, ctx)
             }
@@ -140,10 +132,8 @@ where
     Ok(())
 }
 
-impl<F, I, N> ParseNode for Signal<I, F, N>
+impl<N, I> ParseNode for Signal<N, I>
 where
-    F: Fn(I) -> N + 'static,
-    I: 'static,
     N: AsRef<Node> + 'static,
 {
     fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
@@ -151,10 +141,8 @@ where
     }
 }
 
-impl<F, I, N> ParseNode for AsyncSignal<I, F, N>
+impl<N, I> ParseNode for AsyncSignal<N, I>
 where
-    F: AsyncFn(I) -> N + 'static,
-    I: 'static,
     N: AsRef<Node> + 'static,
 {
     fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
@@ -193,21 +181,13 @@ where
     Ok(())
 }
 
-impl<F, I> ParseAttrExpr<Signal<I, F, Style>> for Signal<I, F, Style>
-where
-    F: Fn(I) -> Style + 'static,
-    I: 'static,
-{
+impl<I> ParseAttrExpr<Signal<Style, I>> for Signal<Style, I> {
     fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }
 }
 
-impl<F, I> ParseAttrExpr<AsyncSignal<I, F, Style>> for AsyncSignal<I, F, Style>
-where
-    F: AsyncFn(I) -> Style + 'static,
-    I: 'static,
-{
+impl<I> ParseAttrExpr<AsyncSignal<Style, I>> for AsyncSignal<Style, I> {
     fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
         adapt_signal_style(self, node, ctx)
     }

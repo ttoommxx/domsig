@@ -1,4 +1,4 @@
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{cell::Cell, pin::Pin, rc::Rc};
 
 use web_sys::js_sys::futures::spawn_local;
 
@@ -7,26 +7,31 @@ use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, We
 //////////////////////////////////////////////////////////// Async signal type attributes
 
 #[must_use = "Async Signals must be stored as values to remain active, for example pass them to `html!`."]
-pub struct AsyncSignal<I, F, R>(pub(crate) Rc<_AsyncSignal<I, F, R>>);
+pub struct AsyncSignal<R, I = ()>(pub(crate) Rc<_AsyncSignal<R, I>>)
+where
+    R: 'static,
+    I: 'static;
 
-impl<I, F, R> Clone for AsyncSignal<I, F, R> {
+pub(crate) struct _AsyncSignal<R, I>
+where
+    R: 'static,
+    I: 'static,
+{
+    is_queued: Cell<bool>,
+    runs: Cell<u32>,
+    callback: Box<dyn Fn(I) -> Pin<Box<dyn Future<Output = R>>>>,
+    internal: SignalInternal<R>,
+}
+
+impl<I, R> Clone for AsyncSignal<I, R> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-pub(crate) struct _AsyncSignal<I, F, R> {
-    is_queued: Cell<bool>,
-    runs: Cell<u32>,
-    _input_marker: PhantomData<I>,
-    callback: F,
-    internal: SignalInternal<R>,
-}
-
-impl<F, R> SignalPropagate for _AsyncSignal<(), F, R>
+impl<R> SignalPropagate for _AsyncSignal<R, ()>
 where
-    F: AsyncFn(()) -> R + 'static,
-    R: PartialEq + 'static,
+    R: PartialEq,
 {
     fn execute(self: Rc<Self>, _sched: &Scheduler) {
         self.is_queued.set(false);
@@ -51,12 +56,7 @@ where
     }
 }
 
-impl<I, F, R> SignalTrait for AsyncSignal<I, F, R>
-where
-    I: 'static,
-    F: AsyncFn(I) -> R + 'static,
-    R: 'static,
-{
+impl<R, I> SignalTrait for AsyncSignal<R, I> {
     type Result = R;
 
     #[inline]
@@ -74,19 +74,24 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> AsyncSignal<I, F, R>
+impl<R, I> AsyncSignal<R, I>
 where
-    F: AsyncFn(I) -> R + 'static,
-    R: PartialEq + 'static,
-    I: Sized + 'static,
+    R: PartialEq,
 {
-    pub async fn new(callback: F, init: I) -> Self {
+    pub async fn new<F>(callback: F, init: I) -> Self
+    where
+        F: AsyncFn(I) -> R + 'static,
+    {
         let result = callback(init).await;
+        let callback = Rc::new(callback);
+        let boxed_callaback = Box::new(move |i: I| {
+            let callback = callback.clone();
+            Box::pin(async move { callback(i).await }) as _
+        });
         Self(Rc::new(_AsyncSignal {
             is_queued: Cell::new(false),
             runs: Cell::new(0),
-            _input_marker: PhantomData,
-            callback,
+            callback: boxed_callaback,
             internal: SignalInternal::new(result),
         }))
     }
@@ -104,10 +109,9 @@ where
 }
 
 /// Implementation for derived signals
-impl<F, R> AsyncSignal<(), F, R>
+impl<R> AsyncSignal<R, ()>
 where
-    F: AsyncFn(()) -> R + 'static,
-    R: PartialEq + 'static,
+    R: PartialEq,
 {
     /// Trigger the signal concurrenctly with other signals
     pub async fn schedule_trigger(&self, sched: &Scheduler) {

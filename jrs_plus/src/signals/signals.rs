@@ -1,29 +1,34 @@
-use std::{cell::Cell, marker::PhantomData, rc::Rc};
+use std::{cell::Cell, rc::Rc};
 
 use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
 
 //////////////////////////////////////////////////////////// Sync signal type attributes
 
 #[must_use = "Signals must be stored as values to remain active, for example pass them to `html!`."]
-pub struct Signal<I, F, R>(pub(crate) Rc<_Signal<I, F, R>>);
+pub struct Signal<R, I = ()>(pub(crate) Rc<_Signal<R, I>>)
+where
+    R: 'static,
+    I: 'static;
 
-impl<I, F, R> Clone for Signal<I, F, R> {
+pub(crate) struct _Signal<R, I>
+where
+    R: 'static,
+    I: 'static,
+{
+    is_queued: Cell<bool>,
+    callback: Box<dyn Fn(I) -> R>,
+    internal: SignalInternal<R>,
+}
+
+impl<R, I> Clone for Signal<R, I> {
     fn clone(&self) -> Self {
         Self(self.0.clone())
     }
 }
 
-pub(crate) struct _Signal<I, F, R> {
-    is_queued: Cell<bool>,
-    _input_marker: PhantomData<I>,
-    callback: F,
-    internal: SignalInternal<R>,
-}
-
-impl<F, R> SignalPropagate for _Signal<(), F, R>
+impl<R> SignalPropagate for _Signal<R, ()>
 where
-    F: Fn(()) -> R + 'static,
-    R: PartialEq + 'static,
+    R: PartialEq,
 {
     fn execute(self: Rc<Self>, sched: &Scheduler) {
         self.is_queued.set(false);
@@ -39,12 +44,7 @@ where
     }
 }
 
-impl<I, F, R> SignalTrait for Signal<I, F, R>
-where
-    I: 'static,
-    F: Fn(I) -> R + 'static,
-    R: 'static,
-{
+impl<R, I> SignalTrait for Signal<R, I> {
     type Result = R;
 
     #[inline]
@@ -62,18 +62,18 @@ where
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<I, F, R> Signal<I, F, R>
+impl<R, I> Signal<R, I>
 where
-    F: Fn(I) -> R + 'static,
-    R: PartialEq + 'static,
-    I: 'static,
+    R: PartialEq,
 {
-    pub fn new(callback: F, init: I) -> Self {
+    pub fn new<F>(callback: F, init: I) -> Self
+    where
+        F: Fn(I) -> R + 'static,
+    {
         let result = callback(init);
         Self(Rc::new(_Signal {
-            _input_marker: PhantomData,
             is_queued: Cell::new(false),
-            callback,
+            callback: Box::new(callback),
             internal: SignalInternal::new(result),
         }))
     }
@@ -91,10 +91,9 @@ where
 }
 
 /// Implementation for derived signals
-impl<F, R> Signal<(), F, R>
+impl<R> Signal<R, ()>
 where
-    F: Fn(()) -> R + 'static,
-    R: PartialEq + 'static,
+    R: PartialEq,
 {
     /// Trigger the signal concurrenctly with other signals
     pub fn schedule_trigger(&self, sched: &Scheduler) {
