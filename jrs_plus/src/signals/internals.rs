@@ -1,7 +1,4 @@
-use std::{
-    cell::RefCell,
-    rc::{Rc, Weak},
-};
+use std::rc::{Rc, Weak};
 
 use crate::signals::Scheduler;
 
@@ -23,8 +20,8 @@ pub trait SignalTrait {
 
 /// This is the internal structure of a signal, it holds the the implementation details of the signal itself.
 pub(crate) struct SignalInternal<R> {
-    pub(crate) result: RefCell<Rc<R>>,
-    pub(crate) dependencies: RefCell<Vec<WeakSignal>>,
+    pub(crate) result: Rc<R>,
+    pub(crate) dependencies: Vec<WeakSignal>,
 }
 
 impl<R> SignalInternal<R>
@@ -34,13 +31,13 @@ where
     /// Create a new element wrapper
     pub(crate) fn new(result: R) -> Self {
         SignalInternal {
-            result: RefCell::new(Rc::new(result)),
-            dependencies: RefCell::new(Vec::new()),
+            result: Rc::new(result),
+            dependencies: Vec::new(),
         }
     }
 
     /// Update the current result and, if different, run dependencies.
-    pub(crate) fn propagate(&self, value: R, sched: &Scheduler) {
+    pub(crate) fn propagate(&mut self, value: R, sched: &Scheduler) {
         if self.update_result(value) {
             self.run_dependencies(sched);
         }
@@ -50,13 +47,12 @@ where
     ///
     /// Returns true if the value was updated.
     #[inline]
-    fn update_result(&self, value: R) -> bool {
-        let mut result = self.result.borrow_mut();
+    fn update_result(&mut self, value: R) -> bool {
         // NOTE: the value needs to be on the left hand side.
         // This allows user to pass new values that can escape "equality traps",
         // which are just equality methods that return always true.
-        if &value != result.as_ref() {
-            *result = Rc::new(value);
+        if &value != self.result.as_ref() {
+            self.result = Rc::new(value);
             true
         } else {
             false
@@ -65,9 +61,9 @@ where
 
     /// Clear stale dependencies and run those that can be upgraded.
     #[inline]
-    fn run_dependencies(&self, sched: &Scheduler) {
+    fn run_dependencies(&mut self, sched: &Scheduler) {
         // Trim the current dependency array of those signals that have dropped.
-        self.dependencies.borrow_mut().retain(|dep| {
+        self.dependencies.retain(|dep| {
             if let Some(dep) = dep.upgrade() {
                 dep.try_queue(sched);
                 true

@@ -1,4 +1,8 @@
-use std::{cell::Cell, pin::Pin, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    pin::Pin,
+    rc::Rc,
+};
 
 use web_sys::js_sys::futures::spawn_local;
 
@@ -20,7 +24,7 @@ where
     is_queued: Cell<bool>,
     runs: Cell<u32>,
     callback: Box<dyn Fn(I) -> Pin<Box<dyn Future<Output = R>>>>,
-    internal: SignalInternal<R>,
+    internal: RefCell<SignalInternal<R>>,
 }
 
 impl<I, R> Clone for AsyncSignal<I, R> {
@@ -43,7 +47,7 @@ where
             // in async, we always run new callbacks and only keep the result when it's the latest
             let res = (self.callback)(()).await;
             if self.runs.get() == run_number {
-                Scheduler::run(|sched| self.internal.propagate(res, sched));
+                Scheduler::run(|sched| self.internal.borrow_mut().propagate(res, sched));
             }
         });
     }
@@ -61,13 +65,13 @@ impl<R, I> SignalTrait for AsyncSignal<R, I> {
 
     #[inline]
     fn get(&self) -> Rc<R> {
-        self.0.internal.result.borrow().clone()
+        self.0.internal.borrow().result.clone()
     }
 
     #[doc(hidden)]
     fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
         let this_signal = self.to_owned();
-        Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
+        Box::new(move |s| this_signal.0.internal.borrow_mut().dependencies.push(s))
     }
 }
 
@@ -94,14 +98,14 @@ where
             is_queued: Cell::new(false),
             runs: Cell::new(0),
             callback: boxed_callaback,
-            internal: SignalInternal::new(result),
+            internal: RefCell::new(SignalInternal::new(result)),
         }))
     }
 
     /// Run the signal with the current inputs concurrenctly with other signals
     pub async fn schedule(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input).await;
-        self.0.internal.propagate(res, sched);
+        self.0.internal.borrow_mut().propagate(res, sched);
     }
 
     /// Run the signal with the current inputs

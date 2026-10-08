@@ -1,4 +1,7 @@
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
 
@@ -17,7 +20,7 @@ where
 {
     is_queued: Cell<bool>,
     callback: Box<dyn Fn(I) -> R>,
-    internal: SignalInternal<R>,
+    internal: RefCell<SignalInternal<R>>,
 }
 
 impl<R, I> Clone for Signal<R, I> {
@@ -33,7 +36,7 @@ where
     fn execute(self: Rc<Self>, sched: &Scheduler) {
         self.is_queued.set(false);
         let res = (self.callback)(());
-        self.internal.propagate(res, sched);
+        self.internal.borrow_mut().propagate(res, sched);
     }
 
     fn try_queue(self: Rc<Self>, sched: &Scheduler) {
@@ -49,13 +52,13 @@ impl<R, I> SignalTrait for Signal<R, I> {
 
     #[inline]
     fn get(&self) -> Rc<R> {
-        self.0.internal.result.borrow().clone()
+        self.0.internal.borrow().result.clone()
     }
 
     #[doc(hidden)]
     fn to_callback_add_dependencies(&self) -> Box<dyn FnOnce(WeakSignal)> {
         let this_signal = self.to_owned();
-        Box::new(move |s| this_signal.0.internal.dependencies.borrow_mut().push(s))
+        Box::new(move |s| this_signal.0.internal.borrow_mut().dependencies.push(s))
     }
 }
 
@@ -74,14 +77,14 @@ where
         Self(Rc::new(_Signal {
             is_queued: Cell::new(false),
             callback: Box::new(callback),
-            internal: SignalInternal::new(result),
+            internal: RefCell::new(SignalInternal::new(result)),
         }))
     }
 
     /// Run the signal with the current inputs concurrenctly with other signals
     pub fn schedule(&self, input: I, sched: &Scheduler) {
         let res = (self.0.callback)(input);
-        self.0.internal.propagate(res, sched);
+        self.0.internal.borrow_mut().propagate(res, sched);
     }
 
     /// Run the signal with the current inputs
