@@ -83,11 +83,13 @@ where
         F: AsyncFn(I) -> R + 'static,
     {
         let result = callback(init).await;
-        let callback = Rc::new(callback);
-        let boxed_callaback = Box::new(move |i: I| {
-            let callback = callback.clone();
-            Box::pin(async move { callback(i).await }) as _
-        });
+        let boxed_callaback = {
+            let callback = Rc::new(callback);
+            Box::new(move |i: I| {
+                let callback = callback.clone();
+                Box::pin(async move { callback(i).await }) as _
+            })
+        };
         Self(Rc::new(_AsyncSignal {
             is_queued: Cell::new(false),
             runs: Cell::new(0),
