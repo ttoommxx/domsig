@@ -38,8 +38,9 @@ impl Style {
 }
 
 impl PartialEq for Style {
-    fn eq(&self, other: &Self) -> bool {
-        self.0 == other.0
+    fn eq(&self, _other: &Self) -> bool {
+        // Note: style always return false when comparing so as to be able to modify the DOM at any time.
+        false
     }
 }
 
