@@ -65,7 +65,7 @@ where
         // Trim the current dependency array of those signals that have dropped.
         self.dependencies.retain(|dep| {
             if let Some(dep) = dep.upgrade() {
-                dep.try_queue(sched);
+                sched.push_signal(dep);
                 true
             } else {
                 false
@@ -83,10 +83,6 @@ where
 pub trait SignalPropagate {
     /// Execute the signal
     fn execute(self: Rc<Self>, sched: &Scheduler);
-
-    /// Try queue the signal, returns true if the queuing was successful
-    /// and the signal should be pushed to the execution array.
-    fn try_queue(self: Rc<Self>, sched: &Scheduler);
 }
 
 /// Weak signals are simply signals that hold a weak reference to SignalInternal

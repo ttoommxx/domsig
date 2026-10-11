@@ -21,7 +21,6 @@ where
     R: 'static,
     I: 'static,
 {
-    is_queued: Cell<bool>,
     runs: Cell<u32>,
     callback: Box<dyn Fn(I) -> Pin<Box<dyn Future<Output = R>>>>,
     internal: RefCell<SignalInternal<R>>,
@@ -38,7 +37,6 @@ where
     R: PartialEq,
 {
     fn execute(self: Rc<Self>, _sched: &Scheduler) {
-        self.is_queued.set(false);
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.runs.get().wrapping_add(1);
         self.runs.set(run_number);
@@ -50,13 +48,6 @@ where
                 Scheduler::run(|sched| self.internal.borrow_mut().propagate(res, sched));
             }
         });
-    }
-
-    fn try_queue(self: Rc<Self>, sched: &Scheduler) {
-        if !self.is_queued.get() {
-            self.is_queued.set(true);
-            sched.push_signal(self);
-        }
     }
 }
 
@@ -95,7 +86,6 @@ where
             })
         };
         Self(Rc::new(_AsyncSignal {
-            is_queued: Cell::new(false),
             runs: Cell::new(0),
             callback: boxed_callaback,
             internal: RefCell::new(SignalInternal::new(result)),

@@ -1,7 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    rc::Rc,
-};
+use std::{cell::RefCell, rc::Rc};
 
 use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
 
@@ -18,7 +15,6 @@ where
     R: 'static,
     I: 'static,
 {
-    is_queued: Cell<bool>,
     callback: Box<dyn Fn(I) -> R>,
     internal: RefCell<SignalInternal<R>>,
 }
@@ -34,16 +30,8 @@ where
     R: PartialEq,
 {
     fn execute(self: Rc<Self>, sched: &Scheduler) {
-        self.is_queued.set(false);
         let res = (self.callback)(());
         self.internal.borrow_mut().propagate(res, sched);
-    }
-
-    fn try_queue(self: Rc<Self>, sched: &Scheduler) {
-        if !self.is_queued.get() {
-            self.is_queued.set(true);
-            sched.push_signal(self);
-        }
     }
 }
 
@@ -75,7 +63,6 @@ where
     {
         let result = callback(init);
         Self(Rc::new(_Signal {
-            is_queued: Cell::new(false),
             callback: Box::new(callback),
             internal: RefCell::new(SignalInternal::new(result)),
         }))

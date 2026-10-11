@@ -1,9 +1,18 @@
-use std::{cell::RefCell, collections::VecDeque};
+use std::{
+    cell::RefCell,
+    collections::{HashSet, VecDeque},
+    rc::Rc,
+};
 
 use crate::signals::DynamicSignal;
 
-pub struct Scheduler {
-    queue: RefCell<VecDeque<DynamicSignal>>,
+pub struct Scheduler(RefCell<_Scheduler>);
+
+type SignalId = *const (); // Signals are AlWAYS behind Rs, so we point at the data to get the ID
+
+struct _Scheduler {
+    queue: VecDeque<DynamicSignal>,
+    ids_queue: HashSet<SignalId>,
 }
 
 impl Scheduler {
@@ -40,21 +49,31 @@ impl Scheduler {
     }
 
     fn new() -> Self {
-        Self {
-            queue: RefCell::new(VecDeque::new()),
-        }
+        Self(RefCell::new(_Scheduler {
+            queue: VecDeque::new(),
+            ids_queue: HashSet::new(),
+        }))
     }
 
     /// Add signals to the queue
-    #[inline]
     pub(crate) fn push_signal(&self, signal: DynamicSignal) {
-        self.queue.borrow_mut().push_back(signal);
+        let id = Rc::as_ptr(&signal) as SignalId;
+        let mut internal = self.0.borrow_mut();
+        if internal.ids_queue.insert(id) {
+            internal.queue.push_back(signal);
+        }
+        debug_assert!(internal.ids_queue.len() == internal.queue.len());
     }
 
     /// Pop a signal from the front
     #[inline]
     fn pop_signal(&self) -> Option<DynamicSignal> {
-        self.queue.borrow_mut().pop_front()
+        let mut internal = self.0.borrow_mut();
+        let signal = internal.queue.pop_front()?;
+        let id = Rc::as_ptr(&signal) as SignalId;
+        internal.ids_queue.remove(&id);
+        debug_assert!(internal.ids_queue.len() == internal.queue.len());
+        Some(signal)
     }
 
     /// Run all signals that have been currently queued.
