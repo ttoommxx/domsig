@@ -4,8 +4,8 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Element, HtmlElement};
 
 use crate::{
-    __console_debug,
     templates::{Ctx, ParseAttrExpr},
+    utils::__console_debug,
 };
 
 //////////////////////////////////////////////////////////// Style objects
@@ -44,25 +44,9 @@ impl PartialEq for Style {
     }
 }
 
-#[macro_export]
-/// Create a style object by passing a dictionary like list {a: b, c: d, ...}.
-///
-/// The keys (a, c) are converted to string literals, the values (b, d) are simply converted to String by calling to_string().
-macro_rules! __style {
-    ($($property:tt : $value:expr),*) => {{
-        use std::{collections::HashMap, borrow::Cow};
-        use $crate::templates::Style;
+//////////////////////////////////////////////////////////// Macro
 
-        let map: HashMap<Cow<'static, str>, String> = HashMap::from([
-            $(
-                (Cow::from($crate::__to_str!($property)), $value.to_string())
-            ),*
-        ]);
-        Style::new(map)
-    }};
-}
-
-pub use __style as style;
+pub use declarative_macros::style;
 
 //////////////////////////////////////////////////////////// Templates implementations
 

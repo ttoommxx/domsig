@@ -3,9 +3,9 @@ use web_sys::{Element, Event, Node, js_sys::WeakRef};
 
 use super::{Callbacks, HtmlLifecycle, Values};
 use crate::{
-    __console_debug,
     signals::{AsyncSignal, Signal},
     templates::{Ctx, ParseAttrExpr},
+    utils::__console_debug,
 };
 
 //////////////////////////////////////////////////////////// LifeCycle

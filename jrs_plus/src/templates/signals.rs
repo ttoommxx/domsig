@@ -4,9 +4,9 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Comment, Element, HtmlElement, Node, js_sys::WeakRef};
 
 use crate::{
-    __console_debug,
     signals::{AsyncSignal, Signal, SignalTrait, signal},
     templates::{Ctx, ParseAttr, ParseAttrExpr, ParseNode, Style},
+    utils::__console_debug,
     utils::doc,
 };
 

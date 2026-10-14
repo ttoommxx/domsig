@@ -2,8 +2,8 @@ use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
 use web_sys::{Element, Event};
 
 use crate::{
-    __console_debug,
     templates::{Ctx, ParseAttr},
+    utils::__console_debug,
 };
 
 impl<F, T> ParseAttr<(F, T)> for F

@@ -9,8 +9,8 @@ use web_sys::{Element, Event, EventInit, Node};
 
 use super::CtxProviders;
 use crate::{
-    __console_debug,
     templates::{Ctx, ParseAttrExpr},
+    utils::__console_debug,
 };
 
 /// Context provider creates a seekable object

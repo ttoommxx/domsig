@@ -1,12 +1,14 @@
 use std::{
     cell::{Cell, RefCell},
-    pin::Pin,
     rc::Rc,
 };
 
 use web_sys::js_sys::futures::spawn_local;
 
-use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
+use crate::{
+    signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal},
+    utils::Task,
+};
 
 //////////////////////////////////////////////////////////// Async signal type attributes
 
@@ -22,7 +24,7 @@ where
     I: 'static,
 {
     runs: Cell<u32>,
-    callback: Box<dyn Fn(I) -> Pin<Box<dyn Future<Output = R>>>>,
+    callback: Box<dyn Fn(I) -> Task<'static, R>>,
     internal: RefCell<SignalInternal<R>>,
 }
 

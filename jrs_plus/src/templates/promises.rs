@@ -2,8 +2,9 @@ use wasm_bindgen::JsValue;
 use web_sys::{Comment, Node, js_sys::futures::spawn_local};
 
 use crate::{
-    __console_debug, doc,
+    doc,
     templates::{Ctx, ParseNode, html},
+    utils::__console_debug,
     utils::Task,
 };
 
