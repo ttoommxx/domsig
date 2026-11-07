@@ -33,7 +33,7 @@ macro_rules! signal {
         $( let $sig = $sig.to_owned(); )*
         let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
 
-        let callback = move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* );
+        let callback = move |_: ()| ($callback)( $( $sig.get().as_ref(), )* );
         let signal = Signal::new(callback, ());
 
         signal.add_parents(parents);
@@ -78,9 +78,9 @@ macro_rules! async_signal {
         use jrs_plus::signals::{AsyncSignal, SignalTrait};
 
         $( let $sig = $sig.to_owned(); )*
-        let parents = [ $( SignalTrait::to_callback_add_dependencies(&$sig) ,)* ];
+        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
 
-        let callback = async move |_: ()| ($callback)( $( SignalTrait::get(&$sig).as_ref(), )* ).await;
+        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
         let signal = AsyncSignal::new(callback, ()).await;
 
         signal.add_parents(parents);
