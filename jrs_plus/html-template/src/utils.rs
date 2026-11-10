@@ -74,8 +74,7 @@ pub(crate) mod tests {
         move |stream: TokenStream| {
             let closure = |input: ParseStream| {
                 let mut nstack = NodeStack::new();
-                let res = parser(input.into(), &mut nstack);
-                res
+                parser(input, &mut nstack)
             };
             closure.parse2(stream)
         }

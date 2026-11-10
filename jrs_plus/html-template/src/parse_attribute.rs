@@ -60,6 +60,7 @@ fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack) -> Result<T
             value_span => {
                 let key = #key;
                 let value = #value;
+                #[allow(clippy::useless_asref)]
                 ::jrs_plus::templates::ParseAttr::adapt(value, &#node, key.as_ref(), &mut #ctx)?;
             }
         })

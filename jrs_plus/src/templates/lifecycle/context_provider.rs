@@ -19,7 +19,7 @@ pub struct ContextProvider<T>(pub T);
 thread_local! {
     /// This unique JavaScript identifier (object) is used to prevent the event from being triggered by the user
     static CTX_PROVIDER_POINTER: Cell<Option<Rc<dyn Any>>> = Cell::new(None);
-    static CTX_PROVIDER_TYPEID: RefCell<TypeId> = RefCell::new(TypeId::of::<()>());
+    static CTX_PROVIDER_TYPEID: RefCell<TypeId> = const { RefCell::new(TypeId::of::<()>()) };
 }
 
 impl<T> ContextProvider<T>
