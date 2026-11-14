@@ -54,7 +54,8 @@ where
 
         // we propagate from the parent to avoid the current node triggering its own context provider
         if let Some(parent) = node.parent_node() {
-            if let Err(_e) = parent.dispatch_event(&event) {
+            let event_dispatch_res = parent.dispatch_event(&event);
+            if let Err(_e) = event_dispatch_res {
                 __console_debug!(warn, "Failed to dispatch event for context provider", _e);
                 return;
             }

@@ -79,6 +79,7 @@ pub struct Ctx {
     ctx_providers: CtxProviders,
 }
 
+#[allow(clippy::new_without_default)]
 impl Ctx {
     /// Generate a new context
     pub fn new() -> Self {
@@ -92,7 +93,7 @@ impl Ctx {
     /// Attach ctx to the parent if not empty - otherwise consume and do nothing
     pub fn attach_to_node(self, node: &Node) -> Result<(), JsValue> {
         if !self.values.is_empty() || !self.callbacks.is_empty() || !self.ctx_providers.is_empty() {
-            self.generate_component(&node)?;
+            self.generate_component(node)?;
         }
         Ok(())
     }

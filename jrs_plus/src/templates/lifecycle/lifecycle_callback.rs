@@ -90,8 +90,8 @@ pub(crate) fn register_event_callback(
     let weak_node = WeakRef::new(node);
     let attr = attr.to_string();
     callbacks.push(Box::new(move || {
+        // Because the closure is moved, it outlives the js reference and gets free when the node detatches
         Some(Box::new(move || {
-            // because the closure is moved here, it outlives the js reference
             let closure = closure.as_ref().unchecked_ref();
             if let Some(live_node) = weak_node.deref()
                 && let Err(_e) = live_node.remove_event_listener_with_callback(&attr, closure)

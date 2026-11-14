@@ -39,6 +39,7 @@ fn parse_comment(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStre
     let node = &nstack.peek().node;
     Ok(quote_spanned! {
         text_span => {
+            #[allow(clippy::useless_asref)]
             let comment = #doc.create_comment((#text).as_ref());
             #node.append_child(&comment)?;
         }
