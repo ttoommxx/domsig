@@ -24,6 +24,8 @@ web-sys = {
         "Comment",
         "EventInit",
         "Event",
+        "CustomEvent",
+        "CustomEventInit",
         "CssStyleDeclaration",
     ]
 }

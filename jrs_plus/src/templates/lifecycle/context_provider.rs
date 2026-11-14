@@ -1,11 +1,10 @@
 use std::{
     any::{Any, TypeId},
-    cell::{Cell, RefCell},
     rc::Rc,
 };
 
 use wasm_bindgen::JsValue;
-use web_sys::{Element, Event, EventInit, Node};
+use web_sys::{CustomEvent, CustomEventInit, Element, Node};
 
 use super::CtxProviders;
 use crate::{
@@ -13,56 +12,63 @@ use crate::{
     utils::__console_debug,
 };
 
+struct ContextPayload {
+    data: Option<Rc<dyn Any>>,
+    type_id: TypeId,
+}
+
 /// Context provider creates a seekable object
 pub struct ContextProvider<T>(pub T);
-
-thread_local! {
-    /// This unique JavaScript identifier (object) is used to prevent the event from being triggered by the user
-    static CTX_PROVIDER_POINTER: Cell<Option<Rc<dyn Any>>> = Cell::new(None);
-    static CTX_PROVIDER_TYPEID: RefCell<TypeId> = const { RefCell::new(TypeId::of::<()>()) };
-}
 
 impl<T> ContextProvider<T>
 where
     T: 'static,
 {
-    /// Find a state shared by the context provider
+    /// Find a state shared by the context provider.
     pub fn find<F>(node: &Node, callback: F)
     where
         F: FnOnce(Option<&T>),
     {
-        // reset the thread local variables
-        CTX_PROVIDER_POINTER.replace(None);
-        CTX_PROVIDER_TYPEID.replace(TypeId::of::<T>());
+        // we create a payload on the stack and pass around a pointer to it
+        let mut payload = ContextPayload {
+            data: None,
+            type_id: TypeId::of::<T>(),
+        };
+        let ptr: *mut ContextPayload = &raw mut payload; // make a raw pointer and pass it around
+        let address = ptr as usize;
+        assert!(address <= u32::MAX as usize); // TODO: in case we ever move to wasm64, just split into two numbers
+        let js_pointer = JsValue::from_f64(ptr as usize as f64);
 
         // create a js event and dispatch it
-        let init = EventInit::new();
+        let init = CustomEventInit::new();
         init.set_bubbles(true);
-        let event = match Event::new_with_event_init_dict("jrs-plus:context-provider", &init) {
+        init.set_detail(&js_pointer);
+        let event = match CustomEvent::new_with_event_init_dict("jrs-plus:context-provider", &init)
+        {
             Ok(event) => event,
             Err(_e) => {
                 __console_debug!(warn, "Failed to create event for context provider", _e);
                 return;
             }
         };
+
         // we propagate from the parent to avoid the current node triggering its own context provider
-        let Some(parent) = node.parent_node() else {
-            return;
+        if let Some(parent) = node.parent_node() {
+            if let Err(_e) = parent.dispatch_event(&event) {
+                __console_debug!(warn, "Failed to dispatch event for context provider", _e);
+                return;
+            }
         };
-        if let Err(_e) = parent.dispatch_event(&event) {
-            __console_debug!(warn, "Failed to dispatch event for context provider", _e);
-            return;
-        }
 
         // read back the value
-        if let Some(value) = CTX_PROVIDER_POINTER.take() {
+        if let Some(value) = payload.data.take() {
             let Ok(value) = value.downcast::<T>() else {
                 __console_debug!(error, "Could not downcast value");
                 return;
             };
-            callback(Some(value.as_ref()))
+            callback(Some(value.as_ref()));
         } else {
-            callback(None)
+            callback(None);
         }
     }
 }
@@ -80,10 +86,18 @@ where
 /// Resolve the ctx provider by checking if the event has a compatible type.
 ///
 /// If so, set the new value in the context event payload.
-pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &Event) {
-    let value = CTX_PROVIDER_TYPEID.with_borrow(|type_id| map.get(type_id));
-    if let Some(value) = value {
-        CTX_PROVIDER_POINTER.replace(Some(value.clone()));
+pub(crate) fn resolve_ctx_provider(map: &CtxProviders, event: &CustomEvent) {
+    // resolve the pointer
+    let Some(address) = event.detail().as_f64() else {
+        // this can happen if the event payload is broken by the user
+        __console_debug!(warn, "Payload corrupted");
+        return;
+    };
+    let address = address as usize;
+    let payload = unsafe { &mut *(address as *mut ContextPayload) };
+
+    if let Some(value) = map.get(&payload.type_id) {
+        payload.data.replace(value.clone());
         // we are done, stop propagation so we don't continue further
         event.stop_propagation();
     }

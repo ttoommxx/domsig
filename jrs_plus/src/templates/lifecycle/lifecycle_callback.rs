@@ -9,8 +9,7 @@ use crate::{
 };
 
 //////////////////////////////////////////////////////////// LifeCycle
-///
-///  These elements get registered within a node, and follow the lifecycle of the node itself.
+//  These elements get registered within a node, and follow the lifecycle of the node itself.
 
 impl<I> ParseAttrExpr<Signal<(), I>> for Signal<(), I> {
     fn adapt(self, _node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
@@ -92,11 +91,12 @@ pub(crate) fn register_event_callback(
     let attr = attr.to_string();
     callbacks.push(Box::new(move || {
         Some(Box::new(move || {
+            // because the closure is moved here, it outlives the js reference
             let closure = closure.as_ref().unchecked_ref();
-            if let Some(live_node) = weak_node.deref() {
-                if let Err(_e) = live_node.remove_event_listener_with_callback(&attr, closure) {
-                    __console_debug!(error, "Failed to remove callback", _e);
-                }
+            if let Some(live_node) = weak_node.deref()
+                && let Err(_e) = live_node.remove_event_listener_with_callback(&attr, closure)
+            {
+                __console_debug!(error, "Failed to remove callback", _e);
             }
         }))
     }));

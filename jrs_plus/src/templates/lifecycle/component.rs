@@ -5,7 +5,7 @@ use std::{
 };
 
 use wasm_bindgen::{
-    JsValue,
+    JsCast, JsValue,
     prelude::{ScopedClosure, wasm_bindgen},
 };
 use web_sys::{Element, Event, HtmlElement, Node};
@@ -146,7 +146,9 @@ impl Ctx {
         // create the closure for context providers and attach it
         if !ctx_providers.is_empty() {
             let providers_closure = ScopedClosure::<dyn FnMut(_)>::own(move |event: Event| {
-                resolve_ctx_provider(&ctx_providers, &event);
+                if let Some(event) = event.dyn_ref() {
+                    resolve_ctx_provider(&ctx_providers, event);
+                }
             });
             register_event_callback(
                 &mut callbacks,
