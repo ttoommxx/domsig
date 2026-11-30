@@ -8,18 +8,18 @@ use crate::{
 };
 
 /// Parse an element attributes.
-pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     let mut is_finished = false;
     while !is_finished && !input.is_empty() {
         let attr_stream = if input.peek(Token![/]) {
             is_finished = true;
-            parse_end_void_element(input, nstack) // `/>`
+            parse_end_void_element(input, nstack, krate) // `/>`
         } else if input.peek(Token![>]) {
             is_finished = true;
-            parse_end_attributes(input, nstack) // `>`
+            parse_end_attributes(input, nstack, krate) // `>`
         } else {
-            parse_attribute_value(input, nstack) // `#key = #value` or just `#key`
+            parse_attribute_value(input, nstack, krate) // `#key = #value` or just `#key`
         };
         stream.extend(attr_stream?);
     }
@@ -29,7 +29,7 @@ pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack) -> Re
 /// Parse the end of a void element. A void element ends with `/>`.
 ///
 /// We pop the stack.
-fn parse_end_void_element(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_end_void_element(input: ParseStream, nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
     input.parse::<Token![/]>()?;
     input.parse::<Token![>]>()?;
     let TNode { node, ctx, tag } = nstack.pop();
@@ -41,7 +41,7 @@ fn parse_end_void_element(input: ParseStream, nstack: &mut NodeStack) -> Result<
 }
 
 /// End of attributes of an element. The attributes end with `>`.
-fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
     input.parse::<Token![>]>()?;
     Ok(TokenStream::new())
 }
@@ -49,7 +49,7 @@ fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack) -> Result<T
 /// Parse an attribute.
 ///
 /// An attribute can either be of the form `#key` or `#key = #value`.
-fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     let TNode { node, ctx, .. } = nstack.peek();
     let key = parse_dynamic_attribute(input)?;
     if input.peek(Token![=]) {
@@ -61,7 +61,7 @@ fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack) -> Result<T
                 let key = #key;
                 let value = #value;
                 #[allow(clippy::useless_asref)]
-                ::jrs_plus::templates::ParseAttr::adapt(value, &#node, key.as_ref(), &mut #ctx)?;
+                #krate::templates::ParseAttr::adapt(value, &#node, key.as_ref(), &mut #ctx)?;
             }
         })
     } else {
@@ -69,7 +69,7 @@ fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack) -> Result<T
         Ok(quote_spanned! {
             key_span => {
                 let key = #key;
-                ::jrs_plus::templates::ParseAttrExpr::adapt(key, &#node, &mut #ctx)?;
+                #krate::templates::ParseAttrExpr::adapt(key, &#node, &mut #ctx)?;
             }
         })
     }

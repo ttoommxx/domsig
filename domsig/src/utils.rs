@@ -5,7 +5,35 @@ use web_sys::{Document, window};
 
 //////////////////////////////////////////////////////////// Macros
 
-pub use declarative_macros::{__console_debug, __to_str};
+macro_rules! __console_debug {
+    ($msg_type:ident $(, $arg:expr)*) => {{
+        #[cfg(all(debug_assertions, test))]
+        {
+            let arr = ::web_sys::js_sys::Array::new();
+            $( arr.push(&$arg.into()); )*
+            ::web_sys::console::$msg_type(&arr);
+        }
+    }};
+}
+
+pub(crate) use __console_debug;
+
+/// Convert an identifier or a literal to a str.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __to_str {
+    ($i:ident) => {
+        stringify!($i)
+    };
+    ($i:literal) => {
+        $i
+    };
+    ($($tt:tt)*) => {
+        compile_error!("Cannot convert token to string.");
+    };
+}
+
+pub use __to_str;
 
 //////////////////////////////////////////////////////////// DOM and JS generic utilities
 

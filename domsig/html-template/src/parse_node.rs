@@ -10,20 +10,20 @@ use crate::{
 
 /// Parse an element, an element starts with `<`.
 /// Notice that this also includes end of elements `</ #tag >`
-pub(crate) fn parse_element(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+pub(crate) fn parse_element(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     input.parse::<Token![<]>()?;
     if input.peek(Token![!]) {
-        parse_comment(input, nstack) // `<!--`
+        parse_comment(input, nstack, krate) // `<!--`
     } else if input.peek(Token![/]) {
-        parse_end_node(input, nstack) // `</`
+        parse_end_node(input, nstack, krate) // `</`
     } else {
-        parse_new_node(input, nstack) // `<`
+        parse_new_node(input, nstack, krate) // `<`
     }
 }
 
 /// Parse a comment, a comment is of the form `(<)!-- #text -->`
 /// where #text is a runtime string.
-fn parse_comment(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_comment(input: ParseStream, nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
     // parse the node
     input.parse::<Token![!]>()?;
     input.parse::<Token![-]>()?;
@@ -51,7 +51,7 @@ fn parse_comment(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStre
 /// where #tag is a LiteralString and must match the opening tag.
 ///
 /// We pop the stack.
-fn parse_end_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_end_node(input: ParseStream, nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
     input.parse::<Token![/]>()?;
     let close_tag = parse_static_string(input)?;
     input.parse::<Token![>]>()?;
@@ -92,7 +92,7 @@ fn parse_end_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStr
 /// After parsing the node, parse its attributes.
 ///
 /// We push to the stack.
-fn parse_new_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_new_node(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     // parse input
     let open_tag = parse_static_string(input)?;
 
@@ -110,14 +110,14 @@ fn parse_new_node(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStr
     let mut stream = quote! {
         let #new_node = #doc.create_element(#new_tag)?;
         #node.append_child(&#new_node)?;
-        let mut #new_ctx = ::jrs_plus::templates::Ctx::new();
+        let mut #new_ctx = #krate::templates::Ctx::new();
     };
 
     // update the node stack
     nstack.push(new_tnode);
 
     // parse attributes
-    let stream_attributes = parse_attributes(input, nstack)?;
+    let stream_attributes = parse_attributes(input, nstack, krate)?;
     stream.extend(stream_attributes);
 
     Ok(stream)

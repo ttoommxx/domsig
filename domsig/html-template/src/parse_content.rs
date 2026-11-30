@@ -9,14 +9,14 @@ use crate::{
 
 /// Parse content.
 /// Content is either a string literal or a braced expression.
-pub(crate) fn parse_content(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+pub(crate) fn parse_content(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     let value = parse_expression_literal(input)?;
     let value_span = value.span();
     let TNode { node, ctx, .. } = nstack.peek();
     Ok(quote_spanned! {
         value_span => {
             let value = #value;
-            ::jrs_plus::templates::ParseNode::adapt(value, &#node, &mut #ctx)?;
+            #krate::templates::ParseNode::adapt(value, &#node, &mut #ctx)?;
         }
     })
 }

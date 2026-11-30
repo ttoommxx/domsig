@@ -1,3 +1,6 @@
+use proc_macro_crate::{FoundCrate, crate_name};
+use proc_macro2::{Span, TokenStream};
+use quote::quote;
 use syn::{
     Block, Error, Expr, Ident, LitStr, Result, parse::ParseStream, parse_quote, token::Brace,
 };
@@ -52,6 +55,17 @@ pub(crate) fn parse_expression_literal(input: ParseStream) -> Result<Expr> {
     }
 }
 
+pub(crate) fn crate_path(package: &str) -> TokenStream {
+    let found_crate = crate_name(package).expect(&format!("The crate {package} is not present in Cargo.toml."))   ;
+    match found_crate {
+        FoundCrate::Itself => quote!(crate),
+        FoundCrate::Name(name) => {
+            let ident = Ident::new(&name, Span::call_site());
+            quote!(::#ident)
+        }
+    }
+}
+
 //////////////////////////////////////////////////////////// Tests
 
 #[cfg(test)]
@@ -64,17 +78,17 @@ pub(crate) mod tests {
     };
 
     use crate::{
-        parse_fragment::NodeStack,
-        utils::{parse_dynamic_attribute, parse_expression_literal, parse_static_string},
+        parse_fragment::NodeStack, utils::{crate_path, parse_dynamic_attribute, parse_expression_literal, parse_static_string},
     };
 
     pub(crate) fn test_parser(
-        parser: impl Fn(ParseStream, &mut NodeStack) -> Result<TokenStream>,
+        parser: impl Fn(ParseStream, &mut NodeStack, &TokenStream) -> Result<TokenStream>,
     ) -> impl Fn(TokenStream) -> Result<TokenStream> {
+        let krate = crate_path("html-template");
         move |stream: TokenStream| {
             let closure = |input: ParseStream| {
                 let mut nstack = NodeStack::new();
-                parser(input, &mut nstack)
+                parser(input, &mut nstack, &krate)
             };
             closure.parse2(stream)
         }

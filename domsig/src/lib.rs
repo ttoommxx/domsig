@@ -1,4 +1,4 @@
-extern crate self as jrs_plus;
+extern crate self as domsig;
 
 pub mod router;
 pub mod signals;

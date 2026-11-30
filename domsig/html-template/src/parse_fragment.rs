@@ -4,7 +4,7 @@ use proc_macro2::{Span, TokenStream};
 use quote::quote;
 use syn::{Error, Ident, LitStr, Result, Token, parse::ParseStream};
 
-use crate::{parse_content::parse_content, parse_node::parse_element};
+use crate::{parse_content::parse_content, parse_node::parse_element, utils::crate_path};
 
 //////////////////////////////////////////////////////////// TNode
 
@@ -86,6 +86,9 @@ impl NodeStack {
 
 /// Parse input and turns it into a fragment
 pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
+    // find the create path on the importer project
+    let krate = crate_path("domsig");
+
     // add the optionality to parse as a result
     let is_result = input.peek(Token![?]);
     if is_result {
@@ -94,7 +97,7 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
 
     // parse the input stream
     let mut nstack = NodeStack::new();
-    let html_statement = parse_html(input, &mut nstack)?;
+    let html_statement = parse_html(input, &mut nstack, &krate)?;
 
     let doc = nstack.doc();
     let TNode { node, ctx, .. } = nstack.peek();
@@ -103,9 +106,9 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
             ::web_sys::DocumentFragment,
             ::web_sys::wasm_bindgen::JsValue
         > {
-            let #doc = ::jrs_plus::utils::doc()?;
+            let #doc = #krate::utils::doc()?;
             let #node = #doc.create_document_fragment();
-            let mut #ctx = ::jrs_plus::templates::Ctx::new();
+            let mut #ctx = #krate::templates::Ctx::new();
             #html_statement
             #ctx.attach_to_node(&#node)?;
             Ok(#node)
@@ -122,13 +125,13 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
 }
 
 /// Parse the entire content of input
-fn parse_html(input: ParseStream, nstack: &mut NodeStack) -> Result<TokenStream> {
+fn parse_html(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     while !input.is_empty() {
         let new_stream = if input.peek(Token![<]) {
-            parse_element(input, nstack)?
+            parse_element(input, nstack, krate)?
         } else {
-            parse_content(input, nstack)?
+            parse_content(input, nstack, krate)?
         };
         stream.extend(new_stream);
     }
