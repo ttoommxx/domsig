@@ -36,14 +36,14 @@ where
         };
         let ptr: *mut ContextPayload = &raw mut payload; // make a raw pointer and pass it around
         let address = ptr as usize;
-        assert!(address <= u32::MAX as usize); // TODO: in case we ever move to wasm64, just split into two numbers
+        assert!(address == (address as f64 as usize), "Running in wasm64, request fix"); // TODO: in case we ever move to wasm64, just split into two numbers
         let js_pointer = JsValue::from_f64(ptr as usize as f64);
 
         // create a js event and dispatch it
         let init = CustomEventInit::new();
         init.set_bubbles(true);
         init.set_detail(&js_pointer);
-        let event = match CustomEvent::new_with_event_init_dict("jrs-plus:context-provider", &init)
+        let event = match CustomEvent::new_with_event_init_dict("domsig:context-provider", &init)
         {
             Ok(event) => event,
             Err(_e) => {

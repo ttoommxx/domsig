@@ -46,7 +46,7 @@ export class HtmlLifecycle extends HTMLElement {
     }
 }
 
-customElements.define("jrs-lifecycle", HtmlLifecycle);
+customElements.define("domsig-lifecycle", HtmlLifecycle);
 "#)]
 extern "C" {
     #[wasm_bindgen(
@@ -154,7 +154,7 @@ impl Ctx {
             register_event_callback(
                 &mut callbacks,
                 node,
-                "jrs-plus:context-provider",
+                "domsig:context-provider",
                 providers_closure,
             )?;
         }
@@ -195,7 +195,7 @@ mod tests {
         Ctx::new().generate_component(&div).unwrap();
 
         let js_plus: Element = div.first_child().unwrap().dyn_into().unwrap();
-        assert_eq!(js_plus.tag_name(), "JRS-LIFECYCLE");
+        assert_eq!(js_plus.tag_name(), "DOMSIG-LIFECYCLE");
     }
 
     // Lifecycles

@@ -20,15 +20,15 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
-        working-directory: ./jrs_plus
+        working-directory: ./domsig
         run: cargo fmt --check
 
       - name: Run cargo check
-        working-directory: ./jrs_plus
+        working-directory: ./domsig
         run: cargo check --locked
 
       - name: Run cargo tests
-        working-directory: ./jrs_plus/html-template
+        working-directory: ./domsig/html-template
         run: cargo test
 
   build:
@@ -55,9 +55,9 @@ jobs:
         run: cargo install wasm-pack
 
       - name: Run cargo tests in ${{ matrix.name }}
-        working-directory: ./jrs_plus
+        working-directory: ./domsig
         run: wasm-pack test ${{ matrix.browser_flag }} --headless
 
       - name: Build cargo in ${{ matrix.name }}
-        working-directory: ./jrs_plus
+        working-directory: ./domsig
         run: wasm-pack build --target web
