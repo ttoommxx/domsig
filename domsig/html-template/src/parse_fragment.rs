@@ -125,7 +125,11 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
 }
 
 /// Parse the entire content of input
-fn parse_html(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
+fn parse_html(
+    input: ParseStream,
+    nstack: &mut NodeStack,
+    krate: &TokenStream,
+) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     while !input.is_empty() {
         let new_stream = if input.peek(Token![<]) {

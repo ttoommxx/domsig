@@ -8,7 +8,11 @@ use crate::{
 };
 
 /// Parse an element attributes.
-pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
+pub(crate) fn parse_attributes(
+    input: ParseStream,
+    nstack: &mut NodeStack,
+    krate: &TokenStream,
+) -> Result<TokenStream> {
     let mut stream = TokenStream::new();
     let mut is_finished = false;
     while !is_finished && !input.is_empty() {
@@ -29,7 +33,11 @@ pub(crate) fn parse_attributes(input: ParseStream, nstack: &mut NodeStack, krate
 /// Parse the end of a void element. A void element ends with `/>`.
 ///
 /// We pop the stack.
-fn parse_end_void_element(input: ParseStream, nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
+fn parse_end_void_element(
+    input: ParseStream,
+    nstack: &mut NodeStack,
+    _krate: &TokenStream,
+) -> Result<TokenStream> {
     input.parse::<Token![/]>()?;
     input.parse::<Token![>]>()?;
     let TNode { node, ctx, tag } = nstack.pop();
@@ -41,7 +49,11 @@ fn parse_end_void_element(input: ParseStream, nstack: &mut NodeStack, _krate: &T
 }
 
 /// End of attributes of an element. The attributes end with `>`.
-fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack, _krate: &TokenStream) -> Result<TokenStream> {
+fn parse_end_attributes(
+    input: ParseStream,
+    _nstack: &mut NodeStack,
+    _krate: &TokenStream,
+) -> Result<TokenStream> {
     input.parse::<Token![>]>()?;
     Ok(TokenStream::new())
 }
@@ -49,7 +61,11 @@ fn parse_end_attributes(input: ParseStream, _nstack: &mut NodeStack, _krate: &To
 /// Parse an attribute.
 ///
 /// An attribute can either be of the form `#key` or `#key = #value`.
-fn parse_attribute_value(input: ParseStream, nstack: &mut NodeStack, krate: &TokenStream) -> Result<TokenStream> {
+fn parse_attribute_value(
+    input: ParseStream,
+    nstack: &mut NodeStack,
+    krate: &TokenStream,
+) -> Result<TokenStream> {
     let TNode { node, ctx, .. } = nstack.peek();
     let key = parse_dynamic_attribute(input)?;
     if input.peek(Token![=]) {

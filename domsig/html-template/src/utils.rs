@@ -56,7 +56,9 @@ pub(crate) fn parse_expression_literal(input: ParseStream) -> Result<Expr> {
 }
 
 pub(crate) fn crate_path(package: &str) -> TokenStream {
-    let found_crate = crate_name(package).expect(&format!("The crate {package} is not present in Cargo.toml."))   ;
+    let found_crate = crate_name(package).expect(&format!(
+        "The crate {package} is not present in Cargo.toml."
+    ));
     match found_crate {
         FoundCrate::Itself => quote!(crate),
         FoundCrate::Name(name) => {
@@ -78,7 +80,10 @@ pub(crate) mod tests {
     };
 
     use crate::{
-        parse_fragment::NodeStack, utils::{crate_path, parse_dynamic_attribute, parse_expression_literal, parse_static_string},
+        parse_fragment::NodeStack,
+        utils::{
+            crate_path, parse_dynamic_attribute, parse_expression_literal, parse_static_string,
+        },
     };
 
     pub(crate) fn test_parser(
