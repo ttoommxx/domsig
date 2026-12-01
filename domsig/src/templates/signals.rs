@@ -28,10 +28,10 @@ where
 
     let signal_attribute = signal!(
         |v: &N| {
-            if let Some(node) = weak_node.deref() {
-                if let Err(_e) = node.set_attribute(attr_str.as_str(), v.as_ref()) {
-                    __console_debug!(warn, format!("Failed to add attribute: {}", attr_str), _e);
-                }
+            if let Some(node) = weak_node.deref()
+                && let Err(_e) = node.set_attribute(attr_str.as_str(), v.as_ref())
+            {
+                __console_debug!(warn, format!("Failed to add attribute: {}", attr_str), _e);
             }
         },
         signal

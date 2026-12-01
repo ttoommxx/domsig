@@ -65,7 +65,7 @@ impl Router {
     pub fn restore(&self, state: &JsValue) -> Result<(), JsValue> {
         let page_restore = if let Ok(page) = self.location.pathname()
             && &page != "/"
-            && &page != ""
+            && !page.is_empty()
         {
             page
         } else {

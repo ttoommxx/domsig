@@ -242,7 +242,7 @@ mod tests {
         let div = html!(
             <p { _ref.clone() } click={move |e: Event| {
                 let node: Node = e.current_target().unwrap().dyn_into().unwrap();
-                ContextProvider::<i8>::find(&node, |i| value_clone.set(i.map(|i| *i)))
+                ContextProvider::<i8>::find(&node, |i| value_clone.set(i.copied()))
             }}>
             </p>
         );
@@ -251,6 +251,6 @@ mod tests {
 
         let elem: HtmlElement = _ref.get().unwrap().dyn_into().unwrap();
         elem.click();
-        assert!(value.get() == None);
+        assert_eq!(value.get(), None);
     }
 }

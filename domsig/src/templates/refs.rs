@@ -8,7 +8,7 @@ use crate::templates::{Ctx, ParseAttrExpr};
 /// Reference struct, pass as an attribute to nodes to insert a reference in it.
 ///
 /// It can only be set once.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Ref(Rc<OnceCell<WeakRef<Element>>>);
 
 impl Ref {
@@ -41,14 +41,14 @@ impl Ref {
 
 impl ParseAttrExpr<&Ref> for &Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
-        self.set(&node)?;
+        self.set(node)?;
         Ok(())
     }
 }
 
 impl ParseAttrExpr<Ref> for Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
-        self.set(&node)?;
+        self.set(node)?;
         Ok(())
     }
 }
@@ -99,7 +99,7 @@ mod tests {
         let rf = &Ref::new();
         let _h = html!(<div { rf }>"hello kitty"</div>);
         assert_matches!(rf.get(), Some(_));
-        let child: Element = rf.get().clone().take().unwrap().dyn_into().unwrap();
+        let child: Element = rf.get().unwrap().dyn_into().unwrap();
         let text = child.text_content();
         assert_eq!(text.as_deref(), Some("hello kitty"));
     }
