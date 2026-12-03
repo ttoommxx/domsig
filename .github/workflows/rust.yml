@@ -2,6 +2,16 @@ name: Rust
 
 on:
   push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   checks:
@@ -9,15 +19,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install formatter
         run: rustup component add rustfmt
 
-      - name: Install wasm32 target
-        run: rustup target add wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Check formatting
         working-directory: ./domsig
@@ -29,10 +36,10 @@ jobs:
 
       - name: Run cargo tests
         working-directory: ./domsig/html-template
-        run: cargo test
+        run: cargo test --locked
 
   build:
-    name: Cargo tests (${{ matrix.os }} ${{ matrix.browser }})
+    name: Cargo tests (${{ matrix.os }} ${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -47,12 +54,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install Cargo Wasm
-        run: cargo install wasm-pack
+        run: cargo install wasm-pack --version 0.15.1 --locked
 
       - name: Run cargo tests in ${{ matrix.name }}
         working-directory: ./domsig
