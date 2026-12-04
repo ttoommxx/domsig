@@ -19,15 +19,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
 
-      - name: Install formatter
-        run: rustup component add rustfmt
+      - name: Rust with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: wasm32-unknown-unknown
 
-      - name: Install wasm32 target
-        run: rustup target add wasm32-unknown-unknown
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
         working-directory: ./domsig
@@ -57,12 +58,16 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        uses: actions/checkout@v7
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Rust, wasm32 target and wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: rust+wasm32-unknown-unknown,wasm-pack,wasm-bindgen-cli@0.2
+          fallback: none
 
-      - name: Install Cargo Wasm
-        run: cargo install wasm-pack --version 0.15.1 --locked
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
 
       - name: Run cargo tests in ${{ matrix.name }}
         working-directory: ./domsig
