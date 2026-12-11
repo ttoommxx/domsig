@@ -127,6 +127,7 @@ where
 /// tie them to the lifetime of another object if they don't have children.
 /// The framework takes care of this when using them within `html!`,
 /// otherwise it is recommended to use `Ctx::register_value`.
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __signal {
     ($input:expr => $callback:expr) => {
