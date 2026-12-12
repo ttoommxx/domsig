@@ -9,7 +9,7 @@ I started this project in 2025 as a small jQuery plugin to help build my mother'
 As I grew as a developer, the project grew with me. I kept refining it, putting my time and care into turning a quick solution into a tool that could meet my needs—and, I hope, help other people too.
 
 > 💡 **Made by a human**  
-> All code in Domsig was written 100% by a human. AI has only been used to discuss possible improvements and help write the documentation.
+> All code in Domsig was written 100% by a human. AI has only been used to discuss improvements and help write the documentation.
 
 ## Index
 
@@ -18,9 +18,21 @@ As I grew as a developer, the project grew with me. I kept refining it, putting 
   - [Example](#example)
 - [HTML templating](#html-templating)
   - [Syntax](#syntax)
+  - [HTML in HTML](#html-in-html)
   - [Fragments and errors](#fragments-and-errors)
   - [Built-in conversions](#built-in-conversions)
+  - [Async template content](#async-template-content)
+  - [Styles](#styles)
+- [Signals](#signals)
+  - [Root and derived signals](#root-and-derived-signals)
+  - [Signals in templates](#signals-in-templates)
+  - [Asynchronous signals](#asynchronous-signals)
+  - [Scheduling updates](#scheduling-updates)
 - [Documentation todo](#documentation-todo)
+  - [Lifecycle and DOM integration](#lifecycle-and-dom-integration)
+  - [Routing](#routing)
+  - [Build and utilities](#build-and-utilities)
+  - [Rosa Cimbra examples](#rosa-cimbra-examples)
 
 ## How it works
 
@@ -40,13 +52,13 @@ In your Rust application crate, set `crate-type = ["cdylib"]` in `Cargo.toml`, t
 cargo add domsig wasm-bindgen
 ```
 
-Build the browser package (assuming the application crate is named `counter`; `wasm-pack` writes to `pkg/` by default):
+Build the browser package:
 
 ```bash
 wasm-pack build --target web
 ```
 
-Copy the generated `pkg/` directory into the static files served by your web server, alongside `index.html`.
+and copy the generated `pkg/` directory into the static files served by your web server, alongside `index.html`.
 
 ### Example
 
@@ -118,7 +130,29 @@ let page = html!(
 
 Attribute names can be identifiers, quoted strings, or braced expressions; attribute values are string literals or braced expressions.
 
-The macro also accepts comments (`<!-- "comment" -->`) and multiple sibling nodes. 
+The macro also accepts comments (`<!-- "comment" -->`) and multiple sibling nodes.
+
+### HTML in HTML
+
+You can compose templates by inserting the fragment returned by one function into another:
+
+```rust
+use domsig::templates::html;
+use web_sys::DocumentFragment;
+
+fn greeting() -> DocumentFragment {
+    html!(<h1>"Hello!"</h1>)
+}
+
+fn page() -> DocumentFragment {
+    html!(
+        <main>
+            { greeting() }
+            <p>"Welcome to my page."</p>
+        </main>
+    )
+}
+```
 
 ### Fragments and errors
 
@@ -126,7 +160,7 @@ An empty `html!()` creates an empty fragment. Use `html!(? ...)` when template c
 
 ### Built-in conversions
 
-Braced content can be a string, DOM node, element, fragment, or `()`. `Option`, `Vec`, arrays, and slices are also supported when their items can be converted; arbitrary iterators must first be collected into a supported type. String attribute values and selected framework types, such as `Style` and `Ref`, have built-in conversions too.
+Braced content can be a string, DOM node, element, fragment, or `()`. `Option`, `Vec`, arrays, and slices are also supported when their items can be converted; arbitrary iterators must first be collected into a supported type. String attribute values and selected framework types also have built-in conversions.
 
 For example, build a vector of fragments and pass a slice into a braced expression:
 
@@ -140,20 +174,149 @@ let items = vec![
 let list = html!(<ul>{ items.as_slice() }</ul>);
 ```
 
+### Async template content
+
+When a future (to be precise, boxed local `'static` future) is inserted into a template, Domsig awaits it and templates its output using the same built-in conversions. For example, a future that resolves to a `Vec<DocumentFragment>` renders its items just like inserting that vector directly.
+
+### Styles
+
+Use `style!` to create a `Style` value and pass it to an element as a braced attribute. Domsig applies its properties as inline CSS on HTML elements. Property names can be identifiers or quoted strings; values are converted to strings.
+
+```rust
+use domsig::templates::{html, style};
+
+let panel_style = style! {
+    display: "flex",
+    "font-size": "1rem",
+};
+let panel = html!(<section { panel_style }>
+    "A styled panel"
+</section>);
+```
+
+## Signals
+
+Signals compute and propagate values. A root signal computes its value from an input; a derived signal computes it from other signals and updates when their results change.
+
+### Root and derived signals
+
+Create a root signal with an initial input and a callback. Create a derived signal by naming its parent signals after the callback.
+
+```rust
+use domsig::signals::{SignalTrait, signal};
+
+let counter_1 = signal!(0_u32 => |value| value);
+let counter_2 = signal!(0_u32 => |value| value);
+let count_total = signal!(
+    |value_1: &u32, value_2: &u32| *value_1 + *value_2,
+    counter_1,
+    counter_2,
+);
+
+assert_eq!(*count_total.get(), 0);
+counter_1.run(3);
+assert_eq!(*count_total.get(), 3);
+counter_2.run(4);
+assert_eq!(*count_total.get(), 7);
+```
+
+`get()` returns the current result in an `Rc`. Use `run(input)` to update a root signal and `trigger()` to recompute a derived signal from its current parents.
+
+Signal results must implement `PartialEq`; dependents run only when the result changes.
+
+### Signals in templates
+
+Putting a signal in a template binds its output to the DOM. A child signal must produce a DOM node or fragment; returning `html!` is a convenient way to turn text into a fragment. When its result changes, Domsig replaces the nodes between that binding's marker comments. It updates that region directly instead of diffing a virtual DOM.
+
+String-valued signals can also update supported string attributes, and a `Style` signal (passed via braced expression) updates inline CSS properties. `Style` results are always treated as changed and re-applied. The following example binds all three kinds of output to one button:
+
+```rust
+use domsig::{
+    signals::{SignalTrait, signal},
+    templates::{html, style},
+};
+use web_sys::DocumentFragment;
+
+fn Counter() -> DocumentFragment {
+    const LIMIT: u32 = 10;
+
+    let count = signal!(0_u32 => |value| value);
+    let label = signal!(|value: &u32| html!({ format!("Count: {value}") }), count);
+    let tooltip = signal!(|value: &u32| format!("Count is {value}"), count);
+    let button_style = signal!(|value: &u32| {
+        if *value == 0 {
+            style! { opacity: "0.6" }
+        } else {
+            style! { opacity: "1" }
+        }
+    }, count);
+
+    html!(
+        <button title={ tooltip } { button_style }
+            click={move || count.run((*count.get() + 1) % LIMIT)}
+        >
+            { label }
+        </button>
+    )
+}
+```
+
+`Counter` returns the fragment directly. Its DOM bindings remain active while the fragment is connected and are released when its lifecycle component disconnects.
+
+### Asynchronous signals
+
+Use `async_signal!` when a signal's callback needs to await work. Creating an async signal evaluates its initial result, so await the macro. Updating an async root uses `run(input).await`; triggering an async derived signal uses `trigger().await`.
+
+```rust
+use domsig::signals::{SignalTrait, async_signal};
+
+async fn example() {
+    let value = async_signal!(async || 3_u32).await;
+    let doubled = async_signal!(async |value: &u32| *value * 2, value).await;
+
+    assert_eq!(*doubled.get(), 6);
+}
+```
+
+If dependency changes trigger multiple overlapping runs of an async derived signal, all futures continue, but only the result from the most recently started run is propagated. Older work is not cancelled; its result is discarded.
+
+### Scheduling updates
+
+`run` and `trigger` start a scheduler for a single update, which propagates through dependent signals. To update several roots together, call their `schedule` methods inside one scheduler callback. Domsig queues dependent signals and deduplicates them, so a derived signal shared by multiple parents runs once.
+
+```rust
+use domsig::signals::{Scheduler, signal};
+
+let left = signal!(0_u32 => |value| value);
+let right = signal!(0_u32 => |value| value);
+
+Scheduler::run(|scheduler| {
+    left.schedule(1, scheduler);
+    right.schedule(2, scheduler);
+});
+```
+
+Use `Scheduler::async_run` for the same batching pattern with async signals; await each async `schedule` call inside its callback.
+
 ## Documentation todo
 
-- [ ] Document synchronous signals: root and derived signals, dependency graphs, `get`, `run`, `trigger`, and DOM updates.
-- [ ] Explain that signal-driven node content replaces the range between marker comments; Domsig does not diff a virtual DOM.
-- [ ] Explain that signals require `PartialEq` results and dependencies run only when a result changes; note the special always-changed behavior of `Style`.
-- [ ] Document asynchronous signals, including initialization (and when `.await` is needed), dependencies, triggering, and latest-result-wins behavior; clarify that stale callbacks still run but their results are ignored.
-- [ ] Explain scheduler batching and deduplication, and show when `schedule`/`Scheduler::run` are useful compared with `run`/`trigger`.
+### Lifecycle and DOM integration
+
 - [ ] Explain automatic signal and value cleanup when the associated DOM component disconnects. Clarify that `Ctx::register_value` is currently crate-private, so application code cannot call it directly.
+- [ ] Warn that each component attaches a hidden lifecycle element that owns its values and callbacks; clearing or replacing all parent children disconnects it and drops that state, so remove only the intended nodes.
 - [ ] Show event attributes with both event-taking and zero-argument callbacks, and explain how listeners are removed on DOM disconnect.
 - [ ] Show lifecycle callback attributes for connect/disconnect work, including returning a cleanup closure; distinguish these template attributes from the internal `Ctx` methods.
-- [ ] Explain `Ref` and weak DOM references, including that `Ref` is set once, how to clone it for shared access, and examples of reading and mutating elements.
 - [ ] Document `ContextProvider` creation and lookup through the DOM tree, including nearest-ancestor resolution, type matching, and the optional result when no provider exists.
-- [ ] Show `Style` and `style!`, including static and signal-driven styles and the supported property/value forms.
-- [ ] Document futures rendered through templates, including the required boxed local `'static` future, supported output conversions, and how fallible/empty outputs behave.
+- [ ] Explain `Ref` and weak DOM references, including that `Ref` is set once, how to clone it for shared access, and examples of reading and mutating elements.
+
+### Routing
+
 - [ ] Show `Router` setup, restore, navigate, replace, and browser back/forward behavior, including how route state is passed to the serving callback.
+
+### Build and utilities
+
 - [ ] Cover `doc()` and exported utility macros where useful. Give reproducible WebAssembly setup and build steps, including the target, `wasm-pack --target web`, generated JS/WASM files, and browser module initialization.
+
+### Rosa Cimbra examples
+
 - [ ] Use real patterns from Rosa Cimbra for routing, context, async-loaded content, interactive styles, references, event handlers, and error/loading states.
