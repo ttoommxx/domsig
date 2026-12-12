@@ -8,6 +8,7 @@ use crate::{templates::Ctx, utils::doc};
 /// This trait is necessary for passing structs to the macro templating "H".
 ///
 /// In order to be templatable, define this for generics Element and DocumentFragment.
+#[doc(hidden)]
 pub trait ParseNode {
     /// This method is called during templating and either an Element or a DocumentFragment will be passed to it.
     fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue>;
@@ -89,6 +90,7 @@ impl_parse_node_iterator! { impl<T> ParseNode for Option<T> where T: ParseNode }
 /// This trait is necessary for a struct to be passed as an attribute.
 ///
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
+#[doc(hidden)]
 pub trait ParseAttr<T> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, attr: &str, ctx: &mut Ctx) -> Result<(), JsValue>;
@@ -113,6 +115,7 @@ impl_into_attribute!(String);
 /// This trait is necessary for a struct to be passed as an attribute.
 ///
 /// The provided generic is just a placeholder to distinguish two blanket implementations for FnMut(T) and FnMut().
+#[doc(hidden)]
 pub trait ParseAttrExpr<T> {
     /// This method is called during templating. Self is passed by value and so consumed in the process.
     fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue>;
