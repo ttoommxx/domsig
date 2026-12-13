@@ -3,6 +3,9 @@ use web_sys::{DocumentFragment, Element, Node};
 
 use crate::{templates::Ctx, utils::doc};
 
+/// Wrap around object that implements iterator to iterate
+pub struct Each<I>(pub I);
+
 //////////////////////////////////////////////////////////// Into Nodes
 
 /// This trait is necessary for passing structs to the macro templating "H".
@@ -55,35 +58,18 @@ impl_parse_node_string!(&str);
 impl_parse_node_string!(&String);
 impl_parse_node_string!(String);
 
-/// Implementation for iterators
-fn iter_adapt_node<T>(
-    iter: impl IntoIterator<Item = T>,
-    node: &Node,
-    ctx: &mut Ctx,
-) -> Result<(), JsValue>
+impl<I, P> ParseNode for Each<I>
 where
-    T: ParseNode,
+    I: IntoIterator<Item = P>,
+    P: ParseNode,
 {
-    for v in iter {
-        ParseNode::adapt(v, node, ctx)?;
-    }
-    Ok(())
-}
-
-macro_rules! impl_parse_node_iterator {
-    ($($tt:tt)*) => {
-        $($tt)* {
-            fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
-                iter_adapt_node(self, node, ctx)
-            }
+    fn adapt(self, node: &Node, ctx: &mut Ctx) -> Result<(), JsValue> {
+        for v in self.0 {
+            ParseNode::adapt(v, node, ctx)?;
         }
-    };
+        Ok(())
+    }
 }
-
-impl_parse_node_iterator! { impl<'a, T> ParseNode for &'a [T] where &'a T: ParseNode }
-impl_parse_node_iterator! { impl<T, const N: usize> ParseNode for [T; N] where T: ParseNode }
-impl_parse_node_iterator! { impl<T> ParseNode for Vec<T> where T: ParseNode }
-impl_parse_node_iterator! { impl<T> ParseNode for Option<T> where T: ParseNode }
 
 //////////////////////////////////////////////////////////// Into Attributes
 
@@ -135,35 +121,18 @@ impl_into_attribute!(&str);
 impl_into_attribute!(&String);
 impl_into_attribute!(String);
 
-/// Implementation for iterators
-fn iter_adapt_attr_expr<T>(
-    iter: impl IntoIterator<Item = T>,
-    node: &Element,
-    ctx: &mut Ctx,
-) -> Result<(), JsValue>
+impl<I, A> ParseAttrExpr<Each<I>> for Each<I>
 where
-    T: ParseAttrExpr<T>,
+    I: IntoIterator<Item = A>,
+    A: ParseAttrExpr<A>,
 {
-    for v in iter {
-        ParseAttrExpr::adapt(v, node, ctx)?;
-    }
-    Ok(())
-}
-
-macro_rules! impl_parse_attr_expr_iterator {
-    ($($tt:tt)*) => {
-        $($tt)* {
-            fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
-                iter_adapt_attr_expr(self, node, ctx)
-            }
+    fn adapt(self, node: &Element, ctx: &mut Ctx) -> Result<(), JsValue> {
+        for v in self.0 {
+            ParseAttrExpr::adapt(v, node, ctx)?;
         }
-    };
+        Ok(())
+    }
 }
-
-impl_parse_attr_expr_iterator! { impl<'a, T> ParseAttrExpr<&'a [T]> for &'a [T] where &'a T: ParseAttrExpr<&'a T> }
-impl_parse_attr_expr_iterator! { impl<T, const N: usize> ParseAttrExpr<[T; N]> for [T; N] where T: ParseAttrExpr<T> }
-impl_parse_attr_expr_iterator! { impl<T> ParseAttrExpr<Vec<T>> for Vec<T> where T: ParseAttrExpr<T> }
-impl_parse_attr_expr_iterator! { impl<T> ParseAttrExpr<Option<T>> for Option<T> where T: ParseAttrExpr<T> }
 
 //////////////////////////////////////////////////////////// Tests
 
