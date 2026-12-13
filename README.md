@@ -28,8 +28,12 @@ As I grew as a developer, the project grew with me. I kept refining it, putting 
   - [Signals in templates](#signals-in-templates)
   - [Asynchronous signals](#asynchronous-signals)
   - [Scheduling updates](#scheduling-updates)
+- [Lifecycle and DOM integration](#lifecycle-and-dom-integration)
+  - [Event callbacks](#event-callbacks)
+  - [Lifecycle callbacks](#lifecycle-callbacks)
+  - [ContextProvider](#contextprovider)
+  - [Ref](#ref)
 - [Documentation todo](#documentation-todo)
-  - [Lifecycle and DOM integration](#lifecycle-and-dom-integration)
   - [Routing](#routing)
   - [Build and utilities](#build-and-utilities)
   - [Rosa Cimbra examples](#rosa-cimbra-examples)
@@ -298,16 +302,107 @@ Scheduler::run(|scheduler| {
 
 Use `Scheduler::async_run` for the same batching pattern with async signals; await each async `schedule` call inside its callback.
 
+## Lifecycle and DOM integration
+
+When creating an html element via `html!`, Domsig attaches a hidden lifecycle element to its DOM to own signal bindings, values, and callbacks. On disconnect, it drops the values and runs registered cleanup callbacks.
+
+Clearing a parent's children disconnects this element too, so remove only the intended nodes or the associated state will be dropped.
+
+### Event callbacks
+
+Event attributes accept a callback with the event as an argument or a callback with no arguments. Domsig removes the listener when the containing lifecycle component disconnects.
+
+```rust
+use domsig::templates::html;
+use web_sys::{DocumentFragment, Event};
+
+fn button() -> DocumentFragment {
+    html!(
+        <button
+            click={move |event: Event| {
+                let _event_name = event.type_();
+            }}
+            focus={|| {}}
+        />
+    )
+}
+```
+
+### Lifecycle callbacks
+
+A callback attached to an element runs when it connects. If it returns another callback, that callback runs when the element disconnects.
+
+```rust
+use domsig::templates::html;
+use web_sys::DocumentFragment;
+
+fn panel() -> DocumentFragment {
+    let lifecycle = || {
+        // Connection work goes here.
+        || {
+            // Disconnect cleanup goes here.
+        }
+    };
+
+    html!(<section { lifecycle } />)
+}
+```
+
+### ContextProvider
+
+Attach a value to an element with `ContextProvider(value)`. From a descendant node, `find` searches upward for the nearest provider with the same type. Its callback receives `Some(&value)` when one is found, or `None` otherwise.
+
+```rust
+use domsig::templates::{ContextProvider, html};
+use web_sys::{DocumentFragment, Node};
+
+fn page() -> DocumentFragment {
+    let account = ContextProvider(42_u32);
+    html!(
+        <main { account }>
+            <button>"Read account context"</button>
+        </main>
+    )
+}
+
+fn read_account(node: &Node) {
+    ContextProvider::<u32>::find(node, |account| {
+        if let Some(account) = account {
+            let _account_id = *account;
+        }
+    });
+}
+```
+
+### Ref
+
+`Ref` stores a weak reference to one DOM element and can only be set once. Cloning a `Ref` gives shared access to the same reference. This lets one element's callback inspect or update another element; `get()` returns an `Option<Element>`.
+
+```rust
+use domsig::templates::{Ref, html};
+use web_sys::DocumentFragment;
+
+fn form() -> DocumentFragment {
+    let input_ref = Ref::new();
+    let input_for_callback = input_ref.clone();
+
+    html!(
+        <div>
+            <input { input_ref } />
+            <button click={move || {
+                if let Some(input) = input_for_callback.get() {
+                    let _current_value = input.get_attribute("value");
+                    input.set_attribute("value", "Updated").unwrap();
+                }
+            }}>
+                "Update input"
+            </button>
+        </div>
+    )
+}
+```
+
 ## Documentation todo
-
-### Lifecycle and DOM integration
-
-- [ ] Explain automatic signal and value cleanup when the associated DOM component disconnects. Clarify that `Ctx::register_value` is currently crate-private, so application code cannot call it directly.
-- [ ] Warn that each component attaches a hidden lifecycle element that owns its values and callbacks; clearing or replacing all parent children disconnects it and drops that state, so remove only the intended nodes.
-- [ ] Show event attributes with both event-taking and zero-argument callbacks, and explain how listeners are removed on DOM disconnect.
-- [ ] Show lifecycle callback attributes for connect/disconnect work, including returning a cleanup closure; distinguish these template attributes from the internal `Ctx` methods.
-- [ ] Document `ContextProvider` creation and lookup through the DOM tree, including nearest-ancestor resolution, type matching, and the optional result when no provider exists.
-- [ ] Explain `Ref` and weak DOM references, including that `Ref` is set once, how to clone it for shared access, and examples of reading and mutating elements.
 
 ### Routing
 
