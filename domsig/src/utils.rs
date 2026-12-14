@@ -9,9 +9,11 @@ macro_rules! __console_debug {
     ($msg_type:ident $(, $arg:expr)*) => {{
         #[cfg(all(debug_assertions, test))]
         {
-            let arr = ::web_sys::js_sys::Array::new();
+            use $crate::__private::web_sys::{js_sys, console};
+
+            let arr = js_sys::Array::new();
             $( arr.push(&$arg.into()); )*
-            ::web_sys::console::$msg_type(&arr);
+            console::$msg_type(&arr);
         }
     }};
 }

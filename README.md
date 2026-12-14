@@ -4,12 +4,12 @@
 
 ## Introduction
 
-I started this project in 2025 as a small jQuery plugin to help build my mother's website. I later moved it from JavaScript to Rust because I love Rust's type system.
+I started this project in 2025 as a small jQuery plugin to help build my mother's website. I later moved it from JavaScript to Rust because I love Rust's type system, and made this project into a standalone framework.
 
 As I grew as a developer, the project grew with me. I kept refining it, putting my time and care into turning a quick solution into a tool that could meet my needs—and, I hope, help other people too.
 
 > 💡 **Made by a human**  
-> All code in Domsig was written 100% by a human. AI has only been used to discuss improvements and help write the documentation.
+> All code in Domsig was written and reviewed by a human. AI was used only to discuss design, review changes and help write the documentation. If you plan to contribute to this project, please follow the same approach.
 
 ## Index
 
@@ -33,14 +33,14 @@ As I grew as a developer, the project grew with me. I kept refining it, putting 
   - [Lifecycle callbacks](#lifecycle-callbacks)
   - [ContextProvider](#contextprovider)
   - [Ref](#ref)
-- [Documentation todo](#documentation-todo)
-  - [Routing](#routing)
-  - [Build and utilities](#build-and-utilities)
-  - [Rosa Cimbra examples](#rosa-cimbra-examples)
+- [Routing](#routing)
+- [Practical patterns](#practical-patterns)
+  - [Navigation from a child](#navigation-from-a-child)
+  - [Image loading feedback](#image-loading-feedback)
 
 ## How it works
 
-Domsig lets you describe HTML elements and attach Rust data and behavior to them. Signals hold values and form a dependency graph: when a signal's value changes, dependent signals run and can update the DOM.
+Domsig lets you describe HTML elements and attach Rust data and behavior to them. To be reactive, it uses signals which hold values and form a dependency graph: when a signal's value changes, dependent signals run and update the DOM.
 
 ### Setup
 
@@ -50,19 +50,19 @@ Install `wasm-pack`:
 cargo install wasm-pack
 ```
 
-In your Rust application crate, set `crate-type = ["cdylib"]` in `Cargo.toml`, then add Domsig and `wasm-bindgen`:
+In your Rust application crate, set `crate-type = ["cdylib"]` in `Cargo.toml`, then add Domsig, `wasm-bindgen`, and `web-sys`:
 
 ```bash
-cargo add domsig wasm-bindgen
+cargo add domsig wasm-bindgen web-sys futures
 ```
 
-Build the browser package:
+To serve your website, build the browser package:
 
 ```bash
 wasm-pack build --target web
 ```
 
-and copy the generated `pkg/` directory into the static files served by your web server, alongside `index.html`.
+Copy the generated `pkg/` directory into the static files served by your web server, alongside `index.html`.
 
 ### Example
 
@@ -84,7 +84,7 @@ The HTML page imports the generated module, initializes WebAssembly, and calls t
 </html>
 ```
 
-The Rust entry point builds the root DOM fragment and appends it to the document. The button updates a signal, and dependent signals update the displayed text.
+The Rust entry point builds and mounts the app:
 
 ```rust
 use domsig::{doc, signals::{SignalTrait, signal}, templates::html};
@@ -100,7 +100,7 @@ pub fn mount_app() {
 
     let app = html!(
         <div>
-            <button click = { move || count.run((*count.get() + 1) % LIMIT) }>
+            <button click={move || count.run((*count.get() + 1) % LIMIT)}>
                 "Add one"
             </button>
             <p>{ count_text }</p>
@@ -112,13 +112,13 @@ pub fn mount_app() {
 }
 ```
 
-`html!` builds DOM nodes from markup-like syntax and accepts strings as text content. The button increments the root signal; the dependent signals format its value as text and update their paragraphs whenever the count changes.
+The button updates the root signal; its dependent signals update both text paragraphs.
 
 ## HTML templating
 
 ### Syntax
 
-`html!` turns HTML-like Rust syntax into a `DocumentFragment`. Use matching opening and closing tags, and end self-closing elements with `/>`. Put text in string literals and Rust expressions in braces; braced expressions are evaluated while building the fragment.
+`html!` turns HTML-like Rust syntax into an `HtmlElement` (a `DocumentFragment` to be precise). The syntax is similar to `jsx` and it supports literals, strings and braced Rust expressions.
 
 ```rust
 use domsig::templates::html;
@@ -134,7 +134,7 @@ let page = html!(
 
 Attribute names can be identifiers, quoted strings, or braced expressions; attribute values are string literals or braced expressions.
 
-The macro also accepts comments (`<!-- "comment" -->`) and multiple sibling nodes.
+Comments (`<!-- "comment" -->`) are also supported.
 
 ### HTML in HTML
 
@@ -164,27 +164,40 @@ An empty `html!()` creates an empty fragment. Use `html!(? ...)` when template c
 
 ### Built-in conversions
 
-Braced content can be a string, DOM node, element, fragment, or `()`. `Option`, `Vec`, arrays, and slices are also supported when their items can be converted; arbitrary iterators must first be collected into a supported type. String attribute values and selected framework types also have built-in conversions.
+Braced content can be a string, DOM element, or `()`. To insert multiple values, wrap an object that implements `IntoIterator` (such as `Vec` and `Option`) in `Each`; each item uses the same conversions. 
 
-For example, build a vector of fragments and pass a slice into a braced expression:
+For example, build a vector of fragments and wrap a slice in `Each`:
 
 ```rust
-use domsig::templates::html;
+use domsig::templates::{Each, html};
 
 let items = vec![
     html!(<li>"First"</li>),
     html!(<li>"Second"</li>),
 ];
-let list = html!(<ul>{ items.as_slice() }</ul>);
+let list = html!(<ul>{ Each(items.as_slice()) }</ul>);
 ```
 
 ### Async template content
 
-When a future (to be precise, boxed local `'static` future) is inserted into a template, Domsig awaits it and templates its output using the same built-in conversions. For example, a future that resolves to a `Vec<DocumentFragment>` renders its items just like inserting that vector directly.
+Use `boxed_local()` to put async content in a template:
+
+```rust
+use domsig::templates::html;
+use futures::FutureExt;
+
+let message = async {
+    html!(<p>"Hello from an async template."</p>)
+}.boxed_local();
+
+let page = html!(<main>{ message }</main>);
+```
+
+Domsig adds the content when it's ready.
 
 ### Styles
 
-Use `style!` to create a `Style` value and pass it to an element as a braced attribute. Domsig applies its properties as inline CSS on HTML elements. Property names can be identifiers or quoted strings; values are converted to strings.
+Use `style!` to create a `Style` value and pass it to an element as a braced attribute. Domsig applies its properties as inline CSS on HTML elements.
 
 ```rust
 use domsig::templates::{html, style};
@@ -200,7 +213,7 @@ let panel = html!(<section { panel_style }>
 
 ## Signals
 
-Signals compute and propagate values. A root signal computes its value from an input; a derived signal computes it from other signals and updates when their results change.
+Signals compute and propagate values. A root signal computes its value from an input; a derived signal computes from other signals and updates when their results change.
 
 ### Root and derived signals
 
@@ -224,15 +237,17 @@ counter_2.run(4);
 assert_eq!(*count_total.get(), 7);
 ```
 
-`get()` returns the current result in an `Rc`. Use `run(input)` to update a root signal and `trigger()` to recompute a derived signal from its current parents.
+`get()` accesses the current result. Use `run(input)` to update a root signal and `trigger()` to recompute a derived signal from its current parents.
 
 Signal results must implement `PartialEq`; dependents run only when the result changes.
 
 ### Signals in templates
 
-Putting a signal in a template binds its output to the DOM. A child signal must produce a DOM node or fragment; returning `html!` is a convenient way to turn text into a fragment. When its result changes, Domsig replaces the nodes between that binding's marker comments. It updates that region directly instead of diffing a virtual DOM.
+Putting a signal in a template binds its output to the DOM. A child signal must produce a DOM node or fragment; returning `html!` is a convenient way to turn an object into a fragment. When the result changes, Domsig replaces the previous result with the new one.
 
-String-valued signals can also update supported string attributes, and a `Style` signal (passed via braced expression) updates inline CSS properties. `Style` results are always treated as changed and re-applied. The following example binds all three kinds of output to one button:
+String-valued signals can also update supported attributes, and signals returning `Style` are also supported. 
+
+The example binds child content, an attribute, and a style to one button:
 
 ```rust
 use domsig::{
@@ -265,8 +280,6 @@ fn Counter() -> DocumentFragment {
 }
 ```
 
-`Counter` returns the fragment directly. Its DOM bindings remain active while the fragment is connected and are released when its lifecycle component disconnects.
-
 ### Asynchronous signals
 
 Use `async_signal!` when a signal's callback needs to await work. Creating an async signal evaluates its initial result, so await the macro. Updating an async root uses `run(input).await`; triggering an async derived signal uses `trigger().await`.
@@ -286,7 +299,7 @@ If dependency changes trigger multiple overlapping runs of an async derived sign
 
 ### Scheduling updates
 
-`run` and `trigger` start a scheduler for a single update, which propagates through dependent signals. To update several roots together, call their `schedule` methods inside one scheduler callback. Domsig queues dependent signals and deduplicates them, so a derived signal shared by multiple parents runs once.
+`run` and `trigger` schedule a run for a single update, which propagates through dependent signals. To update several roots together, call their `schedule` methods inside one scheduler callback. Domsig queues dependent signals and deduplicates them, so a derived signal shared by multiple parents runs once.
 
 ```rust
 use domsig::signals::{Scheduler, signal};
@@ -304,13 +317,13 @@ Use `Scheduler::async_run` for the same batching pattern with async signals; awa
 
 ## Lifecycle and DOM integration
 
-When creating an html element via `html!`, Domsig attaches a hidden lifecycle element to its DOM to own signal bindings, values, and callbacks. On disconnect, it drops the values and runs registered cleanup callbacks.
+When a template uses signals, event handlers, lifecycle callbacks, or context providers, Domsig adds a hidden lifecycle element to own their state and clean them up when disconnected.
 
 Clearing a parent's children disconnects this element too, so remove only the intended nodes or the associated state will be dropped.
 
 ### Event callbacks
 
-Event attributes accept a callback with the event as an argument or a callback with no arguments. Domsig removes the listener when the containing lifecycle component disconnects.
+Event attributes accept a callback with the event as an argument or a callback with no arguments. Domsig removes the listener when the element disconnects.
 
 ```rust
 use domsig::templates::html;
@@ -376,7 +389,7 @@ fn read_account(node: &Node) {
 
 ### Ref
 
-`Ref` stores a weak reference to one DOM element and can only be set once. Cloning a `Ref` gives shared access to the same reference. This lets one element's callback inspect or update another element; `get()` returns an `Option<Element>`.
+`Ref` points to a DOM element. Cloning a `Ref` gives shared access to the same reference; setting it again makes all clones point to the latest element. Use `get()` to access it.
 
 ```rust
 use domsig::templates::{Ref, html};
@@ -402,16 +415,99 @@ fn form() -> DocumentFragment {
 }
 ```
 
-## Documentation todo
+## Routing
 
-### Routing
+Routing lets you navigate between pages while updating the browser tab's history.
 
-- [ ] Show `Router` setup, restore, navigate, replace, and browser back/forward behavior, including how route state is passed to the serving callback.
+```rust
+use domsig::{doc, router::Router};
+use wasm_bindgen::JsValue;
 
-### Build and utilities
+let router = Router::new(
+    |page, _state| doc().unwrap().set_title(page),
+    "/".into(),
+).unwrap();
 
-- [ ] Cover `doc()` and exported utility macros where useful. Give reproducible WebAssembly setup and build steps, including the target, `wasm-pack --target web`, generated JS/WASM files, and browser module initialization.
+router.navigate("/page", &JsValue::NULL).unwrap();
+```
 
-### Rosa Cimbra examples
+Store the `Router` somewhere long-lived, such as a thread-local static or a node high in the DOM tree. Dropping it removes its browser back/forward listener.
 
-- [ ] Use real patterns from Rosa Cimbra for routing, context, async-loaded content, interactive styles, references, event handlers, and error/loading states.
+## Practical patterns
+
+### Navigation from a child
+
+Store the router on an ancestor with `ContextProvider`, then find it from a descendant's event callback to navigate:
+
+```rust
+use domsig::{doc, router::Router, templates::{ContextProvider, html}};
+use wasm_bindgen::{JsCast, JsValue};
+use web_sys::{DocumentFragment, Event, Node};
+
+fn navigation() -> DocumentFragment {
+    let router = ContextProvider(Router::new(
+        |page, _state| doc().unwrap().set_title(page),
+        "/".into(),
+    ).unwrap());
+
+    html!(
+        <nav { router }>
+            <button click={move |event: Event| {
+                let node: Node = event.current_target().unwrap().dyn_into().unwrap();
+                ContextProvider::<Router>::find(&node, |router| {
+                    if let Some(router) = router {
+                        router.navigate("/page", &JsValue::NULL).unwrap();
+                    }
+                });
+            }}>
+                "Open page"
+            </button>
+        </nav>
+    )
+}
+```
+
+### Image loading feedback
+
+Use the image's `load` and `error` events to update a signal, then derive its status text and style from that state:
+
+```rust
+use domsig::{signals::signal, templates::{html, style}};
+use web_sys::DocumentFragment;
+
+#[derive(Clone, Copy, PartialEq)]
+enum ImageStatus {
+    Loading,
+    Loaded,
+    Failed,
+}
+
+fn image_with_feedback(src: &str) -> DocumentFragment {
+    let state = signal!(ImageStatus::Loading => |value| value);
+    let image_style = signal!(|state: &ImageStatus| match state {
+        ImageStatus::Loading => style! { opacity: "0.5" },
+        ImageStatus::Loaded => style! { opacity: "1" },
+        ImageStatus::Failed => style! { opacity: "0.25" },
+    }, state);
+    let message = signal!(|state: &ImageStatus| {
+        let text = match state {
+            ImageStatus::Loading => "Loading image…",
+            ImageStatus::Loaded => "Image loaded.",
+            ImageStatus::Failed => "Could not load image.",
+        };
+        html!(<p>{ text }</p>)
+    }, state);
+
+    let loaded = state.clone();
+    let failed = state.clone();
+    html!(
+        <figure>
+            <img src={src} alt="" { image_style }
+                load={move || loaded.run(ImageStatus::Loaded)}
+                error={move || failed.run(ImageStatus::Failed)}
+            />
+            { message }
+        </figure>
+    )
+}
+```

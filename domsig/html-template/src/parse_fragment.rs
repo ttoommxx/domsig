@@ -103,8 +103,8 @@ pub(crate) fn parse_fragment(input: ParseStream) -> Result<TokenStream> {
     let TNode { node, ctx, .. } = nstack.peek();
     let res = quote! {
         (|| -> ::core::result::Result<
-            ::web_sys::DocumentFragment,
-            ::web_sys::wasm_bindgen::JsValue
+            #krate::__private::web_sys::DocumentFragment,
+            #krate::__private::web_sys::wasm_bindgen::JsValue
         > {
             let #doc = #krate::utils::doc()?;
             let #node = #doc.create_document_fragment();

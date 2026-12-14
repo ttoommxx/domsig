@@ -1,4 +1,4 @@
-use std::{array, cell::OnceCell, rc::Rc};
+use std::{array, cell::RefCell, rc::Rc};
 
 use wasm_bindgen::JsValue;
 use web_sys::{Element, js_sys::WeakRef};
@@ -9,12 +9,12 @@ use crate::templates::{Ctx, ParseAttrExpr};
 ///
 /// It can only be set once.
 #[derive(Debug, Clone, Default)]
-pub struct Ref(Rc<OnceCell<WeakRef<Element>>>);
+pub struct Ref(Rc<RefCell<Option<WeakRef<Element>>>>);
 
 impl Ref {
     /// Initialise as empty.
     pub fn new() -> Self {
-        Self(Rc::new(OnceCell::new()))
+        Self(Rc::new(RefCell::new(None)))
     }
 
     /// Initialize N references
@@ -29,26 +29,25 @@ impl Ref {
 
     /// Get a copy of the element if it has been set already.
     pub fn get(&self) -> Option<Element> {
-        self.0.get().and_then(|weak_ref| weak_ref.deref())
+        self.0.borrow().clone().and_then(|w| w.deref())
     }
 
     /// Set the element.
-    pub fn set(&self, elem: &Element) -> Result<(), JsValue> {
-        self.0.set(WeakRef::new(elem))?;
-        Ok(())
+    pub fn set(&self, elem: &Element) {
+        self.0.replace(Some(WeakRef::new(elem)));
     }
 }
 
 impl ParseAttrExpr<&Ref> for &Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
-        self.set(node)?;
+        self.set(node);
         Ok(())
     }
 }
 
 impl ParseAttrExpr<Ref> for Ref {
     fn adapt(self, node: &Element, _ctx: &mut Ctx) -> Result<(), JsValue> {
-        self.set(node)?;
+        self.set(node);
         Ok(())
     }
 }
@@ -80,7 +79,7 @@ mod tests {
     fn ref_clones() {
         let [rf, rf2] = Ref::clones();
         let div = generate_div();
-        rf.set(&div).unwrap();
+        rf.set(&div);
         assert_eq!(rf2.get(), Some(div.into()));
     }
 
@@ -88,7 +87,7 @@ mod tests {
     fn ref_ok() {
         let node = doc().unwrap().create_element("div").unwrap();
         let rf = Ref::new();
-        rf.set(&node).unwrap();
+        rf.set(&node);
         assert_eq!(rf.get(), Some(node.upcast_into()));
     }
 
