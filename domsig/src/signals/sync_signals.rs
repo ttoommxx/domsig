@@ -164,26 +164,26 @@ macro_rules! __impl_signal {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __signal {
-    ($input:expr => $callback:expr) => {
-        $crate::signals::Signal::new($callback, $input)
-    };
-
     (! $input:expr => $callback:expr) => {
         $crate::signals::Signal::new_always($callback, $input)
     };
 
-    ($callback:expr $(, $sig:ident)*) => {{
-        #[allow(unused_imports)]
-        use $crate::signals::Signal;
-
-        $crate::__impl_signal!(Signal::new, $callback $(, $sig)*)
-    }};
+    ($input:expr => $callback:expr) => {
+        $crate::signals::Signal::new($callback, $input)
+    };
 
     (! $callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
         use $crate::signals::Signal;
 
         $crate::__impl_signal!(Signal::new_always, $callback $(, $sig)*)
+    }};
+
+    ($callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::Signal;
+
+        $crate::__impl_signal!(Signal::new, $callback $(, $sig)*)
     }};
 }
 
@@ -210,6 +210,20 @@ mod tests {
         let sig_depth2 = signal!(|t: &u32| t + 1, sig_depth1);
 
         assert_eq!(*sig_depth2.get(), 3);
+    }
+
+    #[wasm_bindgen_test]
+    fn re_run_signal() {
+        let sig_root = signal!(! 0 => |t: u32| t);
+        let counter = Rc::new(RefCell::new(0));
+        let counter_clone = counter.clone();
+        let _sig = signal!(! |_: &u32| {
+            counter_clone.replace_with(|c| *c + 1);
+        }, sig_root);
+
+        sig_root.run(0);
+        sig_root.run(0);
+        assert_eq!(*counter.borrow(), 3);
     }
 
     // remember, for more than 1 variable we batch in microqueue!

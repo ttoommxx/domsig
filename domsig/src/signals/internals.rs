@@ -47,9 +47,6 @@ impl<R> SignalInternal<R> {
     /// Returns true if the value was updated.
     #[inline]
     fn update_result(&mut self, value: R) -> bool {
-        // NOTE: the value needs to be on the left hand side.
-        // This allows user to pass new values that can escape "equality traps",
-        // which are just equality methods that return always true.
         if (self.propagator)(&value, self.result.as_ref()) {
             self.result = Rc::new(value);
             true

@@ -188,21 +188,13 @@ macro_rules! __impl_async_signal {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __async_signal {
-    ($input:expr => $callback:expr) => {
-        $crate::signals::AsyncSignal::new($callback, $input)
-    };
-
     (! $input:expr => $callback:expr) => {
         $crate::signals::AsyncSignal::new_always($callback, $input)
     };
 
-
-    ($callback:expr $(, $sig:ident)*) => {{
-        #[allow(unused_imports)]
-        use $crate::signals::AsyncSignal;
-
-        $crate::__impl_async_signal!(AsyncSignal::new, $callback $(, $sig)*)
-    }};
+    ($input:expr => $callback:expr) => {
+        $crate::signals::AsyncSignal::new($callback, $input)
+    };
 
     (! $callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
@@ -211,6 +203,12 @@ macro_rules! __async_signal {
         $crate::__impl_async_signal!(AsyncSignal::new_always, $callback $(, $sig)*)
     }};
 
+    ($callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::AsyncSignal;
+
+        $crate::__impl_async_signal!(AsyncSignal::new, $callback $(, $sig)*)
+    }};
 }
 
 pub use __async_signal as async_signal;
@@ -219,7 +217,9 @@ pub use __async_signal as async_signal;
 
 #[cfg(test)]
 mod tests {
-    use futures::join;
+    use std::{cell::RefCell, rc::Rc};
+
+use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{
@@ -228,6 +228,23 @@ mod tests {
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
+
+    #[wasm_bindgen_test]
+    async fn re_run_async_signal() {
+        let sig_root = async_signal!(! 0 => async |t: u32| t).await;
+        let counter = Rc::new(RefCell::new(0));
+        let counter_clone = counter.clone();
+        let _sig = async_signal!(! async |_: &u32| {
+            counter_clone.replace_with(|c| *c + 1);
+        }, sig_root).await;
+
+        sig_root.run(0).await;
+        yield_ev(1).await;
+        sig_root.run(0).await;
+        yield_ev(1).await;
+
+        assert_eq!(*counter.borrow(), 3);
+    }
 
     #[wasm_bindgen_test]
     async fn one_async() {
