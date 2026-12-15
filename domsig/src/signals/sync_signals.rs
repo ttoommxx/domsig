@@ -1,6 +1,9 @@
 use std::{cell::RefCell, rc::Rc};
 
-use crate::signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal};
+use crate::{
+    signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal},
+    utils::{always_changed, check_changed},
+};
 
 //////////////////////////////////////////////////////////// Sync signal type attributes
 
@@ -25,10 +28,7 @@ impl<R, I> Clone for Signal<R, I> {
     }
 }
 
-impl<R> SignalPropagate for _Signal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> SignalPropagate for _Signal<R, ()> {
     fn execute(self: Rc<Self>, sched: &Scheduler) {
         let res = (self.callback)(());
         self.internal.borrow_mut().propagate(res, sched);
@@ -53,19 +53,31 @@ impl<R, I> SignalTrait for Signal<R, I> {
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, I> Signal<R, I>
-where
-    R: PartialEq,
-{
-    pub fn new<F>(callback: F, init: I) -> Self
+impl<R, I> Signal<R, I> {
+    fn new_with_propagator<F>(callback: F, init: I, propagator: fn(&R, &R) -> bool) -> Self
     where
         F: Fn(I) -> R + 'static,
     {
         let result = callback(init);
         Self(Rc::new(_Signal {
             callback: Box::new(callback),
-            internal: RefCell::new(SignalInternal::new(result)),
+            internal: RefCell::new(SignalInternal::new(result, propagator)),
         }))
+    }
+
+    pub fn new<F>(callback: F, init: I) -> Self
+    where
+        F: Fn(I) -> R + 'static,
+        R: PartialEq,
+    {
+        Self::new_with_propagator(callback, init, check_changed)
+    }
+
+    pub fn new_always<F>(callback: F, init: I) -> Self
+    where
+        F: Fn(I) -> R + 'static,
+    {
+        Self::new_with_propagator(callback, init, always_changed)
     }
 
     /// Run the signal with the current inputs concurrenctly with other signals
@@ -81,10 +93,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R> Signal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> Signal<R, ()> {
     /// Trigger the signal concurrenctly with other signals
     pub fn schedule_trigger(&self, sched: &Scheduler) {
         self.schedule((), sched);
@@ -105,9 +114,32 @@ where
 
 //////////////////////////////////////////////////////////// Macro
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __impl_signal {
+    ($init:expr, $callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::SignalTrait;
+
+        $( let $sig = $sig.to_owned(); )*
+        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
+
+        let callback = move |_: ()| ($callback)( $( $sig.get().as_ref(), )* );
+        let signal = $init(callback, ());
+
+        signal.add_parents(parents);
+
+        signal
+    }};
+
+}
+
 /// Create a new signal. Each signal starts with
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
+///
+/// Add `!` after the opening parenthesis to always propagate the result. This is useful when the result
+/// does not implement `PartialEq`, or when dependents should run even if the result compares equal.
 ///
 /// The function should accept one argument per parent signal, whose type (which has to be specified),
 /// is a reference to the type. For example
@@ -119,6 +151,8 @@ where
 /// let signal_2 = signal!(|a: &u32| a+1, signal_1);
 /// let signal_3 = signal!(1_i32 => |j| j*2);
 /// let signal_4 = signal!(|a: &u32, b: &i32| *a as i32 - b, signal_2, signal_3);
+/// let signal_5 = signal!(! 0_u32 => |value| value);
+/// let signal_6 = signal!(! |a: &u32| a+1, signal_5);
 /// ```
 ///
 /// Sync and async signals can be combined at will.
@@ -134,19 +168,22 @@ macro_rules! __signal {
         $crate::signals::Signal::new($callback, $input)
     };
 
+    (! $input:expr => $callback:expr) => {
+        $crate::signals::Signal::new_always($callback, $input)
+    };
+
     ($callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
-        use $crate::signals::{Signal, SignalTrait};
+        use $crate::signals::Signal;
 
-        $( let $sig = $sig.to_owned(); )*
-        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
+        $crate::__impl_signal!(Signal::new, $callback $(, $sig)*)
+    }};
 
-        let callback = move |_: ()| ($callback)( $( $sig.get().as_ref(), )* );
-        let signal = Signal::new(callback, ());
+    (! $callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::Signal;
 
-        signal.add_parents(parents);
-
-        signal
+        $crate::__impl_signal!(Signal::new_always, $callback $(, $sig)*)
     }};
 }
 

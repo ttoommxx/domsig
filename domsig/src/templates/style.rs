@@ -10,6 +10,7 @@ use crate::{
 
 //////////////////////////////////////////////////////////// Style objects
 
+#[derive(PartialEq)]
 pub struct Style(pub(crate) HashMap<Cow<'static, str>, String>);
 
 impl Style {
@@ -34,13 +35,6 @@ impl Style {
 
     pub fn iter(&self) -> impl Iterator<Item = (&str, &str)> {
         self.0.iter().map(|(k, v)| (k.as_ref(), v.as_ref()))
-    }
-}
-
-impl PartialEq for Style {
-    fn eq(&self, _other: &Self) -> bool {
-        // Note: style always return false when comparing so as to be able to modify the DOM at any time.
-        false
     }
 }
 

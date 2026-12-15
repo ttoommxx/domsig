@@ -7,7 +7,7 @@ use web_sys::js_sys::futures::spawn_local;
 
 use crate::{
     signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal},
-    utils::Task,
+    utils::{Task, always_changed, check_changed},
 };
 
 //////////////////////////////////////////////////////////// Async signal type attributes
@@ -34,10 +34,7 @@ impl<I, R> Clone for AsyncSignal<I, R> {
     }
 }
 
-impl<R> SignalPropagate for _AsyncSignal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> SignalPropagate for _AsyncSignal<R, ()> {
     fn execute(self: Rc<Self>, _sched: &Scheduler) {
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.runs.get().wrapping_add(1);
@@ -71,11 +68,8 @@ impl<R, I> SignalTrait for AsyncSignal<R, I> {
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, I> AsyncSignal<R, I>
-where
-    R: PartialEq,
-{
-    pub async fn new<F>(callback: F, init: I) -> Self
+impl<R, I> AsyncSignal<R, I> {
+    async fn new_with_propagator<F>(callback: F, init: I, propagator: fn(&R, &R) -> bool) -> Self
     where
         F: AsyncFn(I) -> R + 'static,
     {
@@ -90,8 +84,23 @@ where
         Self(Rc::new(_AsyncSignal {
             runs: Cell::new(0),
             callback: boxed_callaback,
-            internal: RefCell::new(SignalInternal::new(result)),
+            internal: RefCell::new(SignalInternal::new(result, propagator)),
         }))
+    }
+
+    pub async fn new<F>(callback: F, init: I) -> Self
+    where
+        F: AsyncFn(I) -> R + 'static,
+        R: PartialEq,
+    {
+        Self::new_with_propagator(callback, init, check_changed).await
+    }
+
+    pub async fn new_always<F>(callback: F, init: I) -> Self
+    where
+        F: AsyncFn(I) -> R + 'static,
+    {
+        Self::new_with_propagator(callback, init, always_changed).await
     }
 
     /// Run the signal with the current inputs concurrenctly with other signals
@@ -107,10 +116,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R> AsyncSignal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> AsyncSignal<R, ()> {
     /// Trigger the signal concurrenctly with other signals
     pub async fn schedule_trigger(&self, sched: &Scheduler) {
         self.schedule((), sched).await;
@@ -131,9 +137,31 @@ where
 
 //////////////////////////////////////////////////////////// Macro
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __impl_async_signal {
+    ($init:expr, $callback:expr $(, $sig:ident)*) => { async {
+        #[allow(unused_imports)]
+        use $crate::signals::SignalTrait;
+
+        $( let $sig = $sig.to_owned(); )*
+        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
+
+        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
+        let signal = $init(callback, ()).await;
+
+        signal.add_parents(parents);
+
+        signal
+    }};
+}
+
 /// Create a new async signal. Each signal starts with
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
+///
+/// Add `!` after the opening parenthesis to always propagate the result. This is useful when the result
+/// does not implement `PartialEq`, or when dependents should run even if the result compares equal.
 ///
 /// The function should accept one argument per parent signal, whose type (which has to be specified),
 /// is a reference to the type. For example
@@ -147,6 +175,7 @@ where
 ///     let signal_3 = async_signal!(
 ///         async |n: &u32, name: &str| format!("{name}_{n}"), signal_1, signal_2
 ///     );
+///     let signal_4 = async_signal!(! async || ()).await;
 /// }
 /// ```
 ///
@@ -163,20 +192,25 @@ macro_rules! __async_signal {
         $crate::signals::AsyncSignal::new($callback, $input)
     };
 
-    ($callback:expr $(, $sig:ident)*) => { async {
+    (! $input:expr => $callback:expr) => {
+        $crate::signals::AsyncSignal::new_always($callback, $input)
+    };
+
+
+    ($callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
-        use $crate::signals::{AsyncSignal, SignalTrait};
+        use $crate::signals::AsyncSignal;
 
-        $( let $sig = $sig.to_owned(); )*
-        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
-
-        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
-        let signal = AsyncSignal::new(callback, ()).await;
-
-        signal.add_parents(parents);
-
-        signal
+        $crate::__impl_async_signal!(AsyncSignal::new, $callback $(, $sig)*)
     }};
+
+    (! $callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::AsyncSignal;
+
+        $crate::__impl_async_signal!(AsyncSignal::new_always, $callback $(, $sig)*)
+    }};
+
 }
 
 pub use __async_signal as async_signal;

@@ -239,7 +239,12 @@ assert_eq!(*count_total.get(), 7);
 
 `get()` accesses the current result. Use `run(input)` to update a root signal and `trigger()` to recompute a derived signal from its current parents.
 
-Signal results must implement `PartialEq`; dependents run only when the result changes.
+By default, signal results must implement `PartialEq`, and dependents run only when the result changes. Add `!` after the opening parenthesis to always propagate, including for results that do not implement `PartialEq`:
+
+```rust
+let value = signal!(! 0_u32 => |value| value);
+let doubled = signal!(! |value: &u32| value * 2, value);
+```
 
 ### Signals in templates
 
@@ -262,7 +267,7 @@ fn Counter() -> DocumentFragment {
     let count = signal!(0_u32 => |value| value);
     let label = signal!(|value: &u32| html!({ format!("Count: {value}") }), count);
     let tooltip = signal!(|value: &u32| format!("Count is {value}"), count);
-    let button_style = signal!(|value: &u32| {
+    let button_style = signal!(! |value: &u32| {
         if *value == 0 {
             style! { opacity: "0.6" }
         } else {
@@ -290,6 +295,7 @@ use domsig::signals::{SignalTrait, async_signal};
 async fn example() {
     let value = async_signal!(async || 3_u32).await;
     let doubled = async_signal!(async |value: &u32| *value * 2, value).await;
+    let always_value = async_signal!(! async || 3_u32).await;
 
     assert_eq!(*doubled.get(), 6);
 }
@@ -484,7 +490,7 @@ enum ImageStatus {
 
 fn image_with_feedback(src: &str) -> DocumentFragment {
     let state = signal!(ImageStatus::Loading => |value| value);
-    let image_style = signal!(|state: &ImageStatus| match state {
+    let image_style = signal!(! |state: &ImageStatus| match state {
         ImageStatus::Loading => style! { opacity: "0.5" },
         ImageStatus::Loaded => style! { opacity: "1" },
         ImageStatus::Failed => style! { opacity: "0.25" },

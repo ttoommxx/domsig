@@ -22,17 +22,16 @@ pub trait SignalTrait {
 pub(crate) struct SignalInternal<R> {
     pub(crate) result: Rc<R>,
     pub(crate) dependencies: Vec<WeakSignal>,
+    pub(crate) propagator: fn(&R, &R) -> bool,
 }
 
-impl<R> SignalInternal<R>
-where
-    R: PartialEq,
-{
-    /// Create a new element wrapper
-    pub(crate) fn new(result: R) -> Self {
+impl<R> SignalInternal<R> {
+    /// Create a new element wrapper. Propagator returns true if the signal should propagate
+    pub(crate) fn new(result: R, propagator: fn(&R, &R) -> bool) -> Self {
         SignalInternal {
             result: Rc::new(result),
             dependencies: Vec::new(),
+            propagator,
         }
     }
 
@@ -51,7 +50,7 @@ where
         // NOTE: the value needs to be on the left hand side.
         // This allows user to pass new values that can escape "equality traps",
         // which are just equality methods that return always true.
-        if &value != self.result.as_ref() {
+        if (self.propagator)(&value, self.result.as_ref()) {
             self.result = Rc::new(value);
             true
         } else {
