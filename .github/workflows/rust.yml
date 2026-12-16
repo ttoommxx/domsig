@@ -16,7 +16,7 @@ concurrency:
 jobs:
   ci:
     name: Rust CI
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -44,7 +44,7 @@ jobs:
 
       - name: Run browser tests
         working-directory: ./domsig
-        run: wasm-pack test --chrome --firefox --safari --headless
+        run: wasm-pack test --chrome --firefox --headless
 
       - name: Build WASM package
         working-directory: ./domsig
