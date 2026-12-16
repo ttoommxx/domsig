@@ -219,7 +219,7 @@ pub use __async_signal as async_signal;
 mod tests {
     use std::{cell::RefCell, rc::Rc};
 
-use futures::join;
+    use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
     use crate::{
@@ -234,9 +234,13 @@ use futures::join;
         let sig_root = async_signal!(! 0 => async |t: u32| t).await;
         let counter = Rc::new(RefCell::new(0));
         let counter_clone = counter.clone();
-        let _sig = async_signal!(! async |_: &u32| {
-            counter_clone.replace_with(|c| *c + 1);
-        }, sig_root).await;
+        let _sig = async_signal!(
+            !async |_: &u32| {
+                counter_clone.replace_with(|c| *c + 1);
+            },
+            sig_root
+        )
+        .await;
 
         sig_root.run(0).await;
         yield_ev(1).await;

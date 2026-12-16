@@ -217,9 +217,12 @@ mod tests {
         let sig_root = signal!(! 0 => |t: u32| t);
         let counter = Rc::new(RefCell::new(0));
         let counter_clone = counter.clone();
-        let _sig = signal!(! |_: &u32| {
-            counter_clone.replace_with(|c| *c + 1);
-        }, sig_root);
+        let _sig = signal!(
+            !|_: &u32| {
+                counter_clone.replace_with(|c| *c + 1);
+            },
+            sig_root
+        );
 
         sig_root.run(0);
         sig_root.run(0);

@@ -14,18 +14,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: Cargo checks
-    runs-on: ubuntu-latest
+  ci:
+    name: Rust CI
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Rust with wasm32 target
-        uses: dtolnay/rust-toolchain@stable
+      - name: Rust, wasm32 target and wasm-pack
+        uses: taiki-e/install-action@v2
         with:
-          toolchain: stable
-          targets: wasm32-unknown-unknown
+          tool: rust+wasm32-unknown-unknown,wasm-pack,wasm-bindgen-cli@0.2
+          fallback: none
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -42,37 +42,10 @@ jobs:
         working-directory: ./domsig/html-template
         run: cargo test --locked
 
-  build:
-    name: Cargo tests (${{ matrix.os }} ${{ matrix.name }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            name: Linux
-            browser_flag: "--chrome --firefox"
-          - os: macos-latest
-            name: MacOS
-            browser_flag: "--safari"
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Rust, wasm32 target and wasm-pack
-        uses: taiki-e/install-action@v2
-        with:
-          tool: rust+wasm32-unknown-unknown,wasm-pack,wasm-bindgen-cli@0.2
-          fallback: none
-
-      - name: Cache cargo
-        uses: Swatinem/rust-cache@v2
-
-      - name: Run cargo tests in ${{ matrix.name }}
+      - name: Run browser tests
         working-directory: ./domsig
-        run: wasm-pack test ${{ matrix.browser_flag }} --headless
+        run: wasm-pack test --chrome --firefox --safari --headless
 
-      - name: Build cargo in ${{ matrix.name }}
+      - name: Build WASM package
         working-directory: ./domsig
         run: wasm-pack build --target web
