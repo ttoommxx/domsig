@@ -9,9 +9,11 @@ macro_rules! __console_debug {
     ($msg_type:ident $(, $arg:expr)*) => {{
         #[cfg(all(debug_assertions, test))]
         {
-            let arr = ::web_sys::js_sys::Array::new();
+            use $crate::__private::web_sys::{js_sys, console};
+
+            let arr = js_sys::Array::new();
             $( arr.push(&$arg.into()); )*
-            ::web_sys::console::$msg_type(&arr);
+            console::$msg_type(&arr);
         }
     }};
 }
@@ -34,6 +36,19 @@ macro_rules! __to_str {
 }
 
 pub use __to_str;
+
+//////////////////////////////////////////////////////////// Helpers to check whether signal should propagate
+
+pub(crate) fn check_changed<R>(a: &R, b: &R) -> bool
+where
+    R: PartialEq,
+{
+    a != b
+}
+
+pub(crate) fn always_changed<R>(_a: &R, _b: &R) -> bool {
+    true
+}
 
 //////////////////////////////////////////////////////////// DOM and JS generic utilities
 

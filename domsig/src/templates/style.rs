@@ -10,6 +10,7 @@ use crate::{
 
 //////////////////////////////////////////////////////////// Style objects
 
+#[derive(PartialEq)]
 pub struct Style(pub(crate) HashMap<Cow<'static, str>, String>);
 
 impl Style {
@@ -37,18 +38,12 @@ impl Style {
     }
 }
 
-impl PartialEq for Style {
-    fn eq(&self, _other: &Self) -> bool {
-        // Note: style always return false when comparing so as to be able to modify the DOM at any time.
-        false
-    }
-}
-
 //////////////////////////////////////////////////////////// Macro
 
 /// Create a style object by passing a dictionary like list {a: b, c: d, ...}.
 ///
 /// The keys (a, c) are converted to string literals, the values (b, d) are simply converted to String by calling to_string().
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __style {
     ($($property:tt : $value:expr),*) => {{

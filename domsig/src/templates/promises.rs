@@ -49,7 +49,7 @@ mod tests {
 
     use crate::{
         doc,
-        templates::html,
+        templates::{Each, html},
         utils::tests::{ListChildren, generate_div, yield_ev},
     };
 
@@ -105,7 +105,7 @@ mod tests {
 
     #[wasm_bindgen_test]
     async fn promise_fail() {
-        let frag = html!({ async { Option::<String>::None }.boxed_local() });
+        let frag = html!({ async { Each(Option::<String>::None) }.boxed_local() });
         let div = generate_div();
         div.append_with_node_1(&frag).unwrap();
 

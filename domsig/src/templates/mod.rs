@@ -5,9 +5,13 @@ mod refs;
 mod signals;
 mod style;
 
+#[doc(hidden)]
 pub use generic_impl::{ParseAttr, ParseAttrExpr, ParseNode};
-pub use lifecycle::{ContextProvider, Ctx};
+#[doc(hidden)]
+pub use lifecycle::Ctx;
+
+pub use generic_impl::Each;
+pub use html_template::html;
+pub use lifecycle::ContextProvider;
 pub use refs::Ref;
 pub use style::{Style, style};
-
-pub use html_template::html;

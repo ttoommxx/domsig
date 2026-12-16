@@ -7,7 +7,7 @@ use web_sys::js_sys::futures::spawn_local;
 
 use crate::{
     signals::{Scheduler, SignalInternal, SignalPropagate, SignalTrait, WeakSignal},
-    utils::Task,
+    utils::{Task, always_changed, check_changed},
 };
 
 //////////////////////////////////////////////////////////// Async signal type attributes
@@ -34,10 +34,7 @@ impl<I, R> Clone for AsyncSignal<I, R> {
     }
 }
 
-impl<R> SignalPropagate for _AsyncSignal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> SignalPropagate for _AsyncSignal<R, ()> {
     fn execute(self: Rc<Self>, _sched: &Scheduler) {
         // this is safe to wrap, as there cannot be more than 2**32 many downloads at once
         let run_number = self.runs.get().wrapping_add(1);
@@ -71,11 +68,8 @@ impl<R, I> SignalTrait for AsyncSignal<R, I> {
 //////////////////////////////////////////////////////////// Signal type APIs
 
 /// Implementation for root signals
-impl<R, I> AsyncSignal<R, I>
-where
-    R: PartialEq,
-{
-    pub async fn new<F>(callback: F, init: I) -> Self
+impl<R, I> AsyncSignal<R, I> {
+    async fn new_with_propagator<F>(callback: F, init: I, propagator: fn(&R, &R) -> bool) -> Self
     where
         F: AsyncFn(I) -> R + 'static,
     {
@@ -90,8 +84,23 @@ where
         Self(Rc::new(_AsyncSignal {
             runs: Cell::new(0),
             callback: boxed_callaback,
-            internal: RefCell::new(SignalInternal::new(result)),
+            internal: RefCell::new(SignalInternal::new(result, propagator)),
         }))
+    }
+
+    pub async fn new<F>(callback: F, init: I) -> Self
+    where
+        F: AsyncFn(I) -> R + 'static,
+        R: PartialEq,
+    {
+        Self::new_with_propagator(callback, init, check_changed).await
+    }
+
+    pub async fn new_always<F>(callback: F, init: I) -> Self
+    where
+        F: AsyncFn(I) -> R + 'static,
+    {
+        Self::new_with_propagator(callback, init, always_changed).await
     }
 
     /// Run the signal with the current inputs concurrenctly with other signals
@@ -107,10 +116,7 @@ where
 }
 
 /// Implementation for derived signals
-impl<R> AsyncSignal<R, ()>
-where
-    R: PartialEq,
-{
+impl<R> AsyncSignal<R, ()> {
     /// Trigger the signal concurrenctly with other signals
     pub async fn schedule_trigger(&self, sched: &Scheduler) {
         self.schedule((), sched).await;
@@ -131,9 +137,31 @@ where
 
 //////////////////////////////////////////////////////////// Macro
 
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __impl_async_signal {
+    ($init:expr, $callback:expr $(, $sig:ident)*) => { async {
+        #[allow(unused_imports)]
+        use $crate::signals::SignalTrait;
+
+        $( let $sig = $sig.to_owned(); )*
+        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
+
+        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
+        let signal = $init(callback, ()).await;
+
+        signal.add_parents(parents);
+
+        signal
+    }};
+}
+
 /// Create a new async signal. Each signal starts with
 /// - {function}, {signal1}, {signal2}, ... (derived signals)
 /// - {initial value} => {function} (root signals)
+///
+/// Add `!` after the opening parenthesis to always propagate the result. This is useful when the result
+/// does not implement `PartialEq`, or when dependents should run even if the result compares equal.
 ///
 /// The function should accept one argument per parent signal, whose type (which has to be specified),
 /// is a reference to the type. For example
@@ -147,6 +175,7 @@ where
 ///     let signal_3 = async_signal!(
 ///         async |n: &u32, name: &str| format!("{name}_{n}"), signal_1, signal_2
 ///     );
+///     let signal_4 = async_signal!(! async || ()).await;
 /// }
 /// ```
 ///
@@ -156,25 +185,29 @@ where
 /// tie them to the lifetime of another object if they don't have children.
 /// The framework takes care of this when using them within `html!`,
 /// otherwise it is recommended to use `Ctx::register_value`.
+#[doc(hidden)]
 #[macro_export]
 macro_rules! __async_signal {
+    (! $input:expr => $callback:expr) => {
+        $crate::signals::AsyncSignal::new_always($callback, $input)
+    };
+
     ($input:expr => $callback:expr) => {
         $crate::signals::AsyncSignal::new($callback, $input)
     };
 
-    ($callback:expr $(, $sig:ident)*) => { async {
+    (! $callback:expr $(, $sig:ident)*) => {{
         #[allow(unused_imports)]
-        use $crate::signals::{AsyncSignal, SignalTrait};
+        use $crate::signals::AsyncSignal;
 
-        $( let $sig = $sig.to_owned(); )*
-        let parents = [ $( $sig.to_callback_add_dependencies() ,)* ];
+        $crate::__impl_async_signal!(AsyncSignal::new_always, $callback $(, $sig)*)
+    }};
 
-        let callback = async move |_: ()| ($callback)( $( $sig.get().as_ref(), )* ).await;
-        let signal = AsyncSignal::new(callback, ()).await;
+    ($callback:expr $(, $sig:ident)*) => {{
+        #[allow(unused_imports)]
+        use $crate::signals::AsyncSignal;
 
-        signal.add_parents(parents);
-
-        signal
+        $crate::__impl_async_signal!(AsyncSignal::new, $callback $(, $sig)*)
     }};
 }
 
@@ -184,6 +217,8 @@ pub use __async_signal as async_signal;
 
 #[cfg(test)]
 mod tests {
+    use std::{cell::RefCell, rc::Rc};
+
     use futures::join;
     use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
@@ -193,6 +228,27 @@ mod tests {
     };
 
     wasm_bindgen_test_configure!(run_in_browser);
+
+    #[wasm_bindgen_test]
+    async fn re_run_async_signal() {
+        let sig_root = async_signal!(! 0 => async |t: u32| t).await;
+        let counter = Rc::new(RefCell::new(0));
+        let counter_clone = counter.clone();
+        let _sig = async_signal!(
+            !async |_: &u32| {
+                counter_clone.replace_with(|c| *c + 1);
+            },
+            sig_root
+        )
+        .await;
+
+        sig_root.run(0).await;
+        yield_ev(1).await;
+        sig_root.run(0).await;
+        yield_ev(1).await;
+
+        assert_eq!(*counter.borrow(), 3);
+    }
 
     #[wasm_bindgen_test]
     async fn one_async() {
