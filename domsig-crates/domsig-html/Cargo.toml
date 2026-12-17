@@ -1,7 +1,11 @@
 [package]
-name = "html-template"
+name = "domsig-html"
 version = "0.1.0"
 edition = "2024"
+description = "Procedural macros for Domsig's HTML-like templates."
+license = "MIT"
+repository = "https://github.com/ttoommxx/domsig"
+readme = "README.md"
 
 [lib]
 proc-macro = true
