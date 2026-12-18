@@ -89,7 +89,7 @@ pub(crate) mod tests {
     pub(crate) fn test_parser(
         parser: impl Fn(ParseStream, &mut NodeStack, &TokenStream) -> Result<TokenStream>,
     ) -> impl Fn(TokenStream) -> Result<TokenStream> {
-        let krate = crate_path("html-template");
+        let krate = crate_path("domsig-html");
         move |stream: TokenStream| {
             let closure = |input: ParseStream| {
                 let mut nstack = NodeStack::new();

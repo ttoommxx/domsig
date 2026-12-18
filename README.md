@@ -9,7 +9,7 @@ I started this project in 2025 as a small jQuery plugin to help build my mother'
 As I grew as a developer, the project grew with me. I kept refining it, putting my time and care into turning a quick solution into a tool that could meet my needs—and, I hope, help other people too.
 
 > 💡 **Made by a human**  
-> All code in Domsig was written and reviewed by a human. AI was used only to discuss design, review changes and help write the documentation. If you plan to contribute to this project, please follow the same approach.
+> AI may be used to help write code, discuss design, review changes, and prepare documentation. A human must review all AI-generated code in full before it is accepted into Domsig. Contributors should ensure every AI-generated code change receives the same complete human review.
 
 ## Index
 

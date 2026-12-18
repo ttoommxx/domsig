@@ -20,8 +20,11 @@ while [[ $# -gt 0 ]]; do
 done
 
 (
-    cd ./html-template;
+    cd domsig-html;
     cargo test  --lib;
 )
 
-wasm-pack test --chrome $headless
+(
+    cd domsig;
+    wasm-pack test --chrome $headless;
+)

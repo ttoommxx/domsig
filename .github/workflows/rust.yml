@@ -31,21 +31,21 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Check formatting
-        working-directory: ./domsig
-        run: cargo fmt --check
+        working-directory: ./domsig-crates
+        run: cargo fmt --all --check
 
       - name: Run cargo check
-        working-directory: ./domsig
+        working-directory: ./domsig-crates/domsig
         run: cargo check --locked
 
       - name: Run cargo tests
-        working-directory: ./domsig/html-template
-        run: cargo test --locked
+        working-directory: ./domsig-crates
+        run: cargo test --locked -p domsig-html
 
       - name: Run browser tests
-        working-directory: ./domsig
+        working-directory: ./domsig-crates/domsig
         run: wasm-pack test --chrome --firefox --headless
 
       - name: Build WASM package
-        working-directory: ./domsig
+        working-directory: ./domsig-crates/domsig
         run: wasm-pack build --target web
