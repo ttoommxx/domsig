@@ -66,7 +66,7 @@ Copy the generated `pkg/` directory into the static files served by your web ser
 
 ### Example
 
-The HTML page imports the generated module, initializes WebAssembly, and calls the Rust `mount_app` entry point.
+The HTML page initializes WebAssembly. The Rust start function mounts the app automatically:
 
 ```html
 <!DOCTYPE html>
@@ -77,21 +77,21 @@ The HTML page imports the generated module, initializes WebAssembly, and calls t
   </head>
   <body>
     <script type="module">
-      import init, { mount_app } from './pkg/counter.js';
-      init().then(mount_app);
+      import init from './pkg/counter.js';
+      await init();
     </script>
   </body>
 </html>
 ```
 
-The Rust entry point builds and mounts the app:
+The Rust start function builds and mounts the app after WebAssembly initializes:
 
 ```rust
 use domsig::{doc, signals::{SignalTrait, signal}, templates::html};
 use wasm_bindgen::prelude::wasm_bindgen;
 
-#[wasm_bindgen]
-pub fn mount_app() {
+#[wasm_bindgen(start, private)]
+fn start() {
     const LIMIT: u32 = 10;
 
     let count = signal!(0_u32 => |n| n);
